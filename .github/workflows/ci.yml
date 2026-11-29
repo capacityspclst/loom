@@ -37,12 +37,9 @@ jobs:
       - name: Render every profile and validate against Kubernetes schemas
         run: make validate KUBE_VER=${KUBE_VERSION}
       - name: Scan rendered manifests for misconfigurations (report only)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: config
-          scan-ref: build
-          exit-code: "0"
-          severity: HIGH,CRITICAL
+        run: |
+          docker run --rm -v "$PWD/build:/build:ro" docker.io/aquasec/trivy:0.76.2 \
+            config --severity HIGH,CRITICAL --exit-code 0 /build
 
   smoke:
     name: k3d smoke test (personal profile)
