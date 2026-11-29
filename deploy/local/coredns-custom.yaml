@@ -1,0 +1,12 @@
+# k3s CoreDNS extension: inside the cluster, resolve *.<baseDomain> to Traefik.
+# Outside, *.localtest.me resolves to 127.0.0.1. With this, pods use the same
+# public URLs as the browser (for example the Keycloak issuer), which keeps the
+# chart free of local-only workarounds. On a real cluster, real DNS does this.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  loom.override: |
+    rewrite name regex (.*)\.${LOOM_BASE_DOMAIN_REGEX} traefik.kube-system.svc.cluster.local answer auto

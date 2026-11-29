@@ -1,0 +1,29 @@
+# Single-node local cluster for Loom (k3d = k3s in Docker).
+# Used by bootstrap.sh; can also be used directly:
+#   k3d cluster create --config deploy/local/k3d-cluster.yaml
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: loom
+servers: 1
+agents: 0
+# Multi-arch image: works on amd64 laptops and arm64 machines (DGX Spark, Apple Silicon).
+image: docker.io/rancher/k3s:v1.33.13-k3s1
+ports:
+  # Traefik (bundled with k3s) serves every *.loom.localtest.me hostname.
+  - port: 80:80
+    nodeFilters: [loadbalancer]
+  - port: 443:443
+    nodeFilters: [loadbalancer]
+options:
+  k3d:
+    wait: true
+    timeout: 300s
+  k3s:
+    extraArgs:
+      # Leave memory for local models on small machines.
+      - arg: --kubelet-arg=eviction-hard=memory.available<500Mi
+        nodeFilters: [server:*]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

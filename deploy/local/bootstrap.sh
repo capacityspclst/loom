@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Loom one-command local install.
+#
+#   ./deploy/local/bootstrap.sh            # auto-detects the profile
+#   PROFILE=dgx-spark ./deploy/local/bootstrap.sh
+#   PROFILE=personal  ./deploy/local/bootstrap.sh
+#
+# Creates the cluster (if missing), points in-cluster DNS at Traefik, installs
+# the Loom Helm chart, and prints the URLs and sign-in details.
+#
+#   personal   k3d cluster (k3s in Docker); models from Ollama on the host.
+#   dgx-spark  k3s directly on DGX OS with GPU scheduling (k3s-gpu.sh); vLLM and
+#              Ollama run as GPU pods. The first install downloads the models.
+#
+# Environment:
+#   PROFILE         personal | dgx-spark (default: auto)
+#   CLUSTER_TYPE    k3d | k3s (default: k3s for dgx-spark, k3d otherwise)
+#   CLUSTER_NAME    k3d cluster name (default: loom)
+#   NAMESPACE       Kubernetes namespace (default: loom)
+#   LOOM_DATA_DIR   host folder for persistent volumes (default: ~/.loom/storage)
+#   PULL_MODELS     1 to pull missing Ollama models on the host (default: 1)
+#   EXTRA_VALUES    extra values file(s), space separated
+#   HELM_TIMEOUT    helm --timeout (default: 20m, 60m for dgx-spark)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+CHART="$ROOT/deploy/helm/loom"
+CLUSTER_NAME="${CLUSTER_NAME:-loom}"
+NAMESPACE="${NAMESPACE:-loom}"
+RELEASE="${RELEASE:-loom}"
+LOOM_DATA_DIR="${LOOM_DATA_DIR:-$HOME/.loom/storage}"
+PULL_MODELS="${PULL_MODELS:-1}"
+OLLAMA_LOCAL="${OLLAMA_LOCAL:-http://127.0.0.1:11434}"
+
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+info() { printf '  %s\n' "$*"; }
+warn() { printf '\033[33m  ! %s\033[0m\n' "$*"; }
+die()  { printf '\033[31m  x %s\033[0m\n' "$*" >&2; exit 1; }
+
+# ---------------------------------------------------------------- profile
+if [[ -z "${PROFILE:-}" ]]; then
+  PROFILE=personal
+  if [[ "$(uname -m)" == "aarch64" ]] && command -v nvidia-smi >/dev/null 2>&1 \
+     && nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | grep -qi "GB10"; then
+    PROFILE=dgx-spark
+  fi
+fi
+VALUES=(-f "$CHART/values-personal.yaml")
+case "$PROFILE" in
+  personal)  CLUSTER_TYPE="${CLUSTER_TYPE:-k3d}"; HELM_TIMEOUT="${HELM_TIMEOUT:-20m}" ;;
+  dgx-spark) CLUSTER_TYPE="${CLUSTER_TYPE:-k3s}"; HELM_TIMEOUT="${HELM_TIMEOUT:-60m}"
+             VALUES+=(-f "$CHART/values-dgx-spark.yaml") ;;
+  *) die "Unknown PROFILE '$PROFILE' (use personal or dgx-spark)" ;;
+esac
+for f in ${EXTRA_VALUES:-}; do VALUES+=(-f "$f"); done
+bold "Profile: $PROFILE on $CLUSTER_TYPE ($(uname -s) $(uname -m))"
+
+# ---------------------------------------------------------------- prerequisites
+bold "Checking prerequisites"
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "$1 is not installed. $2"
+  info "$1: found"
+}
+need kubectl "Install: https://kubernetes.io/docs/tasks/tools/"
+need helm    "Install: https://helm.sh/docs/intro/install/"
+case "$CLUSTER_TYPE" in
+  k3d)
+    need docker "Install Docker Engine or Docker Desktop."
+    need k3d    "Install: curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash"
+    docker info >/dev/null 2>&1 || die "Docker is not running, or this user cannot reach it (try: sudo usermod -aG docker \$USER, then log in again)." ;;
+  k3s) ;;
+  *) die "Unknown CLUSTER_TYPE '$CLUSTER_TYPE' (use k3d or k3s)" ;;
+esac
+
+# Render the gateway config once to learn which Ollama models the profile uses.
+OLLAMA_MODELS="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+  --show-only templates/litellm.yaml 2>/dev/null \
+  | sed -n 's#^ *model: ollama\(_chat\)\{0,1\}/\(.*\)$#\2#p' | sort -u || true)"
+OLLAMA_MODE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+  --show-only templates/litellm.yaml 2>/dev/null | grep -c 'host.k3d.internal:11434' || true)"
+
+# ---------------------------------------------------------------- Ollama on the host
+if [[ "$OLLAMA_MODE" != "0" ]]; then
+  bold "Checking Ollama on the host"
+  if curl -fsS --max-time 3 "$OLLAMA_LOCAL/api/version" >/dev/null 2>&1; then
+    info "Ollama is running ($(curl -fsS "$OLLAMA_LOCAL/api/version"))"
+    if [[ "$PULL_MODELS" == "1" ]] && command -v ollama >/dev/null 2>&1; then
+      present="$(ollama list 2>/dev/null | awk 'NR>1 {print $1}')"
+      for m in $OLLAMA_MODELS; do
+        if grep -qx -e "$m" -e "$m:latest" <<<"$present"; then
+          info "model $m: present"
+        else
+          info "model $m: pulling (this can take a while)"
+          ollama pull "$m"
+        fi
+      done
+    else
+      info "Models the profile expects: ${OLLAMA_MODELS//$'\n'/ }"
+    fi
+  else
+    warn "Ollama is not reachable at $OLLAMA_LOCAL."
+    warn "Install it (https://ollama.com/download) and pull: ${OLLAMA_MODELS//$'\n'/ }"
+    warn "Continuing: the stack installs, model calls fail until Ollama is up."
+  fi
+fi
+
+# ---------------------------------------------------------------- cluster
+if [[ "$CLUSTER_TYPE" == "k3s" ]]; then
+  bold "Cluster: k3s with NVIDIA GPU scheduling"
+  "$ROOT/deploy/local/k3s-gpu.sh"
+  export KUBECONFIG="${KUBECONFIG_OUT:-$HOME/.kube/loom-k3s.yaml}"
+else
+  bold "Cluster: k3d '$CLUSTER_NAME'"
+  if k3d cluster list "$CLUSTER_NAME" >/dev/null 2>&1; then
+    info "exists, starting it if stopped"
+    k3d cluster start "$CLUSTER_NAME" >/dev/null 2>&1 || true
+  else
+    mkdir -p "$LOOM_DATA_DIR"
+    k3d cluster create "$CLUSTER_NAME" --config "$ROOT/deploy/local/k3d-cluster.yaml" \
+      --volume "$LOOM_DATA_DIR:/var/lib/rancher/k3s/storage@server:0"
+  fi
+  kubectl config use-context "k3d-$CLUSTER_NAME" >/dev/null
+fi
+kubectl wait --for=condition=Ready node --all --timeout=180s >/dev/null
+
+# In-cluster DNS: *.<baseDomain> -> Traefik, so pods can use the public URLs.
+BASE_DOMAIN="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+  --show-only templates/keycloak.yaml 2>/dev/null | sed -n 's#^ *- host: "auth\.\(.*\)"$#\1#p' | head -1)"
+BASE_DOMAIN="${BASE_DOMAIN:-loom.localtest.me}"
+DOMAIN_REGEX="${BASE_DOMAIN//./\\\\.}"
+sed "s#\${LOOM_BASE_DOMAIN_REGEX}#$DOMAIN_REGEX#" "$ROOT/deploy/local/coredns-custom.yaml" | kubectl apply -f - >/dev/null
+kubectl -n kube-system rollout restart deployment coredns >/dev/null
+kubectl -n kube-system rollout status deployment coredns --timeout=120s >/dev/null
+info "DNS: *.$BASE_DOMAIN -> Traefik inside the cluster"
+
+# ---------------------------------------------------------------- install
+bold "Installing Loom (helm, timeout $HELM_TIMEOUT)"
+[[ "$PROFILE" == "dgx-spark" ]] && info "First install downloads the vLLM and Ollama models; follow with: kubectl -n $NAMESPACE logs -f deploy/loom-vllm"
+helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace \
+  "${VALUES[@]}" --wait --timeout "$HELM_TIMEOUT"
+
+# ---------------------------------------------------------------- model reachability
+if [[ "$OLLAMA_MODE" != "0" ]]; then
+  bold "Checking that the cluster can reach Ollama on the host"
+  if kubectl -n "$NAMESPACE" run loom-ollama-check --rm -i --restart=Never --quiet \
+       --image=docker.io/curlimages/curl:8.17.0 --command -- \
+       curl -fsS --max-time 5 http://host.k3d.internal:11434/api/version >/dev/null 2>&1; then
+    info "reachable"
+  else
+    warn "The cluster cannot reach Ollama at host.k3d.internal:11434."
+    warn "On Linux Ollama listens on 127.0.0.1 only. Make it listen on the Docker bridge:"
+    warn "  sudo systemctl edit ollama   # add: [Service]  Environment=\"OLLAMA_HOST=0.0.0.0:11434\""
+    warn "  sudo systemctl restart ollama"
+    warn "Then block port 11434 from your network (for example: sudo ufw deny in on <lan-if> to any port 11434)."
+  fi
+fi
+
+# ---------------------------------------------------------------- summary
+secret() { kubectl -n "$NAMESPACE" get secret "$RELEASE-secrets" -o "jsonpath={.data.$1}" | base64 -d; }
+bold "Loom is up"
+info "Builder (Langflow):      http://studio.$BASE_DOMAIN"
+info "Gateway admin (LiteLLM): http://gateway.$BASE_DOMAIN/ui"
+info "Traces (Langfuse):       http://traces.$BASE_DOMAIN"
+info "Sign-in (Keycloak):      http://auth.$BASE_DOMAIN/realms/loom/account"
+echo
+info "Loom sign-in     loom-admin / $(secret loom-admin-password)"
+info "                 builder    / $(secret loom-builder-password)"
+info "Langflow login   admin      / $(secret langflow-superuser-password)"
+info "Gateway UI       admin      / (master key) kubectl -n $NAMESPACE get secret $RELEASE-secrets -o jsonpath='{.data.litellm-master-key}' | base64 -d"
+echo
+[[ "$CLUSTER_TYPE" == "k3s" ]] && info "kubectl access:  export KUBECONFIG=$KUBECONFIG"
+info "Run the end-to-end check:  helm test $RELEASE -n $NAMESPACE --logs"

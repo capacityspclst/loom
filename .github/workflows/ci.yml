@@ -1,0 +1,90 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HELM_VERSION: v3.16.4
+  K3D_VERSION: v5.7.5
+  KUBECONFORM_VERSION: v0.6.7
+  KUBE_VERSION: 1.33.0
+
+jobs:
+  lint:
+    name: Lint and validate chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install kubeconform
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin kubeconform
+      - name: Lint chart and scripts
+        run: make lint
+      - name: Render every profile and validate against Kubernetes schemas
+        run: make validate KUBE_VER=${KUBE_VERSION}
+      - name: Scan rendered manifests for misconfigurations (report only)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: build
+          exit-code: "0"
+          severity: HIGH,CRITICAL
+
+  smoke:
+    name: k3d smoke test (personal profile)
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install k3d
+        run: |
+          curl -sSL -o /tmp/k3d "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64"
+          sudo install /tmp/k3d /usr/local/bin/k3d
+      - name: Bootstrap Loom (in-cluster Ollama with a tiny model, Langfuse off)
+        env:
+          PROFILE: personal
+          EXTRA_VALUES: deploy/helm/loom/ci/values-ci.yaml
+          LOOM_DATA_DIR: ${{ runner.temp }}/loom-storage
+          HELM_TIMEOUT: 25m
+        run: ./deploy/local/bootstrap.sh
+      - name: Wait for the test model to finish downloading
+        run: |
+          for i in $(seq 1 60); do
+            if kubectl -n loom exec loom-ollama-0 -- ollama list | grep -q 'qwen2.5:0.5b'; then exit 0; fi
+            sleep 10
+          done
+          echo "model not pulled in time"; exit 1
+      - name: Public URLs answer through the ingress
+        run: |
+          curl -fsS http://auth.loom.localtest.me/realms/loom/.well-known/openid-configuration | grep -q '"issuer":"http://auth.loom.localtest.me/realms/loom"'
+          # Unauthenticated browser requests to the builder are sent to Keycloak.
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://studio.loom.localtest.me/)
+          echo "studio -> $code"; [ "$code" = "302" ] || [ "$code" = "403" ]
+      - name: helm test (sign-in, builder, gateway, model call)
+        run: helm test loom -n loom --logs --timeout 15m
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl -n loom get events --sort-by=.lastTimestamp | tail -50
+          for p in $(kubectl -n loom get pods -o name); do
+            echo "=== $p"; kubectl -n loom logs "$p" --all-containers --tail=80 || true
+          done

@@ -1,0 +1,30 @@
+# CI smoke test on a GitHub-hosted runner (no GPU, ~7 GB RAM): in-cluster
+# Ollama with a tiny model, Langfuse off to fit in memory.
+models:
+  ollama:
+    mode: cluster
+    cluster:
+      pull: [qwen2.5:0.5b]
+      persistence: { size: 5Gi }
+      resources:
+        requests: { cpu: 250m, memory: 512Mi }
+        limits: { memory: 3Gi }
+  aliases:
+    - name: agent-fast
+      provider: ollama
+      type: chat
+      model: qwen2.5:0.5b
+  fallbacks: []
+langfuse:
+  enabled: false
+keycloak:
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+langflow:
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+litellm:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+smokeTest:
+  model: agent-fast
