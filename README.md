@@ -1,4 +1,4 @@
-# ADLC Studio (working name)
+# Loom
 
 A themed, low-code/no-code platform for building AI agents and multi-agent ecosystems, so citizen developers can create powerful agents inside secure, governed guardrails.
 

@@ -2,7 +2,7 @@
 
 **Status:** Draft for review · **Last updated:** 2026-11-29 (rev 2)
 
-This document describes the target architecture of **ADLC Studio** (working name), a themed low-code/no-code platform for building AI agents and multi-agent systems. It is aimed at citizen developers, with the guardrails IT and security teams need.
+This document describes the target architecture of **Loom**, a themed low-code/no-code platform for building AI agents and multi-agent systems. It is aimed at citizen developers, with the guardrails IT and security teams need.
 
 The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are recorded in [adr/](adr/).
 
@@ -68,7 +68,7 @@ flowchart LR
     end
 
     subgraph Experience["Experience layer"]
-        PORTAL[ADLC Portal<br/>React shell · Phase 4]
+        PORTAL[Loom Portal<br/>React shell · Phase 4]
         LF_UI[Langflow canvas<br/>themed fork]
     end
 
@@ -191,11 +191,11 @@ sequenceDiagram
 ### 4.1 Builder: Langflow (themed fork)
 
 - **MVP approach:** a thin fork of Langflow pinned to a tested 1.x release. Changes are limited to theming (logo, colors, fonts, copy), hiding components that are not on the approved list, and adding our own component bundle. Keeping the diff small lets us take upstream security fixes quickly.
-- **Custom component bundle (`adlc-components`)** installed into Langflow:
-  - `ADLC Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
-  - `ADLC Tool`: lists approved Activepieces connectors and MCP servers from the catalog.
-  - `ADLC Knowledge`: governed retrieval over approved document collections (pgvector).
-  - `ADLC Agent Call`: calls another published agent, so agents can be composed into teams.
+- **Custom component bundle (`loom-components`)** installed into Langflow:
+  - `Loom Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
+  - `Loom Tool`: lists approved Activepieces connectors and MCP servers from the catalog.
+  - `Loom Knowledge`: governed retrieval over approved document collections (pgvector).
+  - `Loom Agent Call`: calls another published agent, so agents can be composed into teams.
 - **Configuration hardening:** `LANGFLOW_AUTO_LOGIN=false`, PostgreSQL instead of SQLite, a fixed component path, custom-code editing disabled for non-admin roles, and the version pinned to a release with all known security advisories fixed (for example the 2025 code-validation RCE, CVE-2025-3248, fixed in 1.3.0).
 - **Long term:** see §6, Frontend strategy.
 
@@ -226,7 +226,7 @@ The gateway is a separate service with its own database. It is the only componen
 | Pattern | Where it runs | Phase |
 |---|---|---|
 | Single agent with tools, RAG, memory | Langflow engine | MVP |
-| Agent calls other agents as tools | Langflow (`ADLC Agent Call`) | MVP |
+| Agent calls other agents as tools | Langflow (`Loom Agent Call`) | MVP |
 | Supervisor / swarm teams, long-running work, human approval steps, resumable state | LangGraph runtime service with a PostgreSQL checkpointer | Phase 5 |
 
 The LangGraph runtime is a small Python service we own (FastAPI + LangGraph library). A citizen user designs the team on the canvas using a restricted set of "team" nodes. The platform compiles that design into a LangGraph graph and runs it in the runtime service. This keeps the canvas simple while giving production multi-agent workloads checkpointing, retries and human-in-the-loop.
@@ -236,7 +236,7 @@ The LangGraph runtime is a small Python service we own (FastAPI + LangGraph libr
 Recommended over n8n (see [ADR-0003](adr/0003-integration-layer.md)).
 
 - Runs as its own service. Citizen users can build simple business workflows in it, and admins approve connectors and connections.
-- Approved pieces and workflows are exposed to agents as **MCP tools**, which Langflow agents can call through `ADLC Tool`.
+- Approved pieces and workflows are exposed to agents as **MCP tools**, which Langflow agents can call through `Loom Tool`.
 - Connection credentials live in the integration layer (backed by the secrets store), not in agent flows.
 
 ### 4.5 Local models: Ollama and vLLM
@@ -349,7 +349,7 @@ In the MVP this can start as a few scripts and an admin page. It becomes the bac
 
 ## 7. Deployment
 
-Kubernetes is the only deployment target, from a laptop to AKS. The same Helm umbrella chart (`deploy/helm/adlc`) is installed everywhere. What changes between an individual and an enterprise is a **profile** (a values file), not the architecture. See [ADR-0004](adr/0004-portable-kubernetes-deployment.md).
+Kubernetes is the only deployment target, from a laptop to AKS. The same Helm umbrella chart (`deploy/helm/loom`) is installed everywhere. What changes between an individual and an enterprise is a **profile** (a values file), not the architecture. See [ADR-0004](adr/0004-portable-kubernetes-deployment.md).
 
 ### 7.1 Profiles
 
@@ -405,15 +405,15 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 
 | Namespace | Workloads |
 |---|---|
-| `adlc-edge` | Ingress controller, oauth2-proxy, cert-manager |
-| `adlc-identity` | Keycloak |
-| `adlc-app` | Portal, Platform API, Langflow frontend and backend (backend scales horizontally, with separate pods for building vs. serving published agents) |
-| `adlc-runtime` | LangGraph runtime, code sandbox pods |
-| `adlc-gateway` | LiteLLM Proxy (2+ replicas in enterprise), guardrail services |
-| `adlc-integrations` | Activepieces (optional in personal) |
-| `adlc-models` | vLLM on GPU nodes, in-cluster Ollama (optional) |
-| `adlc-data` | PostgreSQL, Redis, MinIO (or managed swap-ins), OpenBao (enterprise, optional) |
-| `adlc-observability` | Langfuse, OTel collector, Prometheus, Grafana (optional in personal) |
+| `loom-edge` | Ingress controller, oauth2-proxy, cert-manager |
+| `loom-identity` | Keycloak |
+| `loom-app` | Portal, Platform API, Langflow frontend and backend (backend scales horizontally, with separate pods for building vs. serving published agents) |
+| `loom-runtime` | LangGraph runtime, code sandbox pods |
+| `loom-gateway` | LiteLLM Proxy (2+ replicas in enterprise), guardrail services |
+| `loom-integrations` | Activepieces (optional in personal) |
+| `loom-models` | vLLM on GPU nodes, in-cluster Ollama (optional) |
+| `loom-data` | PostgreSQL, Redis, MinIO (or managed swap-ins), OpenBao (enterprise, optional) |
+| `loom-observability` | Langfuse, OTel collector, Prometheus, Grafana (optional in personal) |
 
 - Backups: PostgreSQL backups (CloudNativePG to object storage, or managed point-in-time recovery), flow definitions also exported to Git on publish.
 
@@ -424,14 +424,14 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 ├── README.md
 ├── docs/                    # architecture, plan, ADRs, runbooks
 ├── deploy/
-│   ├── helm/adlc/           # umbrella chart
+│   ├── helm/loom/           # umbrella chart
 │   │   ├── values-personal.yaml
 │   │   └── values-enterprise.yaml
 │   ├── local/               # k3s (DGX Spark) and k3d (laptop) setup + one-command bootstrap script
 │   └── infra/azure/         # Terraform/Bicep for the AKS reference deployment
 ├── gateway/                 # LiteLLM config, model aliases, guardrail hooks
 ├── langflow/                # fork as a git submodule or patch set + theme
-├── components/              # adlc-components Python package for Langflow
+├── components/              # loom-components Python package for Langflow
 ├── platform-api/            # control plane service
 ├── runtime/                 # LangGraph runtime service (Phase 5)
 ├── portal/                  # React shell (Phase 4)
@@ -450,9 +450,10 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 - **Sign-in:** Keycloak local accounts first, Entra ID compatible from day one.
 - **Models:** local open models on Ollama or vLLM first; frontier providers later.
 - **Audience:** both individuals and enterprises, through `personal` and `enterprise` profiles.
+- **Product name:** Loom.
 
 ### Still open
 
-1. **Product name and theme.** What brand, colors and tone should the themed UI use?
+1. **Theme.** What colors, typography and tone should the Loom UI use?
 2. **Integration layer.** Confirm Activepieces, or does the organization already run n8n internally?
 3. **Scale.** Expected number of builders, published agents and requests per day in year one.
