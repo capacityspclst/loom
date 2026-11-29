@@ -250,7 +250,16 @@ The POC uses only local open models. Both servers sit behind LiteLLM, so agents 
 | Where it runs | **On the host** (recommended on macOS/Windows so it can use the GPU) or as a pod in the cluster | As a pod on a GPU node (AKS GPU node pool, on-prem GPU server) |
 | LiteLLM provider | `ollama_chat/<model>` | OpenAI-compatible `hosted_vllm/<model>` |
 
-- **Starter aliases (POC):** `agent-default` (a 7–8B instruct model with tool calling, for example Llama 3.1 8B or Qwen 2.5 7B), `agent-fast` (a 1–3B model), `embed-default` (for example `nomic-embed-text` on Ollama, or a BGE model on vLLM). Exact models are chosen in Phase 0 after a short tool-calling test.
+- **Starter aliases (POC on DGX Spark, see §7.2):** with 128 GB of unified memory the POC can run much larger models than a laptop. Candidates, to be confirmed in Phase 0 with a short tool-calling and speed test:
+
+  | Alias | Candidate | Served by | Approx. memory |
+  |---|---|---|---|
+  | `agent-reasoning` | gpt-oss-120b (Apache-2.0, native MXFP4) | vLLM | ~65 GB |
+  | `agent-default` | Qwen3-30B-A3B or gpt-oss-20b | vLLM | ~15–20 GB (quantized) |
+  | `agent-fast` | a 4–8B instruct model, e.g. Qwen3-8B | Ollama | ~5–8 GB |
+  | `embed-default` | Qwen3-Embedding-0.6B or bge-m3 | vLLM or Ollama | ~1–2 GB |
+
+  On a laptop profile, the same aliases point at smaller models (7–8B for `agent-default`, 1–3B for `agent-fast`).
 - **Switching and fallback with local models:** an alias can list several deployments, for example vLLM first with Ollama as fallback, or two Ollama models. This lets the POC demonstrate switching and failover with no cloud accounts.
 - **Tool calling caveat:** small local models are weaker at tool calling and multi-step reasoning than frontier models. Templates and starter agents are tuned for them, and frontier aliases can be added later without changing agents.
 - **Hugging Face** is the source of model weights for both servers. An admin-approved model catalog records each model's license, size and allowed data classification before it becomes an alias.
@@ -347,9 +356,9 @@ Kubernetes is the only deployment target, from a laptop to AKS. The same Helm um
 | | `personal` (local POC) | `enterprise` (AKS or any cluster) |
 |---|---|---|
 | Who | One person or a small team on one machine | An organization, many teams |
-| Cluster | Single-node local Kubernetes: **k3d** (recommended), kind, Docker Desktop Kubernetes, or Rancher Desktop | **AKS** reference; also EKS, GKE, OpenShift, on-prem (RKE2, k3s) |
+| Cluster | Single-node local Kubernetes: **k3s** on Linux/GPU machines such as the DGX Spark (recommended for the POC); k3d, kind, Docker Desktop or Rancher Desktop on laptops | **AKS** reference; also EKS, GKE, OpenShift, on-prem (RKE2, k3s) |
 | Sign-in | Keycloak local accounts | Keycloak federated to **Entra ID**, groups → roles |
-| Models | Ollama on the host (or in-cluster), optional vLLM if an NVIDIA GPU is present | vLLM on a GPU node pool, Ollama optional; frontier providers later |
+| Models | vLLM in-cluster on the GPU (DGX Spark), Ollama in-cluster or on the host; laptops use Ollama on the host | vLLM on a GPU node pool, Ollama optional; frontier providers later |
 | PostgreSQL, Redis | In-cluster (CloudNativePG operator, Redis chart), single replica | In-cluster HA, or managed swap-ins: Azure Database for PostgreSQL Flexible Server, Azure Cache for Redis |
 | Object storage | MinIO, single node | Azure Blob Storage (or S3/GCS) |
 | Secrets | Kubernetes Secrets, generated at install | Azure Key Vault or OpenBao via External Secrets Operator |
@@ -361,7 +370,18 @@ Kubernetes is the only deployment target, from a laptop to AKS. The same Helm um
 
 **Local machine sizing (rough, to be confirmed in Phase 0):** 16 GB RAM is the minimum with optional components off and a small model; 32 GB is recommended to run the full stack plus a 7–8B model. Running Ollama natively on the host (instead of in a container) lets it use the Apple Silicon or NVIDIA GPU and keeps the cluster lighter. The cluster reaches it at `host.docker.internal` (or the k3d host gateway).
 
-### 7.2 Portability rules
+### 7.2 Reference POC machine: NVIDIA DGX Spark
+
+The POC runs on an **NVIDIA DGX Spark**: GB10 Grace Blackwell superchip, 20-core Arm CPU, **128 GB unified CPU/GPU memory**, up to 1 PFLOP of FP4 compute, 4 TB NVMe, running DGX OS (Ubuntu-based). That shapes the POC in a few ways:
+
+- **Kubernetes:** single-node **k3s** directly on DGX OS (rather than k3d in Docker), with the NVIDIA Container Toolkit as the containerd runtime and the NVIDIA device plugin (or GPU Operator with the preinstalled driver) so pods can request `nvidia.com/gpu`. This is the same GPU scheduling model as an AKS GPU node pool, so the POC exercises the enterprise path.
+- **Arm64 everywhere:** every image in the chart must have a `linux/arm64` build. Langflow, LiteLLM, Keycloak, PostgreSQL, Redis, MinIO and Langfuse publish arm64 images; each one is verified in Phase 0, and our own images are built multi-arch. vLLM uses NVIDIA's arm64/Blackwell build (NGC container) rather than the generic x86 image.
+- **Models: vLLM first, Ollama second.** vLLM serves the main aliases on the GPU; Ollama (which supports the Spark) gives quick model pulls and a fallback path. Both run as pods in the cluster.
+- **Unified memory budget:** CPU and GPU share the same 128 GB, so vLLM's `--gpu-memory-utilization` and every pod's memory limits must be set together. A working budget: ~16–20 GB for the platform services, ~90–100 GB for models, ~10 GB headroom. Running gpt-oss-120b plus a mid-size model plus embeddings fits; two 70B+ models at once do not.
+- **Throughput expectations:** the Spark has lots of memory but moderate memory bandwidth (~273 GB/s), so large models load fine but generate tokens more slowly than on a data-center GPU. That is acceptable for a POC with a handful of users; the enterprise profile moves serving to AKS GPU pools.
+- **Scale-up path:** two Sparks can be linked over their ConnectX-7 ports to serve larger models, and the same chart can later add the second Spark as a k3s agent node.
+
+### 7.3 Portability rules
 
 To keep "runs on my laptop" and "runs on AKS" the same product:
 
@@ -370,9 +390,9 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 3. **All config through values and environment variables.** No cloud SDK calls in our own code paths.
 4. **Same images everywhere**, multi-arch (amd64 and arm64) so Apple Silicon laptops and Azure arm64 nodes both work.
 5. **Identity through Keycloak only.** Apps never talk to Entra ID directly, so the identity provider is a Keycloak setting.
-6. **CI deploys the chart into a k3d cluster** on every PR, so the personal profile can never silently break.
+6. **CI deploys the chart into a k3d cluster** on every PR (amd64 and arm64), so the personal profile can never silently break.
 
-### 7.3 AKS reference deployment (enterprise)
+### 7.4 AKS reference deployment (enterprise)
 
 - AKS with a system node pool, a general workload pool, an optional GPU pool (for vLLM) and an optional sandboxed pool (for code execution).
 - Entra ID as the identity provider in Keycloak. AKS itself can also use Entra ID for cluster admin access (separate from app sign-in).
@@ -381,7 +401,7 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 - Private cluster and private endpoints for data services as a hardening option.
 - Infrastructure as code (Terraform or Bicep) in `deploy/infra/azure/`. The same layout can be repeated for other clouds later.
 
-### 7.4 Kubernetes layout
+### 7.5 Kubernetes layout
 
 | Namespace | Workloads |
 |---|---|
@@ -397,7 +417,7 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 
 - Backups: PostgreSQL backups (CloudNativePG to object storage, or managed point-in-time recovery), flow definitions also exported to Git on publish.
 
-### 7.5 Proposed repository layout
+### 7.6 Proposed repository layout
 
 ```
 .
@@ -407,7 +427,7 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 │   ├── helm/adlc/           # umbrella chart
 │   │   ├── values-personal.yaml
 │   │   └── values-enterprise.yaml
-│   ├── local/               # k3d cluster config + one-command bootstrap script
+│   ├── local/               # k3s (DGX Spark) and k3d (laptop) setup + one-command bootstrap script
 │   └── infra/azure/         # Terraform/Bicep for the AKS reference deployment
 ├── gateway/                 # LiteLLM config, model aliases, guardrail hooks
 ├── langflow/                # fork as a git submodule or patch set + theme
@@ -425,7 +445,7 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 
 ### Answered
 
-- **Where it runs first:** locally, as a POC, on Kubernetes (k3d recommended).
+- **Where it runs first:** locally, as a POC, on single-node k3s on an NVIDIA DGX Spark (§7.2).
 - **Cloud:** cloud-agnostic Kubernetes; AKS is the reference enterprise target.
 - **Sign-in:** Keycloak local accounts first, Entra ID compatible from day one.
 - **Models:** local open models on Ollama or vLLM first; frontier providers later.
@@ -434,6 +454,5 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 ### Still open
 
 1. **Product name and theme.** What brand, colors and tone should the themed UI use?
-2. **Your POC machine.** OS, RAM and GPU (if any), which decides Ollama vs vLLM and the starter model sizes.
-3. **Integration layer.** Confirm Activepieces, or does the organization already run n8n internally?
-4. **Scale.** Expected number of builders, published agents and requests per day in year one.
+2. **Integration layer.** Confirm Activepieces, or does the organization already run n8n internally?
+3. **Scale.** Expected number of builders, published agents and requests per day in year one.

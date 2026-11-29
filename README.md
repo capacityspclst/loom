@@ -10,7 +10,7 @@ A themed, low-code/no-code platform for building AI agents and multi-agent ecosy
 - **Agent runtime** on [LangChain](https://github.com/langchain-ai/langchain) and [LangGraph](https://github.com/langchain-ai/langgraph) for single agents and durable multi-agent teams.
 - **AI gateway** on [LiteLLM](https://github.com/BerriAI/litellm) (open source features only to start): one key per agent, model aliases, switching and fallbacks behind the scenes, budgets and central logging for every frontier and open model.
 - **Local models first**: open models from [Hugging Face](https://huggingface.co) served by [Ollama](https://github.com/ollama/ollama) or [vLLM](https://github.com/vllm-project/vllm). Frontier models can be added later behind the same aliases.
-- **Portable on Kubernetes**: one Helm chart that runs on a laptop (k3d, kind, Docker Desktop) for an individual, or on AKS and any other cluster for an enterprise.
+- **Portable on Kubernetes**: one Helm chart that runs on a single machine (k3s on an NVIDIA DGX Spark for the POC, or k3d on a laptop) for an individual, or on AKS and any other cluster for an enterprise.
 - **Business integrations** through [Activepieces](https://github.com/activepieces/activepieces) (MIT), exposed to agents as MCP tools.
 - **Governance:** sign-in and roles (Keycloak, local accounts to start, Entra ID ready), approved catalogs, policy (OPA), secrets vault, sandboxed code, PII guardrails, full audit and tracing (Langfuse).
 

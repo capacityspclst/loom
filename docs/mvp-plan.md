@@ -21,18 +21,19 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 
 **Goal:** a reproducible, portable stack that runs on one machine.
 
-- [ ] Repo structure as in architecture §7.5; CI (lint, tests, Trivy image scan), branch protection.
-- [ ] `deploy/local/`: k3d cluster config and a one-command bootstrap script (`make up` or `./bootstrap.sh`) that creates the cluster and installs the chart. Document kind and Docker Desktop Kubernetes as alternatives.
+- [ ] Repo structure as in architecture §7.6; CI (lint, tests, Trivy image scan), branch protection.
+- [ ] `deploy/local/`: one-command bootstrap script (`./bootstrap.sh`) that installs **k3s on the DGX Spark** with the NVIDIA Container Toolkit and device plugin, then installs the chart. A k3d variant for laptops is documented as an alternative.
+- [ ] Verify every chart image has a working `linux/arm64` build on the Spark; build our own images multi-arch.
 - [ ] Helm umbrella chart `deploy/helm/adlc` with `values-personal.yaml`: ingress-nginx, Keycloak, oauth2-proxy, PostgreSQL (CloudNativePG), Redis, MinIO, Langflow (pinned), LiteLLM, Langfuse.
 - [ ] Keycloak realm with local user accounts and the five platform roles; Entra ID left as a documented, disabled identity provider.
-- [ ] Models: connect LiteLLM to **Ollama on the host** (default) or an in-cluster Ollama pod; optional vLLM values for machines with an NVIDIA GPU.
-- [ ] Pick starter models after a short tool-calling test: `agent-default` (7–8B instruct), `agent-fast` (1–3B), `embed-default`.
+- [ ] Models: **vLLM** (NVIDIA's arm64/Blackwell build) and **Ollama** as GPU pods on the Spark, both behind LiteLLM. Set a unified-memory budget (vLLM `--gpu-memory-utilization` plus pod limits) so models and platform services fit in 128 GB.
+- [ ] Pick starter models after a short tool-calling and speed test (candidates in architecture §4.5): `agent-reasoning` (e.g. gpt-oss-120b), `agent-default` (e.g. Qwen3-30B-A3B or gpt-oss-20b), `agent-fast` (4–8B), `embed-default`.
 - [ ] LiteLLM open source features only, no enterprise license key; secrets generated at install as Kubernetes Secrets.
 - [ ] Multi-arch images (amd64 + arm64) so Apple Silicon works.
 - [ ] CI job that spins up k3d and runs a smoke test on every PR.
 - [ ] ADRs accepted for builder, frontend, integration layer and portable deployment.
 
-**Exit check:** on a 32 GB laptop with Ollama installed, `./bootstrap.sh` brings up the stack; the user signs in with a local Keycloak account, builds a Langflow flow that calls `agent-default` through LiteLLM, and sees the call in Langfuse. No cloud account is needed.
+**Exit check:** on the DGX Spark, `./bootstrap.sh` brings up the stack with models on the GPU; the user signs in with a local Keycloak account, builds a Langflow flow that calls `agent-default` through LiteLLM, and sees the call in Langfuse. No cloud account is needed.
 
 ---
 
@@ -48,7 +49,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 
 **Gateway**
 - [ ] Per-agent virtual keys created automatically when an agent is published (script or minimal Platform API endpoint).
-- [ ] Model aliases with a local fallback chain (for example vLLM → Ollama, or larger → smaller Ollama model).
+- [ ] Model aliases with a local fallback chain (for example `agent-default` on vLLM → a smaller model on Ollama).
 - [ ] Budgets (tokens) and rate limits per agent key and per workspace.
 - [ ] Usage per agent visible in Langfuse.
 
@@ -156,6 +157,6 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 
 ## Immediate next steps
 
-1. Share the POC machine details (OS, RAM, GPU) so Phase 0 can pick Ollama vs vLLM and starter models.
-2. Start Phase 0: k3d bootstrap, Helm umbrella chart and Keycloak realm.
+1. Start Phase 0 on the DGX Spark: k3s with GPU support, Helm umbrella chart and Keycloak realm.
+2. Run the starter-model test on the Spark and lock the aliases.
 3. Pick the Langflow release to pin and set up the fork.
