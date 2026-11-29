@@ -44,6 +44,9 @@ spec:
     metadata:
       labels:
         {{- include "loom.selectorLabels" (dict "root" . "component" "langflow") | nindent 8 }}
+      annotations:
+        # Restart on a new secret key or changed starter flows.
+        checksum/flows: {{ (.Files.Glob "flows/*.json").AsConfig | sha256sum }}
     spec:
       {{- include "loom.podSecurity" . | nindent 6 }}
       securityContext:
@@ -88,6 +91,18 @@ spec:
               value: "true"
             - name: LANGFLOW_VARIABLES_TO_GET_FROM_ENVIRONMENT
               value: LOOM_GATEWAY_URL,LOOM_GATEWAY_KEY
+            # Langflow only sends server-provided keys (LOOM_GATEWAY_KEY) to a
+            # provider's default endpoint unless the host is allowlisted.
+            - name: LANGFLOW_PROVIDER_CREDENTIAL_ALLOWED_HOSTS
+              value: {{ include "loom.litellmUrl" . | quote }}
+            # SSRF protection blocks private addresses; the gateway Service is one.
+            - name: LANGFLOW_SSRF_ALLOWED_HOSTS
+              value: {{ include "loom.name" (dict "root" . "component" "litellm") | quote }}
+            {{- if .Values.langflow.starterFlows }}
+            # Starter flows (deploy/helm/loom/flows), upserted for the superuser at startup.
+            - name: LANGFLOW_LOAD_FLOWS_PATH
+              value: /app/flows
+            {{- end }}
             {{- if .Values.langfuse.enabled }}
             - name: LANGFUSE_HOST
               value: {{ include "loom.langfuseInternalUrl" . | quote }}
@@ -113,8 +128,34 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /app/data
+            {{- if .Values.langflow.starterFlows }}
+            - name: flows
+              mountPath: /app/flows
+              readOnly: true
+            {{- end }}
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: {{ $name }}-data
+        {{- if .Values.langflow.starterFlows }}
+        - name: flows
+          configMap:
+            name: {{ $name }}-flows
+        {{- end }}
+{{- if .Values.langflow.starterFlows }}
+---
+# Flows exported from Langflow {{ .Values.langflow.image.tag }}; re-export them when
+# upgrading Langflow. __LOOM_GATEWAY_URL__ is replaced with the gateway address.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-flows
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "langflow") | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "flows/*.json" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | replace "__LOOM_GATEWAY_URL__" (printf "%s/v1" (include "loom.litellmUrl" $)) | nindent 4 }}
+  {{- end }}
+{{- end }}
 {{- end }}

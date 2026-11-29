@@ -236,6 +236,9 @@ langflow:
     tag: "1.13.4"
   replicas: 1
   superuser: admin
+  # Load the starter flows in deploy/helm/loom/flows (a chat agent wired to the
+  # gateway's agent-default alias) into the superuser's workspace.
+  starterFlows: true
   # Keycloak groups allowed into the builder.
   allowedGroups: [loom-builders, loom-workspace-owners, loom-reviewers, loom-platform-admins]
   persistence:
