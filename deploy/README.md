@@ -110,11 +110,11 @@ models:
     - { alias: agent-default, to: [agent-fast] }
 ```
 
-Change a model with `helm upgrade` (or re-run `bootstrap.sh`); no agent changes are needed. In Langflow, use an OpenAI-compatible model component with base URL `LOOM_GATEWAY_URL`, API key `LOOM_GATEWAY_KEY` (both are pre-loaded global variables) and model name `agent-default`. Calls appear in Langfuse and in the gateway's spend logs.
+Change a model with `helm upgrade` (or re-run `bootstrap.sh`); no agent changes are needed. In Langflow the gateway is pre-configured as the **OpenAI Compatible** model provider, so every Agent and Language Model component lists the aliases (`agent-default`, `agent-reasoning`, `agent-fast`) in its model picker with no setup. `LOOM_GATEWAY_URL` and `LOOM_GATEWAY_KEY` are also global variables for components that take a base URL and key. Calls appear in Langfuse and in the gateway's spend logs.
 
 ### Starter flow
 
-Langflow opens with a ready-made flow, **Loom starter agent**: Chat Input, an Agent with calculator and date tools, and Chat Output. Its model is an OpenAI component pointed at the gateway (`agent-default`, key `LOOM_GATEWAY_KEY`), so it works on first sign-in with no setup. Open it and use the Playground. The flow lives in `deploy/helm/loom/flows/` and is upserted into the Langflow superuser's workspace on every start; turn it off with `langflow.starterFlows=false`. It was exported from the pinned Langflow version, so re-export it when Langflow is upgraded.
+Langflow opens with a ready-made flow, **Loom starter agent**: Chat Input, an Agent with calculator and date tools, and Chat Output. Its Language Model is `agent-default` from the gateway provider, so it works on first sign-in with no setup. Open it and use the Playground. The flow lives in `deploy/helm/loom/flows/` and is upserted into the Langflow superuser's workspace on every start; turn it off with `langflow.starterFlows=false`. It was exported from the pinned Langflow version, so re-export it when Langflow is upgraded.
 
 Langflow refuses to send a server-provided key to a private address unless allowed, so the chart sets `LANGFLOW_PROVIDER_CREDENTIAL_ALLOWED_HOSTS` and `LANGFLOW_SSRF_ALLOWED_HOSTS` to the gateway Service.
 

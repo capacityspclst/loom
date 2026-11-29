@@ -89,8 +89,14 @@ spec:
             {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_GATEWAY_KEY" "key" "langflow-gateway-key") | nindent 12 }}
             - name: LANGFLOW_STORE_ENVIRONMENT_VARIABLES
               value: "true"
+            # The same gateway as Langflow's built-in "OpenAI Compatible" model
+            # provider, so every Agent and Language Model component lists the
+            # gateway aliases (agent-default, ...) with no setup.
+            - name: OPENAI_COMPATIBLE_BASE_URL
+              value: {{ include "loom.litellmUrl" . }}/v1
+            {{- include "loom.secretEnv" (dict "root" . "name" "OPENAI_COMPATIBLE_API_KEY" "key" "langflow-gateway-key") | nindent 12 }}
             - name: LANGFLOW_VARIABLES_TO_GET_FROM_ENVIRONMENT
-              value: LOOM_GATEWAY_URL,LOOM_GATEWAY_KEY
+              value: LOOM_GATEWAY_URL,LOOM_GATEWAY_KEY,OPENAI_COMPATIBLE_BASE_URL,OPENAI_COMPATIBLE_API_KEY
             # Langflow only sends server-provided keys (LOOM_GATEWAY_KEY) to a
             # provider's default endpoint unless the host is allowlisted.
             - name: LANGFLOW_PROVIDER_CREDENTIAL_ALLOWED_HOSTS
@@ -144,8 +150,8 @@ spec:
         {{- end }}
 {{- if .Values.langflow.starterFlows }}
 ---
-# Flows exported from Langflow {{ .Values.langflow.image.tag }}; re-export them when
-# upgrading Langflow. __LOOM_GATEWAY_URL__ is replaced with the gateway address.
+# Flows built against Langflow {{ .Values.langflow.image.tag }}; re-export them when
+# upgrading Langflow.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -155,7 +161,7 @@ metadata:
 data:
   {{- range $path, $_ := .Files.Glob "flows/*.json" }}
   {{ base $path }}: |-
-    {{- $.Files.Get $path | replace "__LOOM_GATEWAY_URL__" (printf "%s/v1" (include "loom.litellmUrl" $)) | nindent 4 }}
+    {{- $.Files.Get $path | nindent 4 }}
   {{- end }}
 {{- end }}
 {{- end }}
