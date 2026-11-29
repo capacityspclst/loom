@@ -19,6 +19,7 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 5. **Open source foundation.** Built on permissively licensed projects (MIT / Apache-2.0) so the platform can be themed, extended and redistributed.
 6. **Local models first.** The POC runs entirely on open models served locally by Ollama or vLLM (weights from Hugging Face). Frontier models are added later through the same gateway.
 7. **Portable, from laptop to enterprise.** One Kubernetes-based deployment that runs on a single machine for an individual, and on Azure Kubernetes Service (AKS) or any other cloud or on-prem cluster for an enterprise. See [ADR-0004](adr/0004-portable-kubernetes-deployment.md).
+8. **One place to run it.** Admins manage models, the gateway, users, connectors and platform health from a single admin console in the Loom UI, never component by component. See [ADR-0005](adr/0005-unified-admin-console.md).
 
 ### Non-goals (for now)
 
@@ -69,6 +70,7 @@ flowchart LR
 
     subgraph Experience["Experience layer"]
         PORTAL[Loom Portal<br/>React shell · Phase 4]
+        ADMINC[Loom Admin Console<br/>one place to run the stack · Phase 1+]
         LF_UI[Langflow canvas<br/>themed fork]
     end
 
@@ -121,6 +123,10 @@ flowchart LR
 
     OAP -. OIDC .-> KC
     PORTAL --> PLAT
+    OAP --> ADMINC
+    ADMINC --> PLAT
+    PLAT -. admin adapters .-> SH
+    PLAT -. admin adapters .-> OL
     LF_UI --> LF_API
     PLAT --> KC
     PLAT --> OPA
@@ -274,9 +280,68 @@ A small service (Python/FastAPI, to share code with the runtime) that owns the t
 - Agent lifecycle: draft → submitted → approved → published → retired, with versioning.
 - Publishing: creates the agent's gateway key, registers its API endpoint, applies policy.
 - Audit log of every admin and lifecycle action.
+- Admin adapters that configure LiteLLM, vLLM/Ollama, Keycloak, Langflow, Activepieces and Langfuse on the admin's behalf (§4.7).
 - Policy checks delegated to OPA.
 
-In the MVP this can start as a few scripts and an admin page. It becomes the backend of the React portal in Phase 4.
+It starts in Phase 1 as the backend of the admin console (§4.7) and becomes the backend of the full React portal in Phase 4.
+
+### 4.7 Unified admin console
+
+Admins run the whole stack from **one place in the Loom UI**. Nobody has to sign in to LiteLLM, vLLM, Ollama, Keycloak, Langflow, Activepieces or Langfuse separately to do routine work. See [ADR-0005](adr/0005-unified-admin-console.md).
+
+**How it works**
+
+- The **Loom Admin Console** is a section of the Loom web UI, visible only to the Platform admin role (and parts of it to Reviewers and Workspace owners).
+- It talks only to the **Platform API**. The Platform API holds one **admin adapter** per component, which calls that component's own admin API or the Kubernetes API.
+- Every change is stored as **desired state** in the Platform API database (and optionally exported to Git), then applied by the adapter. Drift between desired and actual state is shown in the console.
+- Every admin action is checked by OPA and written to the audit log.
+- The native admin UIs stay installed but are internal-only and reserved for break-glass troubleshooting.
+
+```mermaid
+flowchart LR
+    ADM[Platform admin] --> CON[Loom Admin Console<br/>in the Loom UI]
+    CON --> PAPI[Platform API<br/>desired state, audit, OPA checks]
+    subgraph Adapters["Admin adapters"]
+        A1[Gateway adapter]
+        A2[Model server adapter]
+        A3[Identity adapter]
+        A4[Builder adapter]
+        A5[Integrations adapter]
+        A6[Observability adapter]
+        A7[Platform health adapter]
+    end
+    PAPI --> Adapters
+    A1 -->|LiteLLM admin API| LLM[LiteLLM]
+    A2 -->|Kubernetes API| VLLM[vLLM deployments]
+    A2 -->|Ollama REST API| OLL[Ollama]
+    A2 -->|Hub API| HFH[Hugging Face Hub]
+    A3 -->|Keycloak Admin REST API| KCA[Keycloak]
+    A4 -->|Langflow API| LFA[Langflow]
+    A5 -->|Activepieces API| APA[Activepieces]
+    A6 -->|Langfuse API + Prometheus| OBS[Langfuse / Prometheus]
+    A7 -->|Kubernetes API| K8S[Pods, nodes, GPU]
+```
+
+**What admins can do from the console**
+
+| Area | Tasks | Under the hood |
+|---|---|---|
+| Models | Browse and approve Hugging Face models; deploy a model on vLLM or pull it on Ollama; set GPU memory share, context length and quantization; start, stop, scale; see load status | Model server adapter creates or updates a vLLM Deployment per model through the Kubernetes API (from a template in the chart), or calls Ollama's pull/delete/list APIs; then registers the model in LiteLLM |
+| Gateway | Create and edit model aliases, fallback chains and routing; manage agent keys, budgets and rate limits; see spend and errors per key, workspace and model | Gateway adapter uses LiteLLM's open source management API (models, keys, teams, spend) |
+| Users and sign-in | Manage local users and groups; map groups to Loom roles; set up Entra ID with a guided wizard (tenant, client ID, secret, group mapping) and test it | Identity adapter uses the Keycloak Admin REST API |
+| Builder | Manage the approved component catalog, templates and workspaces; see and retire agents | Builder adapter uses the Langflow API and the component package registry |
+| Integrations | Approve connectors, manage shared connections and their credentials | Integrations adapter uses the Activepieces API; credentials go to the secrets store |
+| Policies | Edit data classifications and model/tool access rules from forms, not policy code | Platform API generates OPA policy bundles |
+| Observability | Usage, cost, latency and error dashboards; trace search | Embedded Langfuse and Grafana views, or charts built from their APIs |
+| Platform health | Status of every component, GPU and memory use, versions and available upgrades | Kubernetes API, Prometheus, Helm release metadata |
+
+**Design rules**
+
+1. **The console is the front door, not a fork.** Adapters call each component's public API, so components can be upgraded without changing the console, and adapters are versioned with the component versions we pin.
+2. **Desired state, then apply.** The console never just "clicks buttons" in a component. It records intent, applies it and checks the result, so the setup can be rebuilt from the Platform API (or Git) after a reinstall.
+3. **Least privilege for adapters.** Each adapter has its own scoped credential (a LiteLLM admin key, a Keycloak service account limited to the Loom realm, a Kubernetes service account limited to the `loom-models` namespace for model deployments).
+4. **Same console on a DGX Spark and on AKS.** Cluster-level tasks that differ (node pools, managed databases) are read-only in the console and handled by infrastructure as code.
+5. **Open source APIs only.** Where a component keeps an admin feature in a paid edition (some LiteLLM and Activepieces admin features), the console relies on the open source API and our own Platform API instead.
 
 ---
 
