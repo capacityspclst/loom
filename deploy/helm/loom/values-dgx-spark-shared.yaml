@@ -1,0 +1,68 @@
+# DGX Spark with a GPU that is already in use (apply on top of values-personal.yaml).
+#
+# For a Spark that already runs a vLLM server in Docker and has no room for
+# Loom's own GPU models. Loom runs on k3d (no sudo) and its gateway calls the
+# existing vLLM instead of starting another one:
+#
+#   PROFILE=dgx-spark-shared K3D_NETWORK=<vllm's docker network> \
+#     ./deploy/local/bootstrap.sh
+#
+# The k3d node joins the vLLM container's Docker network (K3D_NETWORK), so the
+# gateway reaches it by container name. Set models.vllm.hostUrl and the alias
+# model names to match your server (curl <vllm>/v1/models shows the served name).
+#
+# Ollama runs as a small CPU pod for the fast and embedding aliases, so the
+# GPU memory stays with the existing server. Budget: platform ~6-8 GB,
+# Ollama ~7 GB while a model is loaded (unloaded after 30 minutes idle).
+
+models:
+  vllm:
+    mode: host
+    hostUrl: http://llm-stack-vllm-1:8000/v1
+
+  ollama:
+    mode: cluster
+    cluster:
+      gpu: false
+      pull: [qwen3:8b, bge-m3]
+      persistence:
+        size: 30Gi
+      resources:
+        requests: { cpu: "2", memory: 2Gi }
+        limits: { memory: 12Gi }
+
+  aliases:
+    - name: agent-default        # the existing vLLM server (gpt-oss-120b)
+      provider: vllm
+      type: chat
+      model: gpt-oss-120b
+    - name: agent-reasoning      # same server; split out when a second model fits
+      provider: vllm
+      type: chat
+      model: gpt-oss-120b
+    - name: agent-fast           # Ollama on CPU
+      provider: ollama
+      type: chat
+      model: qwen3:8b
+    - name: embed-default
+      provider: ollama
+      type: embedding
+      model: bge-m3
+
+  fallbacks:
+    - alias: agent-default
+      to: [agent-fast]
+    - alias: agent-reasoning
+      to: [agent-fast]
+
+smokeTest:
+  model: agent-default
+
+langflow:
+  resources:
+    requests: { cpu: 500m, memory: 2Gi }
+    limits: { memory: 8Gi }
+litellm:
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 4Gi }

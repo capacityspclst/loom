@@ -112,6 +112,12 @@ spec:
       {{- include "loom.podSecurity" . | nindent 6 }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        # The image's entrypoint chowns /data and drops to uid 1000 with su-exec
+        # when started as root, which fails without capabilities. Start as 1000.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       containers:
         - name: seaweedfs
           image: {{ include "loom.image" $lf.s3.image }}

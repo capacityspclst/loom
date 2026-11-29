@@ -11,6 +11,10 @@
 #   personal   k3d cluster (k3s in Docker); models from Ollama on the host.
 #   dgx-spark  k3s directly on DGX OS with GPU scheduling (k3s-gpu.sh); vLLM and
 #              Ollama run as GPU pods. The first install downloads the models.
+#   dgx-spark-shared
+#              k3d on a Spark whose GPU is already used by a vLLM server in
+#              Docker (for example an existing gpt-oss-120b stack). No sudo.
+#              The gateway calls that vLLM; Ollama runs as a small CPU pod.
 #
 # Environment:
 #   PROFILE         personal | dgx-spark (default: auto)
@@ -21,6 +25,13 @@
 #   PULL_MODELS     1 to pull missing Ollama models on the host (default: 1)
 #   EXTRA_VALUES    extra values file(s), space separated
 #   HELM_TIMEOUT    helm --timeout (default: 20m, 60m for dgx-spark)
+#   LOOM_BASE_DOMAIN  public base domain (default: from the values, loom.localtest.me).
+#                   For access from other machines use <ip-with-dashes>.sslip.io.
+#   K3D_HTTP_BIND   host address for Traefik's port 80 (default: all addresses).
+#                   Set it to a Tailscale or LAN IP to limit who can reach Loom.
+#   K3D_HTTPS       1 to also publish port 443 (default: 1)
+#   K3D_NETWORK     existing Docker network to put the k3d node on, so pods
+#                   can reach containers there (dgx-spark-shared needs this)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -50,9 +61,13 @@ case "$PROFILE" in
   personal)  CLUSTER_TYPE="${CLUSTER_TYPE:-k3d}"; HELM_TIMEOUT="${HELM_TIMEOUT:-20m}" ;;
   dgx-spark) CLUSTER_TYPE="${CLUSTER_TYPE:-k3s}"; HELM_TIMEOUT="${HELM_TIMEOUT:-60m}"
              VALUES+=(-f "$CHART/values-dgx-spark.yaml") ;;
-  *) die "Unknown PROFILE '$PROFILE' (use personal or dgx-spark)" ;;
+  dgx-spark-shared)
+             CLUSTER_TYPE="${CLUSTER_TYPE:-k3d}"; HELM_TIMEOUT="${HELM_TIMEOUT:-30m}"
+             VALUES+=(-f "$CHART/values-dgx-spark-shared.yaml") ;;
+  *) die "Unknown PROFILE '$PROFILE' (use personal, dgx-spark or dgx-spark-shared)" ;;
 esac
 for f in ${EXTRA_VALUES:-}; do VALUES+=(-f "$f"); done
+[[ -n "${LOOM_BASE_DOMAIN:-}" ]] && VALUES+=(--set "global.baseDomain=$LOOM_BASE_DOMAIN")
 bold "Profile: $PROFILE on $CLUSTER_TYPE ($(uname -s) $(uname -m))"
 
 # ---------------------------------------------------------------- prerequisites
@@ -116,8 +131,17 @@ else
     k3d cluster start "$CLUSTER_NAME" >/dev/null 2>&1 || true
   else
     mkdir -p "$LOOM_DATA_DIR"
-    k3d cluster create "$CLUSTER_NAME" --config "$ROOT/deploy/local/k3d-cluster.yaml" \
+    k3d_config="$(mktemp)"
+    bind="${K3D_HTTP_BIND:+$K3D_HTTP_BIND:}"
+    sed -e "s#- port: 80:80#- port: ${bind}80:80#" -e "s#- port: 443:443#- port: ${bind}443:443#" \
+      "$ROOT/deploy/local/k3d-cluster.yaml" > "$k3d_config"
+    if [[ "${K3D_HTTPS:-1}" != "1" ]]; then
+      sed -i "/- port: .*443:443/,+1d" "$k3d_config"
+    fi
+    k3d cluster create "$CLUSTER_NAME" --config "$k3d_config" \
+      ${K3D_NETWORK:+--network "$K3D_NETWORK"} \
       --volume "$LOOM_DATA_DIR:/var/lib/rancher/k3s/storage@server:0"
+    rm -f "$k3d_config"
   fi
   kubectl config use-context "k3d-$CLUSTER_NAME" >/dev/null
 fi

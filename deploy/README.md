@@ -6,6 +6,7 @@ Loom installs with one Helm chart (`deploy/helm/loom`) on any Kubernetes cluster
 |---|---|---|
 | personal | `values-personal.yaml` | One person or a small team on one machine (k3d) |
 | dgx-spark | `values-personal.yaml` + `values-dgx-spark.yaml` | NVIDIA DGX Spark: bigger local models on the host GPU |
+| dgx-spark-shared | `values-personal.yaml` + `values-dgx-spark-shared.yaml` | DGX Spark whose GPU already runs a vLLM server: Loom shares it (k3d, no sudo) |
 | enterprise | `values-enterprise.yaml` | AKS or any other cluster: TLS, Entra ID, managed data, vLLM on GPU nodes (Phase 3) |
 
 ## What Phase 0 installs
@@ -77,6 +78,25 @@ Fallbacks: `agent-default` (vLLM) → `agent-fast` (Ollama), and `agent-reasonin
 CPU and GPU share the 128 GB, so vLLM's `--gpu-memory-utilization` and pod memory limits are set together in `values-dgx-spark.yaml`. Ollama unloads idle models after 30 minutes.
 
 Alternatives on the Spark: `CLUSTER_TYPE=k3d` runs the laptop-style setup, with Ollama installed natively on the host (`models.ollama.mode: host`; Ollama must listen on the Docker bridge, `OLLAMA_HOST=0.0.0.0:11434`, with port 11434 firewalled from the LAN). NVIDIA's NGC vLLM build (`nvcr.io/nvidia/vllm`) can replace the upstream image via `models.vllm.cluster.image`.
+
+### Spark that already runs a model server
+
+If the Spark's GPU is already taken by a vLLM server in Docker (for example a gpt-oss-120b stack used by other tools), there is no room for Loom's own GPU models. The `dgx-spark-shared` profile runs Loom on k3d, which needs no sudo, and points the gateway at the existing server:
+
+```bash
+PROFILE=dgx-spark-shared \
+K3D_NETWORK=<vllm-docker-network> \
+K3D_HTTP_BIND=100.64.0.10 K3D_HTTPS=0 \
+LOOM_BASE_DOMAIN=100-64-0-10.sslip.io \
+  ./deploy/local/bootstrap.sh
+```
+
+- `K3D_NETWORK` puts the k3d node on the vLLM container's Docker network, so the gateway calls it by container name (`models.vllm.hostUrl`). Adjust the URL and the served model name in `values-dgx-spark-shared.yaml` to match your server (`curl <server>/v1/models`).
+- `agent-default` and `agent-reasoning` use the existing server; `agent-fast` (qwen3:8b) and `embed-default` (bge-m3) come from an Ollama pod on the CPU, so GPU memory stays with the existing server.
+- `LOOM_BASE_DOMAIN=<ip-with-dashes>.sslip.io` makes the URLs work from other machines (for example over Tailscale), and `K3D_HTTP_BIND` publishes port 80 on that address only, not on the LAN.
+- Budget about 8 GB for the platform and 7 GB for Ollama while a model is loaded. Stop other GPU containers if `free -g` shows less available.
+
+This profile does not exercise GPU pods; use `dgx-spark` for that once the GPU is free.
 
 ## Model aliases
 
