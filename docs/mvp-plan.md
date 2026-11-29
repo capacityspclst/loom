@@ -1,87 +1,109 @@
 # Phased MVP plan
 
-**Status:** Draft for review · **Last updated:** 2026-11-29
+**Status:** Draft for review · **Last updated:** 2026-11-29 (rev 2)
 
-This plan delivers the architecture in [architecture.md](architecture.md) in five phases. Each phase ends with something usable and a clear exit check. Durations are rough estimates for a small team (2–3 engineers plus part-time design and security review) and will be refined after Phase 0.
+This plan delivers the architecture in [architecture.md](architecture.md) in six phases. It starts as a **local proof of concept on Kubernetes** with local sign-in and local models, and grows into an enterprise deployment on AKS (or any cluster) without changing the architecture.
+
+Each phase ends with something usable and a clear exit check. Durations are rough estimates for a small team (2–3 engineers plus part-time design and security review) and will be refined after Phase 0.
 
 | Phase | Theme | Rough duration | Outcome |
 |---|---|---|---|
-| 0 | Foundations | 1–2 weeks | Whole stack runs locally and in a dev cluster behind SSO. |
-| 1 | **MVP**: builder + gateway | 4–6 weeks | Citizen developers build and publish governed agents; every LLM call goes through the gateway. |
-| 2 | Governance + integrations | 4–6 weeks | Approvals, connectors, secrets vault, sandboxing, audit. Ready for a pilot group. |
-| 3 | React portal shell | 6–8 weeks | Branded portal with catalogs, marketplace, dashboards; Langflow canvas embedded. |
-| 4 | Multi-agent ecosystems + open models | 6–8 weeks | Durable agent teams on LangGraph, self-hosted HF models, evals. |
+| 0 | Local Kubernetes foundations | 1–2 weeks | Whole stack installs on a laptop with one command, local sign-in, local model. |
+| 1 | **MVP / POC**: builder + gateway, all local | 4–6 weeks | A person builds and publishes governed agents on their own machine; every model call goes through the gateway. |
+| 2 | Governance, integrations, Entra ID | 4–6 weeks | Approvals, connectors, secrets, sandboxing, audit; Entra ID sign-in works. |
+| 3 | Enterprise deployment on AKS | 2–4 weeks | Same chart runs on AKS with the `enterprise` profile, GPU vLLM, managed data options. |
+| 4 | React portal shell | 6–8 weeks | Branded portal with catalogs, marketplace, dashboards; Langflow canvas embedded. |
+| 5 | Multi-agent ecosystems + frontier models | 6–8 weeks | Durable agent teams on LangGraph, frontier providers behind the same aliases, evals. |
 
 ---
 
-## Phase 0: Foundations
+## Phase 0: Local Kubernetes foundations
 
-**Goal:** a reproducible stack and a working engineering setup.
+**Goal:** a reproducible, portable stack that runs on one machine.
 
-- [ ] Repo structure as in architecture §7.3, CI (lint, tests, Trivy image scan), branch protection.
-- [ ] Docker Compose stack: PostgreSQL, Redis, Keycloak, oauth2-proxy, Langflow (pinned), LiteLLM, Langfuse.
-- [ ] Keycloak realm with the five platform roles and a test IdP.
-- [ ] LiteLLM (open source features only, no enterprise license key) with two providers and the first aliases (`agent-default`, `agent-fast`, `embed-default`), provider keys from env/secret, not files.
-- [ ] Langflow configured with PostgreSQL, auto-login off, behind oauth2-proxy.
-- [ ] Helm umbrella chart deploying the same stack into a dev namespace.
-- [ ] ADRs accepted for builder, frontend and integration layer.
+- [ ] Repo structure as in architecture §7.5; CI (lint, tests, Trivy image scan), branch protection.
+- [ ] `deploy/local/`: k3d cluster config and a one-command bootstrap script (`make up` or `./bootstrap.sh`) that creates the cluster and installs the chart. Document kind and Docker Desktop Kubernetes as alternatives.
+- [ ] Helm umbrella chart `deploy/helm/adlc` with `values-personal.yaml`: ingress-nginx, Keycloak, oauth2-proxy, PostgreSQL (CloudNativePG), Redis, MinIO, Langflow (pinned), LiteLLM, Langfuse.
+- [ ] Keycloak realm with local user accounts and the five platform roles; Entra ID left as a documented, disabled identity provider.
+- [ ] Models: connect LiteLLM to **Ollama on the host** (default) or an in-cluster Ollama pod; optional vLLM values for machines with an NVIDIA GPU.
+- [ ] Pick starter models after a short tool-calling test: `agent-default` (7–8B instruct), `agent-fast` (1–3B), `embed-default`.
+- [ ] LiteLLM open source features only, no enterprise license key; secrets generated at install as Kubernetes Secrets.
+- [ ] Multi-arch images (amd64 + arm64) so Apple Silicon works.
+- [ ] CI job that spins up k3d and runs a smoke test on every PR.
+- [ ] ADRs accepted for builder, frontend, integration layer and portable deployment.
 
-**Exit check:** a new engineer runs `docker compose up`, signs in through Keycloak, and builds a Langflow flow that calls a model through LiteLLM, with the call visible in Langfuse.
+**Exit check:** on a 32 GB laptop with Ollama installed, `./bootstrap.sh` brings up the stack; the user signs in with a local Keycloak account, builds a Langflow flow that calls `agent-default` through LiteLLM, and sees the call in Langfuse. No cloud account is needed.
 
 ---
 
-## Phase 1: MVP (builder + gateway)
+## Phase 1: MVP / POC (builder + gateway, all local)
 
-**Goal:** the smallest product a citizen developer can actually use safely.
+**Goal:** the smallest product a citizen developer can actually use safely, entirely on their own machine.
 
 **Builder**
 - [ ] Themed Langflow fork: logo, colors, fonts, product name, starter templates.
 - [ ] `adlc-components` package v0.1: `ADLC Model`, `ADLC Knowledge`, `ADLC Agent Call`.
 - [ ] Hide raw provider components and custom-code editing for the Builder role.
-- [ ] 5–10 starter templates (FAQ bot over documents, email triage, research assistant, data Q&A, agent-as-tool team).
+- [ ] 5–10 starter templates tuned for small local models (FAQ bot over documents, email triage, research assistant, data Q&A, agent-as-tool team).
 
 **Gateway**
 - [ ] Per-agent virtual keys created automatically when an agent is published (script or minimal Platform API endpoint).
-- [ ] Model aliases with at least one fallback chain (frontier primary → second provider → Hugging Face hosted open model).
-- [ ] Budgets and rate limits per agent key and per workspace.
-- [ ] PII redaction guardrail on external providers.
-- [ ] Usage and cost visible per agent in Langfuse.
+- [ ] Model aliases with a local fallback chain (for example vLLM → Ollama, or larger → smaller Ollama model).
+- [ ] Budgets (tokens) and rate limits per agent key and per workspace.
+- [ ] Usage per agent visible in Langfuse.
 
 **Publishing**
 - [ ] Publish an agent as a REST endpoint (Langflow flow API) secured with an API key.
 - [ ] Embeddable chat widget for a published agent.
 - [ ] Basic workspaces (one per team) mapped from Keycloak groups.
 
-**Exit check (demo script):**
-1. A builder signs in with SSO and sees only approved components.
+**Exit check (demo script, all on one machine):**
+1. A builder signs in with a local account and sees only approved components.
 2. They build a document Q&A agent from a template in under 30 minutes, without code.
 3. They publish it; it receives its own gateway key automatically.
-4. An admin switches `agent-default` to another provider. The agent keeps working with no change.
-5. The primary provider is made to fail; the fallback serves the request.
-6. Cost and traces for that agent are visible per key.
+4. An admin switches `agent-default` from one local model to another. The agent keeps working with no change.
+5. The primary model server is stopped; the fallback serves the request.
+6. Usage and traces for that agent are visible per key.
 
 ---
 
-## Phase 2: Governance + integrations
+## Phase 2: Governance, integrations, Entra ID
 
 **Goal:** safe enough for a pilot group of real business users.
 
-- [ ] Activepieces deployed behind SSO; first 10 approved connectors (for example M365/Google Workspace, Slack/Teams, Jira, ServiceNow, Salesforce, SQL).
+- [ ] **Entra ID sign-in:** Entra ID added as an OIDC identity provider in Keycloak, Entra groups mapped to platform roles, local accounts kept for break-glass admin. Tested against a test Entra tenant.
+- [ ] Activepieces deployed behind sign-in; first 10 approved connectors (for example M365, Teams, Jira, ServiceNow, Salesforce, SQL).
 - [ ] Approved connectors and workflows exposed as MCP tools; `ADLC Tool` component in Langflow.
-- [ ] OpenBao for provider keys and connector credentials; rotation runbook.
+- [ ] Secrets: External Secrets Operator with OpenBao (self-hosted) or Azure Key Vault; rotation runbook.
 - [ ] Platform API v1: workspaces, catalogs (models, components, tools, knowledge), agent lifecycle (draft → submitted → approved → published → retired), versioning.
 - [ ] Reviewer approval flow with an automatic "what does this agent touch" summary.
 - [ ] OPA policies: role × model alias × data classification × tool.
-- [ ] Code sandbox (gVisor pods) for any code-execution tool.
-- [ ] Egress NetworkPolicies so only the gateway reaches model providers and only Activepieces reaches SaaS.
+- [ ] Code sandbox for any code-execution tool (restricted pods locally, gVisor where available).
+- [ ] Egress NetworkPolicies so only the gateway reaches model servers and only Activepieces reaches SaaS.
 - [ ] Audit log with SIEM export.
-- [ ] Security review and penetration test of the pilot environment.
 
-**Exit check:** a pilot team publishes an agent that reads tickets from a connected system and drafts replies, after reviewer approval, with every model call, tool call and admin action in the audit trail, and no path from an agent to a provider or SaaS API that bypasses the platform.
+**Exit check:** a pilot user signs in with their Entra ID account and publishes an agent that reads tickets from a connected system and drafts replies, after reviewer approval, with every model call, tool call and admin action in the audit trail, and no path from an agent to a model server or SaaS API that bypasses the platform.
 
 ---
 
-## Phase 3: React portal shell
+## Phase 3: Enterprise deployment on AKS
+
+**Goal:** prove the same product runs on enterprise Kubernetes with no architecture change.
+
+- [ ] `values-enterprise.yaml`: HA replicas, HPA, pod disruption budgets, resource requests.
+- [ ] Terraform or Bicep in `deploy/infra/azure/`: AKS (system, workload, GPU and sandboxed node pools), ACR, Key Vault, optional Azure Database for PostgreSQL and Azure Cache for Redis, Blob Storage.
+- [ ] Azure Workload Identity for Key Vault and Blob access; no static cloud credentials.
+- [ ] vLLM on the GPU node pool serving the approved open models; Ollama optional.
+- [ ] cert-manager with a real CA, private cluster and private endpoints as hardening options.
+- [ ] GitOps with Argo CD or Flux.
+- [ ] Security review and penetration test of the AKS environment.
+- [ ] Portability check: install the enterprise profile on a second, non-Azure cluster (for example k3s or EKS) to confirm nothing Azure-specific leaked in.
+
+**Exit check:** the pilot from Phase 2 is moved from a local cluster to AKS by changing values and infrastructure only, with no code changes, and survives a node failure.
+
+---
+
+## Phase 4: React portal shell
 
 **Goal:** a cohesive, branded product rather than a themed tool.
 
@@ -89,7 +111,7 @@ This plan delivers the architecture in [architecture.md](architecture.md) in fiv
 - [ ] Home, agent catalog and marketplace, "my agents", request access to a model or tool.
 - [ ] Approvals inbox for reviewers.
 - [ ] Usage and cost dashboards per user, workspace and agent (from LiteLLM and Langfuse data).
-- [ ] Langflow canvas embedded on the same domain with the same SSO session.
+- [ ] Langflow canvas embedded on the same domain with the same sign-in session.
 - [ ] Admin screens for catalogs, model aliases and policies (wrapping Platform API and LiteLLM admin API).
 - [ ] Decision point: keep the embedded canvas or start our own React Flow canvas on Langflow's flow JSON (see ADR-0002).
 
@@ -97,31 +119,32 @@ This plan delivers the architecture in [architecture.md](architecture.md) in fiv
 
 ---
 
-## Phase 4: Multi-agent ecosystems + open models
+## Phase 5: Multi-agent ecosystems + frontier models
 
-**Goal:** production-grade agent teams and data-sovereign model options.
+**Goal:** production-grade agent teams, with frontier models available where policy allows.
 
 - [ ] LangGraph runtime service (FastAPI + LangGraph, PostgreSQL checkpointer).
 - [ ] "Team" nodes on the canvas (supervisor, worker, router, human approval) compiled into LangGraph graphs.
 - [ ] Long-running and resumable runs, human-in-the-loop approvals in the portal.
 - [ ] Agent-to-agent interoperability: agents published as MCP servers; evaluate A2A protocol support.
-- [ ] Self-hosted open models via vLLM or TGI on GPU nodes; Restricted data routed only to them.
+- [ ] Frontier providers (for example Anthropic, Azure OpenAI) added as LiteLLM deployments behind existing aliases, with PII redaction and data-classification policy; Restricted data stays on local models.
 - [ ] Model catalog with license and data-classification metadata for Hugging Face models.
 - [ ] Evaluation: test datasets per agent in Langfuse, regression evals required before re-publishing.
 
-**Exit check:** a supervisor agent coordinates three worker agents on a multi-step business process with one human approval step, survives a pod restart mid-run, and can be pointed at a self-hosted open model for Restricted data by changing an alias.
+**Exit check:** a supervisor agent coordinates three worker agents on a multi-step business process with one human approval step, survives a pod restart mid-run, and moves between a local model and a frontier model by changing an alias.
 
 ---
 
 ## Cross-cutting work (every phase)
 
+- Keep the `personal` profile working: the k3d smoke test runs on every PR.
 - Upstream tracking: monthly Langflow and LiteLLM upgrade, immediate upgrade for security advisories.
-- Documentation for builders (how-to guides, template gallery) and for admins (runbooks).
-- Cost tracking of the platform itself (GPU, provider spend).
+- Documentation for builders (how-to guides, template gallery) and for admins (runbooks, install guides for local and AKS).
+- Cost tracking of the platform itself (GPU, and provider spend once frontier models are added).
 
 ## Backlog (To Do later)
 
-- [ ] **LiteLLM enterprise features.** Phases 0–4 use only LiteLLM's open source (MIT) features. Once the platform is in production use, evaluate an enterprise license for:
+- [ ] **LiteLLM enterprise features.** All phases use only LiteLLM's open source (MIT) features. Once the platform is in production use, evaluate an enterprise license for:
   - SSO on the LiteLLM admin UI (replacing the internal-only oauth2-proxy setup)
   - Built-in audit logs for key, team and model changes
   - Enterprise guardrail integrations and secret-detection hooks
@@ -133,6 +156,6 @@ This plan delivers the architecture in [architecture.md](architecture.md) in fiv
 
 ## Immediate next steps
 
-1. Answer the open questions in [architecture.md §8](architecture.md#8-open-questions), especially cloud, IdP and frontier providers.
-2. Start Phase 0: Compose stack and Keycloak realm.
+1. Share the POC machine details (OS, RAM, GPU) so Phase 0 can pick Ollama vs vLLM and starter models.
+2. Start Phase 0: k3d bootstrap, Helm umbrella chart and Keycloak realm.
 3. Pick the Langflow release to pin and set up the fork.
