@@ -96,8 +96,88 @@ class Agent(Base):
     budget_duration: Mapped[str] = mapped_column(String(20), default="30d")
     tpm_limit: Mapped[int] = mapped_column(Integer, default=0)
     rpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    # Budget in US dollars per budget_duration (0 = none). Replaces token_budget,
+    # which counted tokens at a nominal $1 per million.
+    budget_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    last_rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     endpoint: Mapped[str] = mapped_column(String(500), default="")
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ProviderConfig(Base):
+    """A cloud LLM provider account (Anthropic, Azure OpenAI, Bedrock, ...).
+
+    One row per ModelServer of kind "cloud". Non-secret settings (endpoint,
+    region, project) are in config; secrets are one Fernet-encrypted JSON blob
+    that the API never returns. revision goes up on every credential or
+    setting change so the gateway's deployments are replaced.
+    """
+
+    __tablename__ = "provider_configs"
+    server_id: Mapped[str] = mapped_column(ForeignKey("model_servers.id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    config: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    credentials_encrypted: Mapped[str] = mapped_column(Text, default="")
+    # Last 4 characters of each secret, for "•••• abcd" hints.
+    secret_hints: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_message: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ApiKey(Base):
+    """A gateway key an admin issued to a person, a workspace or a service.
+
+    (Agent keys live on Agent; the key service presents both as one list.)
+    The key itself is shown once and never stored, only LiteLLM's hashed id.
+    """
+
+    __tablename__ = "api_keys"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # user | workspace | service
+    owner_type: Mapped[str] = mapped_column(String(20))
+    # Keycloak username, workspace name, or a free-text service name
+    owner: Mapped[str] = mapped_column(String(200))
+    # Workspace whose LiteLLM team (and team budget) the key counts against
+    workspace: Mapped[str] = mapped_column(String(200), default="")
+    key_token: Mapped[str] = mapped_column(String(200), default="", index=True)
+    key_hint: Mapped[str] = mapped_column(String(40), default="")
+    models: Mapped[list[Any]] = mapped_column(default=list)
+    budget_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    budget_duration: Mapped[str] = mapped_column(String(20), default="30d")
+    tpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    rpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # active | blocked | revoked | retiring (replaced by a rotation, ends at revoke_at)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    revoke_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    replaced_by: Mapped[str] = mapped_column(String(40), default="")
+    rotated_from: Mapped[str] = mapped_column(String(40), default="")
+    # Same for every rotation of a key (the first key's id); LiteLLM metadata loom_key_id
+    lineage_id: Mapped[str] = mapped_column(String(40), default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TeamPolicy(Base):
+    """Budget, limits and allowed aliases for a workspace (a LiteLLM team)."""
+
+    __tablename__ = "team_policies"
+    workspace: Mapped[str] = mapped_column(String(200), primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(100))
+    models: Mapped[list[Any]] = mapped_column(default=list)
+    budget_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    budget_duration: Mapped[str] = mapped_column(String(20), default="30d")
+    tpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    rpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[str] = mapped_column(String(200), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
@@ -180,6 +260,111 @@ class ConnectorCall(Base):
     trace_id: Mapped[str] = mapped_column(String(32), default="", index=True)
 
 
+# ---------------------------------------------------------------------------
+# Legal discovery: the system of record for prompts and responses
+# ---------------------------------------------------------------------------
+
+
+class PromptRecord(Base):
+    """One model call through the gateway, as the gateway saw it.
+
+    Append-only and hash-chained: content_sha256 covers the record's identity
+    and content fields, and chain_sha256 = sha256(prev_chain_sha256 +
+    content_sha256), in id order. Retention blanks the content of expired,
+    unheld records (purged_at) but keeps the row and its hashes, so the chain
+    still verifies after a purge."""
+
+    __tablename__ = "prompt_records"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    record_id: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    request_id: Mapped[str] = mapped_column(String(200), default="", index=True)
+    call_type: Mapped[str] = mapped_column(String(60), default="")
+    # ok | failed
+    status: Mapped[str] = mapped_column(String(20), default="ok")
+    # Who: the person (Keycloak username) when known, and the key used
+    user: Mapped[str] = mapped_column(String(200), default="", index=True)
+    key_alias: Mapped[str] = mapped_column(String(200), default="", index=True)
+    key_hash: Mapped[str] = mapped_column(String(200), default="", index=True)
+    # Loom key record id: stays the same when a key is rotated
+    loom_key_id: Mapped[str] = mapped_column(String(100), default="", index=True)
+    key_owner_type: Mapped[str] = mapped_column(String(20), default="")
+    # What: agent (Studio flow) and workspace
+    agent_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    agent_name: Mapped[str] = mapped_column(String(300), default="")
+    workspace: Mapped[str] = mapped_column(String(200), default="", index=True)
+    session_id: Mapped[str] = mapped_column(String(200), default="")
+    model_alias: Mapped[str] = mapped_column(String(200), default="")
+    model: Mapped[str] = mapped_column(String(300), default="")
+    provider: Mapped[str] = mapped_column(String(100), default="")
+    prompt: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    response: Mapped[str] = mapped_column(Text, default="")
+    # Prompt and response flattened to text, for keyword search
+    search_text: Mapped[str] = mapped_column(Text, default="")
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    meta: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    content_sha256: Mapped[str] = mapped_column(String(64), default="")
+    prev_chain_sha256: Mapped[str] = mapped_column(String(64), default="")
+    chain_sha256: Mapped[str] = mapped_column(String(64), default="")
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
+class PromptEmbedding(Base):
+    """Topic search vector for a record. On PostgreSQL with pgvector the
+    vector lives in a 'vec' column added at startup and 'vector' stays empty;
+    elsewhere it is kept here as JSON and compared in Python."""
+
+    __tablename__ = "prompt_embeddings"
+    record_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    model: Mapped[str] = mapped_column(String(200), default="")
+    dims: Mapped[int] = mapped_column(Integer, default=0)
+    vector: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LegalHold(Base):
+    """Records matching the criteria (or listed by id) are never purged by
+    retention while the hold is active."""
+
+    __tablename__ = "legal_holds"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    matter: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Same filters as a search, minus topic (holds must be deterministic)
+    criteria: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    record_ids: Mapped[list[Any]] = mapped_column(default=list)
+    custodians: Mapped[list[Any]] = mapped_column(default=list)
+    # active | released
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    released_by: Mapped[str] = mapped_column(String(200), default="")
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    release_reason: Mapped[str] = mapped_column(Text, default="")
+
+
+class DiscoveryExport(Base):
+    """Every export produced, with the hashes it was produced with."""
+
+    __tablename__ = "discovery_exports"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    matter: Mapped[str] = mapped_column(String(200))
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    criteria: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    record_count: Mapped[int] = mapped_column(Integer, default=0)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), default="")
+    archive_sha256: Mapped[str] = mapped_column(String(64), default="")
+    redacted: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 
@@ -195,6 +380,27 @@ async def create_schema() -> None:
     assert _engine is not None
     async with _engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_add_missing_columns)
+
+
+def _add_missing_columns(conn: Any) -> None:
+    """create_all() makes new tables but never new columns on existing ones.
+    Add any column the models have and the database lacks (new columns are
+    nullable or have a server default, so this is always safe)."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(conn)
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have:
+                continue
+            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(dialect=conn.dialect)}"
+            if col.server_default is not None:
+                ddl += f" DEFAULT {col.server_default.arg}"
+            conn.execute(text(ddl))
 
 
 def sessions() -> async_sessionmaker[AsyncSession]:

@@ -82,7 +82,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 **Goal:** safe enough for a pilot group of real business users.
 
 - [ ] **Entra ID sign-in:** Entra ID added as an OIDC identity provider in Keycloak, Entra groups mapped to platform roles, local accounts kept for break-glass admin. Tested against a test Entra tenant.
-- [x] Connector Hub ([ADR-0007](adr/0007-connector-hub.md)): first connectors are Entra ID (Graph), ServiceNow, Workday, Salesforce, any REST API and any MCP server. Admins set them up on the console's Connections page. A mock of the four systems is included for demos and CI.
+- [x] Connector Hub ([ADR-0008](adr/0008-connector-hub.md)): first connectors are Entra ID (Graph), ServiceNow, Workday, Salesforce, any REST API and any MCP server. Admins set them up on the console's Connections page. A mock of the four systems is included for demos and CI.
 - [x] Connections exposed as MCP servers and through the `Loom Connector` component in Studio (IT help desk template).
 - [ ] More connectors as pilots ask for them (for example Teams/Outlook mail through Graph, Jira, SQL), and acting as the signed-in user (on-behalf-of) where systems support it.
 - [ ] Secrets: External Secrets Operator with OpenBao (self-hosted) or Azure Key Vault; rotation runbook.
@@ -140,7 +140,8 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] "Team" nodes on the canvas (supervisor, worker, router, human approval) compiled into LangGraph graphs.
 - [ ] Long-running and resumable runs, human-in-the-loop approvals in the portal.
 - [ ] Agent-to-agent interoperability: agents published as MCP servers; evaluate A2A protocol support.
-- [ ] Frontier providers (for example Anthropic, Azure OpenAI) added as LiteLLM deployments behind existing aliases, with PII redaction and data-classification policy; Restricted data stays on local models.
+- [x] Frontier and cloud providers connected from the console (provider catalog, encrypted credentials, test connection, model discovery, aliases with fallbacks). Delivered early, see [ADR-0007](adr/0007-cloud-providers-and-key-management.md).
+- [ ] PII redaction and data-classification policy for cloud providers: Restricted data stays on local models.
 - [ ] Model catalog with license and data-classification metadata for Hugging Face models.
 - [ ] Evaluation: test datasets per agent in Langfuse, regression evals required before re-publishing.
 
@@ -162,10 +163,13 @@ Each phase ends with something usable and a clear exit check. Durations are roug
   - Built-in audit logs for key, team and model changes
   - Enterprise guardrail integrations and secret-detection hooks
   - Advanced team/org management, per-team logging destinations and spend reporting
-  - Key rotation and secret manager integrations
+  - Key rotation (`/key/regenerate`) and secret manager integrations. Today the Platform API does rotation itself, and provider credentials are encrypted in its database ([ADR-0007](adr/0007-cloud-providers-and-key-management.md)).
   - Enterprise support and SLA
 
   Decide based on what our own Platform API and portal already cover, cost, and how many admins need direct gateway access.
+
+- [ ] **Provider credentials from Key Vault / OpenBao.** For the enterprise profile, read cloud provider credentials through External Secrets instead of storing them (encrypted) in the Platform API database.
+- [ ] **Self-service keys.** Let builders see and rotate their own keys in the portal, within limits an admin sets.
 
 ## Immediate next steps
 

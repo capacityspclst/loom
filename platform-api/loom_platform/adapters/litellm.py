@@ -13,9 +13,8 @@ from typing import Any
 
 import httpx
 
-# Local models cost nothing, but LiteLLM budgets are counted in money. Each
-# managed deployment gets a nominal price of $1 per million tokens, so an agent
-# budget of N tokens is a LiteLLM max_budget of N / 1e6.
+# Before cloud providers, budgets were counted in tokens at a nominal price of
+# $1 per million tokens. Kept to convert old token budgets to dollars.
 NOMINAL_COST_PER_TOKEN = 1e-6
 
 
@@ -52,6 +51,12 @@ class LiteLLM:
             raise GatewayError(f"The gateway refused {method} {path}: {r.status_code} {r.text[:300]}")
         return r.json() if r.content else None
 
+    # ---- embeddings (legal discovery topic search)
+    async def embed(self, model: str, inputs: list[str]) -> list[list[float]]:
+        data = await self._call("POST", "/v1/embeddings", json={"model": model, "input": inputs})
+        items = sorted((data or {}).get("data") or [], key=lambda d: d.get("index", 0))
+        return [list(map(float, d["embedding"])) for d in items]
+
     # ---- health
     async def ready(self) -> dict[str, Any]:
         return await self._call("GET", "/health/readiness")
@@ -65,11 +70,7 @@ class LiteLLM:
         return [d for d in await self.list_deployments() if (d.get("model_info") or {}).get("loom_managed")]
 
     async def add_deployment(self, alias: str, params: dict[str, Any], info: dict[str, Any]) -> None:
-        params = {
-            "input_cost_per_token": NOMINAL_COST_PER_TOKEN,
-            "output_cost_per_token": NOMINAL_COST_PER_TOKEN,
-            **params,
-        }
+        params = {k: v for k, v in params.items() if v is not None}
         await self._call(
             "POST",
             "/model/new",
@@ -101,10 +102,37 @@ class LiteLLM:
         return list((data or {}).get("keys") or [])
 
     async def ensure_team(self, team_id: str, alias: str) -> None:
-        r = await self._client.get("/team/info", params={"team_id": team_id})
+        try:
+            r = await self._client.get("/team/info", params={"team_id": team_id})
+        except httpx.HTTPError as exc:
+            raise GatewayError(f"The gateway did not answer ({exc.__class__.__name__}).") from exc
         if r.status_code == 200:
             return
         await self._call("POST", "/team/new", json={"team_id": team_id, "team_alias": alias})
+
+    async def update_team(self, body: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("POST", "/team/update", json=body)
+
+    async def team_info(self, team_id: str) -> dict[str, Any]:
+        data = await self._call("GET", "/team/info", params={"team_id": team_id})
+        return (data or {}).get("team_info") or {}
+
+    async def test_connection(self, params: dict[str, Any], mode: str = "chat") -> dict[str, Any]:
+        """Ask LiteLLM to make one call with these params (nothing is saved).
+        LiteLLM signs in to every provider, Bedrock and Vertex included."""
+        try:
+            r = await self._client.post(
+                "/health/test_connection", json={"litellm_params": params, "mode": mode}, timeout=60
+            )
+        except httpx.HTTPError as exc:
+            raise GatewayError(f"The gateway did not answer ({exc.__class__.__name__}).") from exc
+        data = r.json() if r.content and r.headers.get("content-type", "").startswith("application/json") else {}
+        ok = r.status_code < 400 and data.get("status") == "success"
+        message = ""
+        if not ok:
+            message = str(data.get("result", {}).get("error") if isinstance(data.get("result"), dict) else "")
+            message = message or str(data.get("message") or data.get("detail") or data.get("error") or r.text[:300])
+        return {"ok": ok, "message": _short_error(message)}
 
     async def spend_logs(self, api_key: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         params: dict[str, Any] = {}
@@ -133,16 +161,24 @@ def plan_deployments(
 ) -> tuple[list[tuple[str, dict[str, Any], dict[str, Any]]], list[str]]:
     """Diff desired (alias, params, info) against the gateway's managed deployments.
 
-    Returns (to_add, ids_to_delete). A deployment matches when alias, model and
-    api_base are the same, so unchanged deployments are never touched (no gap
-    in service while an alias is edited).
+    Returns (to_add, ids_to_delete). A deployment matches when alias, model,
+    api_base, Loom model and revision (credentials and price) are the same, so
+    unchanged deployments are never touched (no gap in service while an alias
+    is edited).
     """
 
-    def key(alias: str, params: dict[str, Any], info: dict[str, Any]) -> tuple[str, str, str, str]:
-        return (alias, str(params.get("model")), str(params.get("api_base") or ""), str(info.get("loom_model_id", "")))
+    def key(alias: str, params: dict[str, Any], info: dict[str, Any]) -> tuple[str, ...]:
+        return (
+            alias,
+            str(params.get("model")),
+            str(params.get("api_base") or ""),
+            str(info.get("loom_model_id", "")),
+            # credentials revision and price: a change replaces the deployment
+            str(info.get("loom_rev", "")),
+        )
 
     want = {key(a, p, i): (a, p, i) for a, p, i in desired}
-    have: dict[tuple[str, str, str, str], str] = {}
+    have: dict[tuple[str, ...], str] = {}
     to_delete: list[str] = []
     for d in actual:
         info = d.get("model_info") or {}
@@ -154,3 +190,13 @@ def plan_deployments(
             to_delete.append(info.get("id", ""))
     to_add = [v for k, v in want.items() if k not in have]
     return to_add, [i for i in to_delete if i]
+
+
+def _short_error(text: str) -> str:
+    """Provider errors through LiteLLM are long; keep the readable part."""
+    text = " ".join(text.split())
+    for marker in ("Error code:", "message':", '"message":'):
+        if marker in text:
+            text = text[text.index(marker) :]
+            break
+    return text[:400]

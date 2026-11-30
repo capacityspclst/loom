@@ -200,7 +200,9 @@ async def list_models(_: Principal = Depends(require_admin)) -> dict[str, Any]:
                 "used_by": used_by.get(m.id, []),
                 "created_at": m.created_at,
             }
-            if sv.kind != "vllm-managed":
+            if sv.kind == "cloud":
+                entry["present_on_server"] = True
+            elif sv.kind != "vllm-managed":
                 found = live["models"].get(m.served_name) or live["models"].get(f"{m.served_name}:latest")
                 entry["present_on_server"] = found is not None
                 entry["live"] = found or {}

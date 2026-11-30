@@ -39,7 +39,7 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 | Agent runtime (durable multi-agent) | **LangGraph** library in our own runtime service | MIT | Stateful graphs, checkpointing, human-in-the-loop, supervisor/swarm patterns. We use the OSS library, not the commercial LangGraph Platform. |
 | AI gateway | **LiteLLM Proxy** (open source features only to start) | MIT (core) | OpenAI-compatible API over 100+ providers, virtual keys, model aliases, fallbacks, budgets, rate limits, logging callbacks. Enterprise features are a later To Do. |
 | Local model serving | **Ollama** (laptops, CPU or Apple GPU) and **vLLM** (NVIDIA GPU) | MIT (Ollama), Apache-2.0 (vLLM) | Open-weight chat and embedding models from **Hugging Face**, served locally and routed through the gateway like any other model. Frontier providers can be added later. |
-| Business integrations | **Loom Connector Hub** (our own, in the Platform API image) | Ours | Governed connections to Entra ID, ServiceNow, Workday, Salesforce, REST APIs and MCP servers, configured in the admin console and exposed to agents as tools and MCP servers. See [ADR-0007](adr/0007-connector-hub.md). |
+| Business integrations | **Loom Connector Hub** (our own, in the Platform API image) | Ours | Governed connections to Entra ID, ServiceNow, Workday, Salesforce, REST APIs and MCP servers, configured in the admin console and exposed to agents as tools and MCP servers. See [ADR-0008](adr/0008-connector-hub.md). |
 | Identity / SSO | **Keycloak** | Apache-2.0 | Local user accounts for the POC. Federates to **Microsoft Entra ID** (or Okta, Google) over OIDC/SAML with no app changes. Groups map to platform roles. |
 | Policy | **Open Policy Agent (OPA)** | Apache-2.0 | One place for "who can use which model, tool, connector, data". |
 | Secrets | Kubernetes Secrets (personal profile); **OpenBao** or **Azure Key Vault** via External Secrets Operator (enterprise profile) | Apache-2.0 / MPL-2.0 | Provider keys and connector credentials never stored in flows. |
@@ -211,9 +211,10 @@ sequenceDiagram
 The gateway is a separate service with its own database. It is the only component that holds provider credentials.
 
 - **One virtual key per agent.** When an agent is published, the Platform API creates a LiteLLM virtual key tagged with the agent id, workspace and owner. The key is scoped to a list of model aliases and has a budget and RPM/TPM limits.
+- **Central key management.** Admins also issue keys to people, workspaces and services from the console's Gateway page. Each key is scoped to aliases and has a dollar budget, rate limits and an optional expiry. Admins can block, rotate (with a grace period) and revoke keys, and every action is audited. Agent keys appear in the same list. See [ADR-0007](adr/0007-cloud-providers-and-key-management.md).
 - **Model aliases, not model names.** Agents ask for `agent-default`, `agent-fast`, `agent-reasoning`, `embed-default`. The gateway maps each alias to one or more deployments, so admins can move an alias from one provider to another (or to an open model on Hugging Face) without any agent change.
 - **Routing:** fallbacks on error or timeout, load balancing across deployments, context-window fallbacks, and cost- or latency-based routing where useful.
-- **Budgets and limits** per key, per team (workspace) and per user, with alerts.
+- **Budgets and limits** per key and per team (workspace), in US dollars. Cloud models count at their real price. Local models count at a set price per million tokens that admins can change, so budgets also cap GPU use.
 - **Guardrails:** pre-call PII redaction (Presidio), optional moderation, and a deny-list of models per data classification.
 - **Logging:** every call is logged with key, alias, real model, tokens, cost and latency to PostgreSQL, and traces go to Langfuse.
 - **Open source features only (for now).** We use only the MIT-licensed LiteLLM proxy features: virtual keys, model aliases, routing and fallbacks, budgets and rate limits, logging and callbacks, and custom guardrail hooks. No LiteLLM enterprise license key is configured. Gaps are covered by our own components:
@@ -222,6 +223,8 @@ The gateway is a separate service with its own database. It is the only componen
   |---|---|---|
   | Admin access control | LiteLLM admin UI SSO | Admin UI kept internal-only behind oauth2-proxy + Keycloak, limited to platform admins; builders use our portal instead |
   | Audit trail | LiteLLM audit logs | Platform API audit log records key, alias and budget changes; LiteLLM spend logs + Langfuse cover call-level history |
+  | Key rotation | `/key/regenerate` | Platform API issues a replacement key with the same settings and deletes the old one after a grace period |
+  | Provider credentials | Secret manager integrations | Platform API stores them encrypted (write-only) and passes them to LiteLLM deployments; Key Vault / OpenBao via External Secrets later |
   | Guardrails | Enterprise guardrail integrations | Presidio and moderation via LiteLLM custom callback hooks |
   | Team / org admin | Advanced org and team management | Workspaces and roles live in our Platform API; it creates LiteLLM keys and teams through the OSS API |
 
@@ -240,7 +243,7 @@ The LangGraph runtime is a small Python service we own (FastAPI + LangGraph libr
 
 ### 4.4 Integration layer: Loom Connector Hub
 
-See [ADR-0007](adr/0007-connector-hub.md), which replaces the Activepieces proposal in ADR-0003. Setup guides are in [docs/connectors](connectors/README.md).
+See [ADR-0008](adr/0008-connector-hub.md), which replaces the Activepieces proposal in ADR-0003. Setup guides are in [docs/connectors](connectors/README.md).
 
 - **The Hub.** A small service built from the Platform API image (`loom-platform connectors`). It is the only Loom service that should reach business systems.
 - **Connectors in the first batch:**
@@ -285,7 +288,7 @@ The POC uses only local open models. Both servers sit behind LiteLLM, so agents 
 - **Switching and fallback with local models:** an alias can list several deployments, for example vLLM first with Ollama as fallback, or two Ollama models. This lets the POC demonstrate switching and failover with no cloud accounts.
 - **Tool calling caveat:** small local models are weaker at tool calling and multi-step reasoning than frontier models. Templates and starter agents are tuned for them, and frontier aliases can be added later without changing agents.
 - **Hugging Face** is the source of model weights for both servers. An admin-approved model catalog records each model's license, size and allowed data classification before it becomes an alias.
-- **Frontier models (later):** Anthropic, OpenAI, Azure OpenAI and others are added as extra LiteLLM deployments behind the same aliases when needed.
+- **Frontier and cloud models:** admins connect Anthropic, OpenAI, Azure OpenAI, AWS Bedrock, Google Vertex AI, Gemini, Databricks, Groq, Mistral, xAI, OpenRouter or any OpenAI-compatible endpoint from the console's Models page. They pick the provider, fill in a short form, test the connection, pick models, and put them behind aliases, next to or as fallbacks for local models. See [ADR-0007](adr/0007-cloud-providers-and-key-management.md). Data-classification policy (Restricted data stays local) is still to come in Phases 2 and 5.
 
 ### 4.6 Control plane: Platform API
 
@@ -376,6 +379,7 @@ flowchart LR
 | Workspace owner | Manage members, submit agents for approval, see workspace cost. |
 | Reviewer | Approve or reject agents, tools and model access requests. |
 | Platform admin | Manage catalogs, gateway models, policies, custom components. |
+| Compliance officer | Legal discovery: search, review, hold and export prompt records ([legal-discovery.md](legal-discovery.md)). Not included in Platform admin. |
 
 - **Least privilege for agents.** Each published agent has its own gateway key, its own scoped tool connections, and only the knowledge collections it was approved for.
 
@@ -401,6 +405,7 @@ flowchart LR
 ### 5.5 Audit and monitoring
 
 - Every LLM call (who, which agent, which model, tokens, cost) in LiteLLM logs and Langfuse.
+- Every prompt and response in the Platform API's own hash-chained record store, with retention and legal holds, for legal discovery ([ADR-0009](adr/0009-legal-discovery-record-store.md)).
 - Every lifecycle and admin action in the platform audit log.
 - Every tool invocation traced in Langfuse.
 - Logs shipped to the organization's SIEM.
@@ -536,5 +541,5 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 ### Still open
 
 1. **Theme.** What colors, typography and tone should the Loom UI use?
-2. **Integration layer.** Decided: Loom Connector Hub ([ADR-0007](adr/0007-connector-hub.md)).
+2. **Integration layer.** Decided: Loom Connector Hub ([ADR-0008](adr/0008-connector-hub.md)).
 3. **Scale.** Expected number of builders, published agents and requests per day in year one.

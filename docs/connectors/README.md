@@ -1,6 +1,6 @@
 # Connections
 
-Admins connect Loom to business systems once, on the console's **Connections** page. Builders then use the approved actions as tools in Studio, through the **Loom Connector** component. Any MCP client can use them too. The **Connector Hub** runs every call: it checks the connection's rules and records who did what. See [ADR-0007](../adr/0007-connector-hub.md).
+Admins connect Loom to business systems once, on the console's **Connections** page. Builders then use the approved actions as tools in Studio, through the **Loom Connector** component. Any MCP client can use them too. The **Connector Hub** runs every call: it checks the connection's rules and records who did what. See [ADR-0008](../adr/0008-connector-hub.md).
 
 | Connector | What agents can do | Sign-in | Setup |
 |---|---|---|---|

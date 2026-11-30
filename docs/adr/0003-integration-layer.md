@@ -1,6 +1,6 @@
 # ADR-0003: Activepieces as the integration layer
 
-**Status:** Superseded by [ADR-0007](0007-connector-hub.md) · **Date:** 2026-11-29
+**Status:** Superseded by [ADR-0008](0008-connector-hub.md) · **Date:** 2026-11-29
 
 ## Context
 

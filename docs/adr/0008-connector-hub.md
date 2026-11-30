@@ -1,4 +1,4 @@
-# ADR-0007: Loom Connector Hub instead of Activepieces for enterprise connectors
+# ADR-0008: Loom Connector Hub instead of Activepieces for enterprise connectors
 
 **Status:** Accepted · **Date:** 2026-11-30 · Supersedes [ADR-0003](0003-integration-layer.md)
 

@@ -20,6 +20,7 @@ ROLE_GROUPS = {
     "loom-workspace-owners": "Workspace owner",
     "loom-reviewers": "Reviewer",
     "loom-platform-admins": "Platform admin",
+    "loom-compliance-officers": "Compliance officer (legal discovery)",
 }
 WORKSPACES_GROUP = "workspaces"
 
