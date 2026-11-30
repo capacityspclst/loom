@@ -47,6 +47,8 @@ spec:
       annotations:
         # Restart on a new secret key or changed starter flows.
         checksum/flows: {{ (.Files.Glob "flows/*.json").AsConfig | sha256sum }}
+        checksum/studio: {{ (.Files.Glob "studio/*").AsConfig | sha256sum }}
+        checksum/theme: {{ include "loom.themeChecksum" . }}
     spec:
       {{- include "loom.podSecurity" . | nindent 6 }}
       securityContext:
@@ -55,6 +57,26 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+      initContainers:
+        # Loom Studio frontend: Langflow's built frontend plus the Loom theme,
+        # mark and copy (studio/overlay.py). No Langflow code changes.
+        - name: studio-frontend
+          image: {{ include "loom.image" .Values.langflow.image }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          command: ["python", "/opt/loom/overlay.py", "/opt/loom-theme", "/opt/loom-frontend", {{ .Values.theme.studioName | quote }}]
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - name: studio
+              mountPath: /opt/loom
+              readOnly: true
+            - name: theme
+              mountPath: /opt/loom-theme
+              readOnly: true
+            - name: frontend
+              mountPath: /opt/loom-frontend
       containers:
         - name: langflow
           image: {{ include "loom.image" .Values.langflow.image }}
@@ -81,6 +103,35 @@ spec:
             {{- include "loom.secretEnv" (dict "root" . "name" "LANGFLOW_SECRET_KEY" "key" "langflow-secret-key") | nindent 12 }}
             - name: DO_NOT_TRACK
               value: "true"
+            - name: LANGFLOW_FRONTEND_PATH
+              value: /opt/loom-frontend
+            - name: LANGFLOW_CORS_ORIGINS
+              value: {{ include "loom.url" (dict "root" . "name" "studio") | quote }}
+            - name: PYTHONPATH
+              value: /opt/loom
+            {{- if and .Values.langflow.sso.enabled .Values.keycloak.enabled }}
+            # Single sign-in (ADR-0006): oauth2-proxy forwards the Keycloak
+            # access token; Langflow verifies it (studio/loom_auth.py), maps it
+            # to a local user and creates that user on first visit. There is
+            # no second Langflow login. The superuser above stays for
+            # break-glass and automation only.
+            - name: LANGFLOW_EXTERNAL_AUTH_ENABLED
+              value: "true"
+            - name: LANGFLOW_EXTERNAL_AUTH_PROVIDER
+              value: keycloak
+            - name: LANGFLOW_EXTERNAL_AUTH_TOKEN_HEADER
+              value: X-Forwarded-Access-Token
+            - name: LANGFLOW_EXTERNAL_AUTH_IDENTITY_RESOLVER
+              value: loom_auth:resolve
+            - name: LOOM_OIDC_JWKS_URL
+              value: http://{{ include "loom.name" (dict "root" . "component" "keycloak") }}:8080/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/certs
+            - name: LOOM_OIDC_ISSUER
+              value: {{ include "loom.issuerUrl" . | quote }}
+            - name: LOOM_OIDC_AUDIENCE
+              value: loom-oauth2-proxy
+            - name: LOOM_STUDIO_ALLOWED_GROUPS
+              value: {{ join "," .Values.langflow.allowedGroups | quote }}
+            {{- end }}
             # Gateway URL and key appear in Langflow as global variables, so a
             # flow's OpenAI-compatible model component points at the gateway
             # without anyone handling a key.
@@ -134,6 +185,12 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /app/data
+            - name: studio
+              mountPath: /opt/loom
+              readOnly: true
+            - name: frontend
+              mountPath: /opt/loom-frontend
+              readOnly: true
             {{- if .Values.langflow.starterFlows }}
             - name: flows
               mountPath: /app/flows
@@ -143,11 +200,34 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ $name }}-data
+        - name: studio
+          configMap:
+            name: {{ $name }}-studio
+        - name: theme
+          configMap:
+            name: {{ include "loom.themeConfigMap" . }}
+        - name: frontend
+          emptyDir:
+            sizeLimit: 512Mi
         {{- if .Values.langflow.starterFlows }}
         - name: flows
           configMap:
             name: {{ $name }}-flows
         {{- end }}
+---
+# Loom Studio additions mounted into Langflow: the sign-in resolver and the
+# frontend overlay script.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-studio
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "langflow") | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "studio/*.py" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
 {{- if .Values.langflow.starterFlows }}
 ---
 # Flows built against Langflow {{ .Values.langflow.image.tag }}; re-export them when

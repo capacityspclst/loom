@@ -142,3 +142,16 @@ spec:
                 port:
                   number: {{ .port }}
 {{- end -}}
+
+{{/* Theme ConfigMap name and a checksum that restarts pods when it changes */}}
+{{- define "loom.themeConfigMap" -}}
+{{- if .Values.theme.existingConfigMap -}}{{ .Values.theme.existingConfigMap }}{{- else -}}{{ include "loom.fullname" . }}-theme{{- end -}}
+{{- end -}}
+
+{{- define "loom.themeChecksum" -}}
+{{- if .Values.theme.existingConfigMap -}}
+{{ .Values.theme.existingConfigMap | sha256sum }}
+{{- else -}}
+{{ (.Files.Glob "theme/*.{css,js,svg}").AsConfig | sha256sum }}
+{{- end -}}
+{{- end -}}

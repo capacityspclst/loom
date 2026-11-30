@@ -37,7 +37,7 @@
     "redirectUris" (list (printf "%s/oauth2/callback" $studioUrl) (printf "%s/oauth2/callback" $gatewayUrl))
     "webOrigins" (list $studioUrl $gatewayUrl)
     "attributes" (dict "pkce.code.challenge.method" "S256" "post.logout.redirect.uris" "+")
-    "defaultClientScopes" (list "profile" "email" "roles" "web-origins")
+    "defaultClientScopes" (list "basic" "profile" "email" "roles" "web-origins")
     "protocolMappers" (list $groupsMapper $rolesMapper $audMapper))
   (dict
     "clientId" "loom-langfuse"
@@ -52,7 +52,7 @@
     "redirectUris" (list (printf "%s/api/auth/callback/keycloak" $tracesUrl))
     "webOrigins" (list $tracesUrl)
     "attributes" (dict "post.logout.redirect.uris" "+")
-    "defaultClientScopes" (list "profile" "email" "roles" "web-origins")
+    "defaultClientScopes" (list "basic" "profile" "email" "roles" "web-origins")
     "protocolMappers" (list $groupsMapper $rolesMapper))
 }}
 {{- $users := list }}

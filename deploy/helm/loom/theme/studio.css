@@ -1,0 +1,117 @@
+/*
+ * Loom Studio bridge: points Langflow's own CSS variables at the Loom tokens
+ * in loom-theme.css. No colors are defined here, only references, so a
+ * rebrand still only replaces loom-theme.css.
+ *
+ * Loaded after Langflow's stylesheet and loom-theme.css. A few Langflow
+ * variables are set with !important upstream, so they are repeated with
+ * !important here.
+ */
+
+:root,
+.dark,
+body.dark {
+  /* Type */
+  --font-chivo: var(--font-display);
+
+  /* Langflow uses "accent" for hovers and selected rows. Loom reserves its
+     accent (saffron) for the agent node type and one highlight per screen,
+     so Studio's accent follows the quiet secondary color instead. */
+  --accent: var(--secondary);
+  --accent-foreground: var(--secondary-foreground);
+
+  /* Hover states derived from the base tokens */
+  --primary-hover: var(--primary);
+  --secondary-hover: var(--muted);
+  --placeholder-foreground: var(--muted-foreground);
+  --control-boundary: var(--muted-foreground);
+  --tooltip: var(--foreground);
+  --tooltip-foreground: var(--background);
+
+  /* Status colors */
+  --status-green: hsl(var(--loom-success));
+  --status-yellow: hsl(var(--loom-warning));
+  --status-red: hsl(var(--destructive));
+  --status-blue: hsl(var(--loom-node-data));
+  --success-foreground: var(--loom-success);
+  --success-background: hsl(var(--loom-success) / 0.12);
+  --warning: var(--loom-warning);
+  --warning-foreground: var(--loom-warning);
+  --warning-text: var(--loom-warning);
+  --error: var(--destructive);
+  --error-foreground: var(--destructive);
+  --error-red: var(--destructive);
+  --error-background: hsl(var(--destructive) / 0.12);
+  --info-foreground: var(--loom-node-data);
+  --info-background: hsl(var(--loom-node-data) / 0.12);
+
+  /* Canvas */
+  --canvas: var(--background) !important;
+  --canvas-dot: var(--loom-canvas-dot) !important;
+  --node-selected: var(--primary) !important;
+  --node-ring: var(--border) !important;
+  --connection: hsl(var(--muted-foreground)) !important;
+  --build-trigger: var(--primary);
+  --chat-send: var(--primary);
+  --chat-trigger: var(--primary);
+
+  /* Langflow's port/data-type palette, mapped onto the Loom node categories */
+  --datatype-indigo: var(--loom-node-model);
+  --datatype-indigo-foreground: var(--loom-node-model);
+  --datatype-blue: var(--loom-node-data);
+  --datatype-blue-foreground: var(--loom-node-data);
+  --datatype-cyan: var(--loom-node-data);
+  --datatype-cyan-foreground: var(--loom-node-data);
+  --datatype-emerald: var(--loom-node-tool);
+  --datatype-emerald-foreground: var(--loom-node-tool);
+  --datatype-lime: var(--loom-node-tool);
+  --datatype-lime-foreground: var(--loom-node-tool);
+  --datatype-yellow: var(--loom-node-agent);
+  --datatype-yellow-foreground: var(--loom-node-agent);
+  --datatype-orange: var(--loom-node-agent);
+  --datatype-orange-foreground: var(--loom-node-agent);
+  --datatype-pink: var(--loom-node-trigger);
+  --datatype-pink-foreground: var(--loom-node-trigger);
+  --datatype-rose: var(--loom-node-trigger);
+  --datatype-rose-foreground: var(--loom-node-trigger);
+  --datatype-gray: var(--loom-node-io);
+  --datatype-gray-foreground: var(--loom-node-io);
+}
+
+/* Selected node: primary border plus a soft ring (theme README, rule 5). */
+.react-flow__node.selected > div,
+.react-flow__node.selected .generic-node-div {
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.18);
+}
+
+/* Tabular figures for numbers in tables and stats. */
+table,
+.ag-theme-shadcn {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Headings in the display face. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Header brand (added by studio.js): mark plus lowercase wordmark. */
+.loom-home {
+  width: auto !important;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+}
+.loom-home .loom-mark {
+  width: 22px;
+  height: 22px;
+}
+.loom-wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+  color: hsl(var(--foreground));
+}

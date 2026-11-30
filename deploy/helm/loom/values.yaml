@@ -43,6 +43,16 @@ hosts:
   gateway: gateway # LiteLLM gateway (admin UI behind oauth2-proxy, /v1 API by key)
   traces: traces   # Langfuse (Keycloak SSO built in)
 
+# Look and feel, shared by Studio and the admin console. The tokens live in
+# deploy/helm/loom/theme/loom-theme.css (Indigo Thread). To rebrand without
+# editing the chart, create a ConfigMap with the same keys (loom-theme.css,
+# studio.css, studio.js, loom-mark.svg, loom-mark-dark.svg) and name it here.
+theme:
+  productName: Loom
+  studioName: Loom Studio
+  consoleName: Loom Admin
+  existingConfigMap: ""
+
 podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
@@ -235,7 +245,12 @@ langflow:
     repository: docker.io/langflowai/langflow
     tag: "1.13.4"
   replicas: 1
+  # Break-glass and automation account. People sign in with Keycloak.
   superuser: admin
+  # Single sign-in: Studio trusts the Keycloak session from oauth2-proxy and
+  # creates each person's Langflow account on first visit (no second login).
+  sso:
+    enabled: true
   # Load the starter flows in deploy/helm/loom/flows (a chat agent wired to the
   # gateway's agent-default alias) into the superuser's workspace.
   starterFlows: true
