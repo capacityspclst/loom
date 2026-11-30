@@ -1,0 +1,167 @@
+{{- if .Values.langflow.enabled }}
+{{- $name := include "loom.name" (dict "root" . "component" "langflow") }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "langflow") | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- include "loom.storageClass" . | nindent 2 }}
+  resources:
+    requests:
+      storage: {{ .Values.langflow.persistence.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "langflow") | nindent 4 }}
+spec:
+  selector:
+    {{- include "loom.selectorLabels" (dict "root" . "component" "langflow") | nindent 4 }}
+  ports:
+    - name: http
+      port: 7860
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "langflow") | nindent 4 }}
+spec:
+  replicas: {{ .Values.langflow.replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "loom.selectorLabels" (dict "root" . "component" "langflow") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "loom.selectorLabels" (dict "root" . "component" "langflow") | nindent 8 }}
+      annotations:
+        # Restart on a new secret key or changed starter flows.
+        checksum/flows: {{ (.Files.Glob "flows/*.json").AsConfig | sha256sum }}
+    spec:
+      {{- include "loom.podSecurity" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: langflow
+          image: {{ include "loom.image" .Values.langflow.image }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            {{- include "loom.secretEnv" (dict "root" . "name" "LANGFLOW_DB_PASSWORD" "key" "langflow-db-password") | nindent 12 }}
+            - name: LANGFLOW_DATABASE_URL
+              value: postgresql://langflow:$(LANGFLOW_DB_PASSWORD)@{{ include "loom.postgresHost" . }}:{{ include "loom.postgresPort" . }}/langflow{{ include "loom.postgresSslQuery" . }}
+            - name: LANGFLOW_HOST
+              value: 0.0.0.0
+            - name: LANGFLOW_PORT
+              value: "7860"
+            - name: LANGFLOW_CONFIG_DIR
+              value: /app/data
+            # Hardening (architecture 4.1): no auto login, no self sign-up.
+            - name: LANGFLOW_AUTO_LOGIN
+              value: "false"
+            - name: LANGFLOW_NEW_USER_IS_ACTIVE
+              value: "false"
+            - name: LANGFLOW_SUPERUSER
+              value: {{ .Values.langflow.superuser | quote }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LANGFLOW_SUPERUSER_PASSWORD" "key" "langflow-superuser-password") | nindent 12 }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LANGFLOW_SECRET_KEY" "key" "langflow-secret-key") | nindent 12 }}
+            - name: DO_NOT_TRACK
+              value: "true"
+            # Gateway URL and key appear in Langflow as global variables, so a
+            # flow's OpenAI-compatible model component points at the gateway
+            # without anyone handling a key.
+            - name: LOOM_GATEWAY_URL
+              value: {{ include "loom.litellmUrl" . }}/v1
+            {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_GATEWAY_KEY" "key" "langflow-gateway-key") | nindent 12 }}
+            - name: LANGFLOW_STORE_ENVIRONMENT_VARIABLES
+              value: "true"
+            # The same gateway as Langflow's built-in "OpenAI Compatible" model
+            # provider, so every Agent and Language Model component lists the
+            # gateway aliases (agent-default, ...) with no setup.
+            - name: OPENAI_COMPATIBLE_BASE_URL
+              value: {{ include "loom.litellmUrl" . }}/v1
+            {{- include "loom.secretEnv" (dict "root" . "name" "OPENAI_COMPATIBLE_API_KEY" "key" "langflow-gateway-key") | nindent 12 }}
+            - name: LANGFLOW_VARIABLES_TO_GET_FROM_ENVIRONMENT
+              value: LOOM_GATEWAY_URL,LOOM_GATEWAY_KEY,OPENAI_COMPATIBLE_BASE_URL,OPENAI_COMPATIBLE_API_KEY
+            # Langflow only sends server-provided keys (LOOM_GATEWAY_KEY) to a
+            # provider's default endpoint unless the host is allowlisted.
+            - name: LANGFLOW_PROVIDER_CREDENTIAL_ALLOWED_HOSTS
+              value: {{ include "loom.litellmUrl" . | quote }}
+            # SSRF protection blocks private addresses; the gateway Service is one.
+            - name: LANGFLOW_SSRF_ALLOWED_HOSTS
+              value: {{ include "loom.name" (dict "root" . "component" "litellm") | quote }}
+            {{- if .Values.langflow.starterFlows }}
+            # Starter flows (deploy/helm/loom/flows), upserted for the superuser at startup.
+            - name: LANGFLOW_LOAD_FLOWS_PATH
+              value: /app/flows
+            {{- end }}
+            {{- if .Values.langfuse.enabled }}
+            - name: LANGFUSE_HOST
+              value: {{ include "loom.langfuseInternalUrl" . | quote }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LANGFUSE_PUBLIC_KEY" "key" "langfuse-public-key") | nindent 12 }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LANGFUSE_SECRET_KEY" "key" "langfuse-secret-key") | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 7860
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.langflow.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            {{- if .Values.langflow.starterFlows }}
+            - name: flows
+              mountPath: /app/flows
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $name }}-data
+        {{- if .Values.langflow.starterFlows }}
+        - name: flows
+          configMap:
+            name: {{ $name }}-flows
+        {{- end }}
+{{- if .Values.langflow.starterFlows }}
+---
+# Flows built against Langflow {{ .Values.langflow.image.tag }}; re-export them when
+# upgrading Langflow.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-flows
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "langflow") | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "flows/*.json" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

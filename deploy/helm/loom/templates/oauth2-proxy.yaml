@@ -1,0 +1,110 @@
+{{- /*
+One oauth2-proxy per protected app. Each one is a plain reverse proxy in front
+of its upstream, so it works with any Ingress controller (no controller-specific
+auth annotations). Sign-in is always through Keycloak.
+*/ -}}
+{{- if .Values.keycloak.enabled }}
+{{- $apps := list }}
+{{- if .Values.langflow.enabled }}
+{{- $apps = append $apps (dict
+    "host" "studio"
+    "upstream" (printf "http://%s:7860" (include "loom.name" (dict "root" . "component" "langflow")))
+    "groups" .Values.langflow.allowedGroups
+    "skipAuthRoutes" (list "^/health$" "^/api/v1/run/" "^/api/v1/webhook/")) }}
+{{- end }}
+{{- if .Values.litellm.enabled }}
+{{- $apps = append $apps (dict
+    "host" "gateway"
+    "upstream" (include "loom.litellmUrl" .)
+    "groups" .Values.litellm.adminGroups
+    "skipAuthRoutes" (list "^/health/liveliness$" "^/v1/" "^/chat/completions" "^/completions" "^/embeddings" "^/models")) }}
+{{- end }}
+{{- range $app := $apps }}
+{{- $component := printf "oauth2-proxy-%s" $app.host }}
+{{- $name := include "loom.name" (dict "root" $ "component" $component) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "loom.labels" (dict "root" $ "component" $component) | nindent 4 }}
+spec:
+  selector:
+    {{- include "loom.selectorLabels" (dict "root" $ "component" $component) | nindent 4 }}
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "loom.labels" (dict "root" $ "component" $component) | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "loom.selectorLabels" (dict "root" $ "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "loom.selectorLabels" (dict "root" $ "component" $component) | nindent 8 }}
+    spec:
+      {{- include "loom.podSecurity" $ | nindent 6 }}
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        - name: oauth2-proxy
+          image: {{ include "loom.image" $.Values.oauth2Proxy.image }}
+          securityContext:
+            {{- toYaml $.Values.containerSecurityContext | nindent 12 }}
+            readOnlyRootFilesystem: true
+          args:
+            - --provider=keycloak-oidc
+            - --oidc-issuer-url={{ include "loom.issuerUrl" $ }}
+            - --client-id=loom-oauth2-proxy
+            - --redirect-url={{ include "loom.url" (dict "root" $ "name" $app.host) }}/oauth2/callback
+            - --upstream={{ $app.upstream }}
+            - --http-address=0.0.0.0:4180
+            - --email-domain=*
+            - --scope=openid email profile
+            - --code-challenge-method=S256
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+            - --pass-access-token=true
+            - --set-xauthrequest=true
+            - --pass-user-headers=true
+            - --cookie-name=_loom_{{ $app.host }}
+            - --cookie-secure={{ $.Values.global.tls.enabled }}
+            - --cookie-samesite=lax
+            - --cookie-expire=8h
+            - --cookie-refresh=10m
+            {{- range $app.groups }}
+            - --allowed-group={{ . }}
+            {{- end }}
+            {{- range $app.skipAuthRoutes }}
+            - --skip-auth-route={{ . }}
+            {{- end }}
+          env:
+            {{- include "loom.secretEnv" (dict "root" $ "name" "OAUTH2_PROXY_CLIENT_SECRET" "key" "oauth2-proxy-client-secret") | nindent 12 }}
+            {{- include "loom.secretEnv" (dict "root" $ "name" "OAUTH2_PROXY_COOKIE_SECRET" "key" "oauth2-proxy-cookie-secret") | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 4180
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /ping, port: http }
+            periodSeconds: 20
+          resources:
+            {{- toYaml $.Values.oauth2Proxy.resources | nindent 12 }}
+---
+{{ include "loom.ingress" (dict "root" $ "name" $app.host "service" $name "port" 4180) }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,315 @@
+# Default values for Loom.
+#
+# These defaults are the "personal" profile: everything on one machine, all
+# data services in the cluster, local sign-in, local models served by Ollama
+# on the host. Overlays:
+#   values-personal.yaml    explicit personal profile (same as defaults)
+#   values-dgx-spark.yaml   NVIDIA DGX Spark (arm64, 128 GB): bigger local models
+#   values-enterprise.yaml  AKS or any cluster: HA, external data, Entra ID, TLS
+#
+# Only standard Kubernetes APIs are used. Cloud services are optional swap-ins.
+
+global:
+  # Public hostnames are <service>.<baseDomain>. *.localtest.me resolves to
+  # 127.0.0.1 via public DNS, so no /etc/hosts edits are needed locally.
+  baseDomain: loom.localtest.me
+  # Public port as seen by the browser. Leave empty for 80/443.
+  publicPort: ""
+  tls:
+    # Personal profile serves plain HTTP on the loopback-only *.localtest.me
+    # names. Turn on for any shared or enterprise install.
+    enabled: false
+    # Existing TLS secret (for example issued by cert-manager) used by every Ingress.
+    secretName: ""
+  imagePullSecrets: []
+  storageClass: ""   # empty = cluster default StorageClass
+
+ingress:
+  # k3d/k3s ship Traefik. On AKS use the application routing add-on
+  # ("webapprouting.kubernetes.azure.com") or any other controller.
+  className: traefik
+  annotations: {}
+
+# All generated credentials live in one Secret. They are created on first
+# install and kept on upgrade. For enterprise installs, point existingSecret at
+# a Secret managed by External Secrets Operator (same keys, see templates/secrets.yaml).
+secrets:
+  existingSecret: ""
+
+# Hostnames (prefix + baseDomain)
+hosts:
+  auth: auth       # Keycloak
+  studio: studio   # Langflow builder (behind oauth2-proxy)
+  gateway: gateway # LiteLLM gateway (admin UI behind oauth2-proxy, /v1 API by key)
+  traces: traces   # Langfuse (Keycloak SSO built in)
+
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+# ---------------------------------------------------------------------------
+# Identity: Keycloak is the only identity broker. Apps trust Keycloak only.
+# ---------------------------------------------------------------------------
+keycloak:
+  enabled: true
+  image:
+    repository: docker.io/keycloak/keycloak
+    tag: "26.8.2"
+  replicas: 1
+  realm: loom
+  # Local accounts created on first import. Passwords are generated and stored
+  # in the loom-secrets Secret (keys loom-admin-password, loom-builder-password).
+  users:
+    admin:
+      username: loom-admin
+      email: admin@loom.local
+      groups: [loom-platform-admins]
+    builder:
+      username: builder
+      email: builder@loom.local
+      groups: [loom-builders]
+  # Microsoft Entra ID as an OIDC identity provider brokered by Keycloak.
+  # Disabled for the local POC. See docs/runbooks/entra-id.md.
+  entraId:
+    enabled: false
+    alias: entra
+    displayName: Microsoft Entra ID
+    tenantId: ""
+    clientId: ""
+    # Client secret is read from key entra-client-secret of the secrets Secret.
+    # Map Entra security group object IDs to Loom groups.
+    groupMappings: []
+    #  - entraGroupId: 00000000-0000-0000-0000-000000000000
+    #    loomGroup: loom-builders
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1536Mi }
+
+oauth2Proxy:
+  image:
+    repository: quay.io/oauth2-proxy/oauth2-proxy
+    tag: v7.12.0
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# ---------------------------------------------------------------------------
+# Data services (in-cluster defaults; enterprise can swap in managed services)
+# ---------------------------------------------------------------------------
+postgres:
+  # Set enabled=false and fill external.* to use a managed PostgreSQL
+  # (for example Azure Database for PostgreSQL Flexible Server). The
+  # databases/users below must exist there, with the vector extension allowed.
+  enabled: true
+  image:
+    repository: docker.io/pgvector/pgvector
+    tag: 0.8.7-pg17
+  persistence:
+    size: 20Gi
+  external:
+    host: ""
+    port: 5432
+    sslmode: require
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 2Gi }
+
+valkey:
+  # Redis-compatible (BSD licensed). Used by Langfuse queues and LiteLLM.
+  enabled: true
+  image:
+    repository: docker.io/valkey/valkey
+    tag: 9.0.8
+  persistence:
+    size: 2Gi
+  external:
+    host: ""
+    port: 6379
+    tls: false
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 512Mi }
+
+# ---------------------------------------------------------------------------
+# AI gateway: LiteLLM, open source features only (no enterprise license key)
+# ---------------------------------------------------------------------------
+litellm:
+  enabled: true
+  image:
+    repository: docker.io/litellm/litellm
+    tag: v1.111.1
+  replicas: 1
+  # Keycloak groups allowed into the gateway admin UI.
+  adminGroups: [loom-platform-admins]
+  # Retries and timeouts applied by the router.
+  router:
+    numRetries: 1
+    timeout: 300
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits: { memory: 2Gi }
+
+# ---------------------------------------------------------------------------
+# Local models. Agents only ever see the aliases below.
+# ---------------------------------------------------------------------------
+models:
+  # RuntimeClass for GPU pods. Leave empty when the NVIDIA runtime is the
+  # node's default (k3s-gpu.sh sets that up); "nvidia" otherwise.
+  gpuRuntimeClassName: ""
+  ollama:
+    # host:     Ollama runs on the machine itself (recommended: it gets the GPU).
+    # cluster:  Ollama runs as a pod (CPU, or GPU when the cluster has the
+    #           NVIDIA device plugin; set cluster.gpu=true).
+    # disabled: not used.
+    mode: host
+    # Address of the host from inside k3d. Docker Desktop: http://host.docker.internal:11434
+    hostUrl: http://host.k3d.internal:11434
+    cluster:
+      image:
+        repository: docker.io/ollama/ollama
+        tag: 0.40.19
+      gpu: false
+      # Models pulled when the pod starts.
+      pull: []
+      persistence:
+        size: 50Gi
+      resources:
+        requests: { cpu: 500m, memory: 2Gi }
+        limits: { memory: 16Gi }
+  vllm:
+    # host:     an OpenAI-compatible vLLM server already running on the host
+    #           (for example NVIDIA's vLLM container on a DGX Spark).
+    # cluster:  vLLM as a pod on a GPU node (enterprise, AKS GPU pool).
+    # disabled: not used.
+    mode: disabled
+    hostUrl: http://host.k3d.internal:8000/v1
+    cluster:
+      image:
+        repository: docker.io/vllm/vllm-openai
+        tag: v0.11.0
+      model: Qwen/Qwen2.5-7B-Instruct
+      extraArgs: ["--enable-auto-tool-choice", "--tool-call-parser", "hermes"]
+      gpus: 1
+      nodeSelector: {}
+      tolerations: []
+      persistence:
+        size: 100Gi
+      resources:
+        requests: { cpu: "2", memory: 16Gi }
+        limits: { memory: 64Gi }
+
+  # Model aliases served by the gateway. Each alias maps to one deployment.
+  #   provider: ollama | vllm
+  #   type:     chat | embedding
+  # Aliases whose provider is disabled are left out of the gateway config.
+  # Starter models are a default for a 16-32 GB laptop; see values-dgx-spark.yaml.
+  aliases:
+    - name: agent-default
+      provider: ollama
+      type: chat
+      model: qwen2.5:7b
+    - name: agent-fast
+      provider: ollama
+      type: chat
+      model: llama3.2:3b
+    - name: embed-default
+      provider: ollama
+      type: embedding
+      model: nomic-embed-text
+  # Fallback chains: when an alias fails, try the next ones in order.
+  fallbacks:
+    - alias: agent-default
+      to: [agent-fast]
+
+# ---------------------------------------------------------------------------
+# Builder: Langflow (pinned; the themed fork replaces this image in Phase 1)
+# ---------------------------------------------------------------------------
+langflow:
+  enabled: true
+  image:
+    repository: docker.io/langflowai/langflow
+    tag: "1.13.4"
+  replicas: 1
+  superuser: admin
+  # Load the starter flows in deploy/helm/loom/flows (a chat agent wired to the
+  # gateway's agent-default alias) into the superuser's workspace.
+  starterFlows: true
+  # Keycloak groups allowed into the builder.
+  allowedGroups: [loom-builders, loom-workspace-owners, loom-reviewers, loom-platform-admins]
+  persistence:
+    size: 5Gi
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 4Gi }
+
+# ---------------------------------------------------------------------------
+# Tracing: Langfuse v3 (web + worker, ClickHouse, Valkey, S3-compatible storage)
+# ---------------------------------------------------------------------------
+langfuse:
+  enabled: true
+  image:
+    repository: docker.io/langfuse/langfuse
+    tag: "3.227.1"
+  workerImage:
+    repository: docker.io/langfuse/langfuse-worker
+    tag: "3.227.1"
+  # Initial organization and project, created headlessly on first start.
+  org: { id: loom, name: Loom }
+  project: { id: loom-agents, name: Loom agents }
+  # Break-glass local Langfuse admin (password in loom-secrets). Everyone else
+  # signs in with Keycloak and joins the org with this role.
+  initUserEmail: admin@loom.local
+  defaultRole: VIEWER
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 2Gi }
+  worker:
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 2Gi }
+  clickhouse:
+    image:
+      repository: docker.io/clickhouse/clickhouse-server
+      tag: "25.8"
+    persistence:
+      size: 20Gi
+    resources:
+      requests: { cpu: 200m, memory: 1Gi }
+      limits: { memory: 4Gi }
+  # S3-compatible storage for event uploads. In-cluster SeaweedFS (Apache-2.0)
+  # by default; set enabled=false and fill external.* for Azure Blob (via an
+  # S3 gateway), S3 or GCS.
+  s3:
+    enabled: true
+    bucket: langfuse
+    region: us-east-1
+    image:
+      repository: docker.io/chrislusf/seaweedfs
+      tag: "4.55"
+    persistence:
+      size: 20Gi
+    external:
+      endpoint: ""
+      forcePathStyle: true
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 1Gi }
+
+# Image used by setup Jobs and helm test hooks.
+tools:
+  curlImage:
+    repository: docker.io/curlimages/curl
+    tag: "8.17.0"
+  awsCliImage:
+    repository: docker.io/amazon/aws-cli
+    tag: "2.42.6"
+
+# helm test settings
+smokeTest:
+  # Alias used for the end-to-end completion check.
+  model: agent-fast

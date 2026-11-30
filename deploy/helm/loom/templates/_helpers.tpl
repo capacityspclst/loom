@@ -1,0 +1,144 @@
+{{/* Common names and labels */}}
+{{- define "loom.fullname" -}}
+{{- if contains "loom" .Release.Name -}}{{ .Release.Name | trunc 40 | trimSuffix "-" }}{{- else -}}{{ printf "%s-loom" .Release.Name | trunc 40 | trimSuffix "-" }}{{- end -}}
+{{- end -}}
+
+{{- define "loom.name" -}}
+{{ include "loom.fullname" .root }}-{{ .component }}
+{{- end -}}
+
+{{- define "loom.labels" -}}
+app.kubernetes.io/name: loom
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+app.kubernetes.io/part-of: loom
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version }}
+{{- end -}}
+
+{{- define "loom.selectorLabels" -}}
+app.kubernetes.io/name: loom
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{- define "loom.image" -}}
+{{ .repository }}:{{ .tag }}
+{{- end -}}
+
+{{- define "loom.secretName" -}}
+{{- if .Values.secrets.existingSecret -}}{{ .Values.secrets.existingSecret }}{{- else -}}{{ include "loom.fullname" . }}-secrets{{- end -}}
+{{- end -}}
+
+{{/* env entry from the shared secret: (dict "root" $ "name" "ENV" "key" "secret-key") */}}
+{{- define "loom.secretEnv" -}}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "loom.secretName" .root }}
+      key: {{ .key }}
+{{- end -}}
+
+{{/* Public URLs */}}
+{{- define "loom.scheme" -}}
+{{- if .Values.global.tls.enabled -}}https{{- else -}}http{{- end -}}
+{{- end -}}
+
+{{- define "loom.host" -}}
+{{ index .root.Values.hosts .name }}.{{ .root.Values.global.baseDomain }}
+{{- end -}}
+
+{{- define "loom.url" -}}
+{{ include "loom.scheme" .root }}://{{ include "loom.host" . }}{{ with .root.Values.global.publicPort }}:{{ . }}{{ end }}
+{{- end -}}
+
+{{- define "loom.issuerUrl" -}}
+{{ include "loom.url" (dict "root" . "name" "auth") }}/realms/{{ .Values.keycloak.realm }}
+{{- end -}}
+
+{{/* Data service endpoints */}}
+{{- define "loom.postgresHost" -}}
+{{- if .Values.postgres.enabled -}}{{ include "loom.name" (dict "root" . "component" "postgres") }}{{- else -}}{{ required "postgres.external.host is required when postgres.enabled=false" .Values.postgres.external.host }}{{- end -}}
+{{- end -}}
+
+{{- define "loom.postgresPort" -}}
+{{- if .Values.postgres.enabled -}}5432{{- else -}}{{ .Values.postgres.external.port }}{{- end -}}
+{{- end -}}
+
+{{- define "loom.postgresSslQuery" -}}
+{{- if not .Values.postgres.enabled -}}?sslmode={{ .Values.postgres.external.sslmode }}{{- end -}}
+{{- end -}}
+
+{{- define "loom.valkeyHost" -}}
+{{- if .Values.valkey.enabled -}}{{ include "loom.name" (dict "root" . "component" "valkey") }}{{- else -}}{{ required "valkey.external.host is required when valkey.enabled=false" .Values.valkey.external.host }}{{- end -}}
+{{- end -}}
+
+{{- define "loom.valkeyPort" -}}
+{{- if .Values.valkey.enabled -}}6379{{- else -}}{{ .Values.valkey.external.port }}{{- end -}}
+{{- end -}}
+
+{{- define "loom.litellmUrl" -}}
+http://{{ include "loom.name" (dict "root" . "component" "litellm") }}:4000
+{{- end -}}
+
+{{- define "loom.langfuseInternalUrl" -}}
+http://{{ include "loom.name" (dict "root" . "component" "langfuse-web") }}:3000
+{{- end -}}
+
+{{- define "loom.ollamaUrl" -}}
+{{- if eq .Values.models.ollama.mode "cluster" -}}http://{{ include "loom.name" (dict "root" . "component" "ollama") }}:11434{{- else -}}{{ .Values.models.ollama.hostUrl }}{{- end -}}
+{{- end -}}
+
+{{- define "loom.vllmUrl" -}}
+{{- if eq .Values.models.vllm.mode "cluster" -}}http://{{ include "loom.name" (dict "root" . "component" "vllm") }}:8000/v1{{- else -}}{{ .Values.models.vllm.hostUrl }}{{- end -}}
+{{- end -}}
+
+{{/* Pod-level security context and pull secrets */}}
+{{- define "loom.podSecurity" -}}
+{{- with .Values.global.imagePullSecrets }}
+imagePullSecrets:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{- define "loom.storageClass" -}}
+{{- with .Values.global.storageClass }}
+storageClassName: {{ . }}
+{{- end }}
+{{- end -}}
+
+{{/* Ingress: (dict "root" $ "name" "studio" "service" "svc" "port" 4180) */}}
+{{- define "loom.ingress" -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "loom.name" (dict "root" .root "component" .name) }}
+  labels:
+    {{- include "loom.labels" (dict "root" .root "component" .name) | nindent 4 }}
+  {{- with .root.Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .root.Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .root.Values.global.tls.enabled }}
+  tls:
+    - hosts: [{{ include "loom.host" (dict "root" .root "name" .name) | quote }}]
+      {{- with .root.Values.global.tls.secretName }}
+      secretName: {{ . }}
+      {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ include "loom.host" (dict "root" .root "name" .name) | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .service }}
+                port:
+                  number: {{ .port }}
+{{- end -}}

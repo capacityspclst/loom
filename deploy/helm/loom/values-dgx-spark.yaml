@@ -1,0 +1,87 @@
+# NVIDIA DGX Spark overlay (apply on top of values-personal.yaml).
+#
+# Grace Blackwell GB10, arm64, 128 GB unified CPU/GPU memory, DGX OS.
+# Every image in this chart is multi-arch (amd64 + arm64).
+#
+# Runs on single-node k3s with GPU scheduling (deploy/local/k3s-gpu.sh): the
+# NVIDIA device plugin time-slices the one GPU so vLLM and Ollama pods share it.
+# This is the same GPU model as an AKS GPU node pool.
+#
+# Unified memory budget (CPU and GPU share 128 GB):
+#   vLLM   agent-default  gpt-oss-20b   ~30 GB (--gpu-memory-utilization 0.25: weights + KV cache)
+#   Ollama agent-reasoning gpt-oss:120b ~65 GB, agent-fast qwen3:8b ~6 GB, bge-m3 ~1.2 GB
+#   Platform services ~12-16 GB, headroom ~5-10 GB
+# Ollama unloads idle models (OLLAMA_KEEP_ALIVE), so the peak is rarely reached.
+# The aliases are starting points pending the Phase 0 tool-calling and speed test.
+
+models:
+  ollama:
+    mode: cluster
+    cluster:
+      gpu: true
+      pull: [gpt-oss:120b, qwen3:8b, bge-m3]
+      persistence:
+        size: 200Gi
+      resources:
+        requests: { cpu: "1", memory: 4Gi }
+        limits: { memory: 90Gi }
+
+  vllm:
+    mode: cluster
+    cluster:
+      # Upstream multi-arch image (arm64 + CUDA). NVIDIA's NGC build for Spark
+      # (nvcr.io/nvidia/vllm) is a drop-in alternative.
+      image:
+        repository: docker.io/vllm/vllm-openai
+        tag: v0.34.0
+      model: openai/gpt-oss-20b
+      extraArgs:
+        - --gpu-memory-utilization=0.25
+        - --max-model-len=32768
+        - --enable-auto-tool-choice
+        - --tool-call-parser=openai
+      gpus: 1
+      persistence:
+        size: 100Gi
+      resources:
+        requests: { cpu: "2", memory: 8Gi }
+        limits: { memory: 48Gi }
+
+  aliases:
+    - name: agent-default        # vLLM on the GPU: strong tool calling, fast
+      provider: vllm
+      type: chat
+      model: openai/gpt-oss-20b
+    - name: agent-reasoning      # large reasoning model, Ollama on the GPU
+      provider: ollama
+      type: chat
+      model: gpt-oss:120b
+    - name: agent-fast           # quick replies, Ollama
+      provider: ollama
+      type: chat
+      model: qwen3:8b
+    - name: embed-default
+      provider: ollama
+      type: embedding
+      model: bge-m3
+
+  # agent-default (vLLM) falls back to Ollama, which also demos failover:
+  # scale vLLM to 0 and agents keep answering.
+  fallbacks:
+    - alias: agent-default
+      to: [agent-fast]
+    - alias: agent-reasoning
+      to: [agent-default, agent-fast]
+
+smokeTest:
+  model: agent-default
+
+# Plenty of memory: give the heavier services more headroom.
+langflow:
+  resources:
+    requests: { cpu: 500m, memory: 2Gi }
+    limits: { memory: 8Gi }
+litellm:
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 4Gi }
