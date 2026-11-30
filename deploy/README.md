@@ -45,8 +45,10 @@ The script detects the profile, pulls the models the profile needs into Ollama, 
 | Loom (Keycloak), platform admin | `loom-admin` | `loom-admin-password` |
 | Loom (Keycloak), builder | `builder` | `loom-builder-password` |
 | Studio break-glass superuser (people sign in with Loom) | `admin` | `langflow-superuser-password` |
-| Gateway admin UI | `admin` | `litellm-master-key` |
-| Keycloak admin console (`/admin`, master realm) | `kcadmin` | `keycloak-admin-password` |
+| Gateway admin UI break-glass (admins open it from the console's **Tools** with their Loom sign-in) | `admin` | `litellm-master-key` |
+| Keycloak admin console break-glass (`/admin`, master realm; admins use `/admin/loom/console/` with their Loom sign-in) | `kcadmin` | `keycloak-admin-password` |
+
+Everything a platform admin opens from the console's **Tools** menu (Studio, the gateway admin UI, Grafana, Langfuse and Keycloak's admin console) uses their Loom sign-in. The other passwords above are break-glass only, for when Keycloak is down. Which groups open Keycloak's admin console, and with which roles, is `keycloak.adminConsole` in the chart values.
 
 ## DGX Spark
 

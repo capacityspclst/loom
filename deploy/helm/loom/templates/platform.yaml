@@ -211,6 +211,11 @@ spec:
               value: {{ ternary $p.discovery.role "" $p.discovery.enabled | quote }}
             - name: DISCOVERY_GROUP
               value: {{ $p.discovery.group | quote }}
+            # Keycloak admin console with the Loom sign-in (keycloak.adminConsole)
+            - name: KC_ADMIN_CONSOLE_GROUPS
+              value: {{ join "," .Values.keycloak.adminConsole.groups | quote }}
+            - name: KC_ADMIN_CONSOLE_ROLES
+              value: {{ join "," .Values.keycloak.adminConsole.roles | quote }}
           resources:
             requests: { cpu: 20m, memory: 64Mi }
             limits: { memory: 256Mi }

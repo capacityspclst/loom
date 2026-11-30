@@ -32,6 +32,7 @@ from .routers import (
     observability,
     providers,
     studio,
+    tool_sign_in,
     users,
 )
 
@@ -112,6 +113,7 @@ def create_app() -> FastAPI:
         connections.router,
         estate.router,
         observability.router,
+        tool_sign_in.router,
     ):
         app.include_router(r)
     telemetry.instrument_app(app)
