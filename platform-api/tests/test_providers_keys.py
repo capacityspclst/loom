@@ -65,7 +65,13 @@ class FakeLiteLLM:
         if path == "/key/info":
             return httpx.Response(200, json={"info": self.keys.get(request.url.params["key"], {})})
         if path == "/key/list":
-            return httpx.Response(200, json={"keys": list(self.keys.values())})
+            # Like LiteLLM: at most 100 per page.
+            size, page = int(request.url.params.get("size", 10)), int(request.url.params.get("page", 1))
+            if size > 100:
+                return httpx.Response(422, json={"detail": "size must be <= 100"})
+            keys = list(self.keys.values())
+            pages = max(1, -(-len(keys) // size))
+            return httpx.Response(200, json={"keys": keys[(page - 1) * size : page * size], "total_pages": pages})
         if path == "/team/info":
             tid = request.url.params["team_id"]
             if tid not in self.teams:
@@ -402,6 +408,23 @@ async def test_issue_scope_rotate_revoke(env):
     r = await client.get(f"/api/keys/{new['id']}/activity")
     actions = [h["action"] for h in r.json()["history"]]
     assert {"keys.issue", "keys.block", "keys.rotate", "keys.revoke"} <= set(actions)
+
+
+async def test_key_list_pages_through_gateway(env):
+    """LiteLLM caps /key/list at 100 per page; the Keys page must still see every key's spend."""
+    client, fake = env
+    await _alias()
+    r = await client.post("/api/keys", json={"owner_type": "service", "owner": "batch", "models": ["agent-default"]})
+    token = next(iter(fake.keys))
+    fake.keys[token]["spend"] = 1.25
+    for i in range(150):
+        fake.keys[f"other{i}"] = {"token": f"other{i}", "spend": 0.0}
+    from loom_platform.deps import adapters
+
+    assert len(await adapters().gateway.list_keys()) == 151
+    body = (await client.get("/api/keys")).json()
+    assert body["gateway_error"] == ""
+    assert body["keys"][0]["spend_usd"] == 1.25, r.text
 
 
 async def test_agent_keys_in_central_list(env):

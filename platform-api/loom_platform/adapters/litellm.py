@@ -98,8 +98,16 @@ class LiteLLM:
         return (data or {}).get("info") or {}
 
     async def list_keys(self) -> list[dict[str, Any]]:
-        data = await self._call("GET", "/key/list", params={"return_full_object": "true", "size": 500})
-        return list((data or {}).get("keys") or [])
+        # LiteLLM refuses page sizes over 100, so walk the pages.
+        keys: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            params = {"return_full_object": "true", "size": 100, "page": page}
+            data = await self._call("GET", "/key/list", params=params) or {}
+            keys.extend(data.get("keys") or [])
+            if page >= int(data.get("total_pages") or 1) or not data.get("keys") or page >= 1000:
+                return keys
+            page += 1
 
     async def ensure_team(self, team_id: str, alias: str) -> None:
         try:
