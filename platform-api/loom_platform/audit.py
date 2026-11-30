@@ -29,13 +29,16 @@ async def record(
 
 
 _SECRET_HINTS = ("key", "secret", "password", "token")
+# Names that contain a hint word but are identifiers, not secrets.
+_NOT_SECRET = ("_id", "_alias", "_hint", "_name")
 
 
 def _clean(detail: dict[str, Any]) -> dict[str, Any]:
     """Never write secrets to the audit log."""
     out: dict[str, Any] = {}
     for k, v in detail.items():
-        if any(h in k.lower() for h in _SECRET_HINTS) and isinstance(v, str) and v:
+        name = k.lower()
+        if any(h in name for h in _SECRET_HINTS) and not name.endswith(_NOT_SECRET) and isinstance(v, str) and v:
             out[k] = "***"
         elif isinstance(v, dict):
             out[k] = _clean(v)

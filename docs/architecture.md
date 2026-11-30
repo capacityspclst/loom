@@ -211,9 +211,10 @@ sequenceDiagram
 The gateway is a separate service with its own database. It is the only component that holds provider credentials.
 
 - **One virtual key per agent.** When an agent is published, the Platform API creates a LiteLLM virtual key tagged with the agent id, workspace and owner. The key is scoped to a list of model aliases and has a budget and RPM/TPM limits.
+- **Central key management.** Admins also issue keys to people, workspaces and services from the console's Gateway page. Each key is scoped to aliases and has a dollar budget, rate limits and an optional expiry. Admins can block, rotate (with a grace period) and revoke keys, and every action is audited. Agent keys appear in the same list. See [ADR-0007](adr/0007-cloud-providers-and-key-management.md).
 - **Model aliases, not model names.** Agents ask for `agent-default`, `agent-fast`, `agent-reasoning`, `embed-default`. The gateway maps each alias to one or more deployments, so admins can move an alias from one provider to another (or to an open model on Hugging Face) without any agent change.
 - **Routing:** fallbacks on error or timeout, load balancing across deployments, context-window fallbacks, and cost- or latency-based routing where useful.
-- **Budgets and limits** per key, per team (workspace) and per user, with alerts.
+- **Budgets and limits** per key and per team (workspace), in US dollars. Cloud models count at their real price. Local models count at a set price per million tokens that admins can change, so budgets also cap GPU use.
 - **Guardrails:** pre-call PII redaction (Presidio), optional moderation, and a deny-list of models per data classification.
 - **Logging:** every call is logged with key, alias, real model, tokens, cost and latency to PostgreSQL, and traces go to Langfuse.
 - **Open source features only (for now).** We use only the MIT-licensed LiteLLM proxy features: virtual keys, model aliases, routing and fallbacks, budgets and rate limits, logging and callbacks, and custom guardrail hooks. No LiteLLM enterprise license key is configured. Gaps are covered by our own components:
@@ -222,6 +223,8 @@ The gateway is a separate service with its own database. It is the only componen
   |---|---|---|
   | Admin access control | LiteLLM admin UI SSO | Admin UI kept internal-only behind oauth2-proxy + Keycloak, limited to platform admins; builders use our portal instead |
   | Audit trail | LiteLLM audit logs | Platform API audit log records key, alias and budget changes; LiteLLM spend logs + Langfuse cover call-level history |
+  | Key rotation | `/key/regenerate` | Platform API issues a replacement key with the same settings and deletes the old one after a grace period |
+  | Provider credentials | Secret manager integrations | Platform API stores them encrypted (write-only) and passes them to LiteLLM deployments; Key Vault / OpenBao via External Secrets later |
   | Guardrails | Enterprise guardrail integrations | Presidio and moderation via LiteLLM custom callback hooks |
   | Team / org admin | Advanced org and team management | Workspaces and roles live in our Platform API; it creates LiteLLM keys and teams through the OSS API |
 
@@ -270,7 +273,7 @@ The POC uses only local open models. Both servers sit behind LiteLLM, so agents 
 - **Switching and fallback with local models:** an alias can list several deployments, for example vLLM first with Ollama as fallback, or two Ollama models. This lets the POC demonstrate switching and failover with no cloud accounts.
 - **Tool calling caveat:** small local models are weaker at tool calling and multi-step reasoning than frontier models. Templates and starter agents are tuned for them, and frontier aliases can be added later without changing agents.
 - **Hugging Face** is the source of model weights for both servers. An admin-approved model catalog records each model's license, size and allowed data classification before it becomes an alias.
-- **Frontier models (later):** Anthropic, OpenAI, Azure OpenAI and others are added as extra LiteLLM deployments behind the same aliases when needed.
+- **Frontier and cloud models:** admins connect Anthropic, OpenAI, Azure OpenAI, AWS Bedrock, Google Vertex AI, Gemini, Databricks, Groq, Mistral, xAI, OpenRouter or any OpenAI-compatible endpoint from the console's Models page. They pick the provider, fill in a short form, test the connection, pick models, and put them behind aliases, next to or as fallbacks for local models. See [ADR-0007](adr/0007-cloud-providers-and-key-management.md). Data-classification policy (Restricted data stays local) is still to come in Phases 2 and 5.
 
 ### 4.6 Control plane: Platform API
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { api, type ModelEntry, type ModelServer } from "../api";
+import { api, type ModelEntry, type ModelServer, type ProviderAccount, type ProviderCatalogEntry } from "../api";
 import { Alert, Badge, bytes, Button, Card, Empty, Field, Meter, Modal, PageHeader, statusTone, useLoad } from "../ui";
+import Providers from "./Providers";
 
 interface ModelsData {
   servers: ModelServer[];
@@ -11,6 +12,7 @@ const KIND_LABEL: Record<ModelServer["kind"], string> = {
   ollama: "Ollama",
   openai: "Existing server (OpenAI-compatible)",
   "vllm-managed": "vLLM on this cluster",
+  cloud: "Cloud provider",
 };
 
 function memory(m: ModelEntry): string {
@@ -22,6 +24,8 @@ function memory(m: ModelEntry): string {
 
 export default function Models() {
   const { data, error, reload } = useLoad(() => api.get<ModelsData>("/api/models"), [], 8000);
+  const cloud = useLoad(() => api.get<{ catalog: ProviderCatalogEntry[]; accounts: ProviderAccount[] }>("/api/providers"));
+  const [tab, setTab] = useState<"local" | "cloud">(window.location.hash === "#cloud" ? "cloud" : "local");
   const [adding, setAdding] = useState<{ serverId?: string; source?: string } | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
@@ -41,23 +45,54 @@ export default function Models() {
     }
   };
 
-  const servers = data?.servers ?? [];
+  const servers = (data?.servers ?? []).filter((s) => s.kind !== "cloud");
   const total = servers.reduce((a, s) => a + s.models.length, 0);
 
   return (
     <>
       <PageHeader
         title="Models"
-        lead="The models Loom can use, where they run, and how much memory they take. Builders never see these names, only the gateway aliases."
+        lead="The models Loom can use: local ones on your GPUs and frontier models from cloud providers. Builders never see these names, only the gateway aliases."
         actions={
+          tab === "local" && (
           <>
             <Button onClick={() => setConnecting(true)}>Connect a server</Button>
             <Button variant="primary" onClick={() => setAdding({})} disabled={!servers.length}>
               Add a model
             </Button>
           </>
+          )
         }
       />
+      <div className="tabs" role="tablist">
+        {(
+          [
+            ["local", "Local models"],
+            ["cloud", `Cloud providers${cloud.data?.accounts.length ? ` (${cloud.data.accounts.length})` : ""}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={`tab ${tab === id ? "active" : ""}`}
+            onClick={() => {
+              setTab(id);
+              window.history.replaceState({}, "", id === "cloud" ? "#cloud" : window.location.pathname);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "cloud" && (
+        <>
+          <Alert>{cloud.error}</Alert>
+          <Providers data={cloud.data} reload={() => { cloud.reload(); reload(); }} />
+        </>
+      )}
+      {tab === "local" && (
+      <>
       <Alert>{error}</Alert>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
       {data && total === 0 && (
@@ -192,6 +227,8 @@ export default function Models() {
           </Card>
         ))}
       </div>
+      </>
+      )}
       {adding && data && (
         <AddModel
           servers={servers}
