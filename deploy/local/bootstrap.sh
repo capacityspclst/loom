@@ -186,7 +186,9 @@ if [[ "${BUILD_IMAGES:-1}" == "1" && -n "$PLATFORM_IMAGE" ]]; then
   bold "Building $PLATFORM_IMAGE"
   command -v docker >/dev/null 2>&1 || die "docker is needed to build the Loom images (or set BUILD_IMAGES=0 and use a registry)."
   docker build -q -f "$ROOT/platform-api/Dockerfile" -t "$PLATFORM_IMAGE" "$ROOT" >/dev/null
-  BUILT_IMAGE_ID="$(docker image inspect -f '{{.Id}}' "$PLATFORM_IMAGE")"
+  # The tag stays the same, so pass the build's ID: helm rolls the Platform API,
+  # Connector Hub and mock SaaS pods only when the image really changed.
+  VALUES+=(--set-string "platform.image.buildId=$(docker image inspect -f '{{.Id}}' "$PLATFORM_IMAGE")")
   if [[ "$CLUSTER_TYPE" == "k3d" ]]; then
     k3d image import "$PLATFORM_IMAGE" -c "$CLUSTER_NAME" >/dev/null
   else
@@ -200,19 +202,6 @@ bold "Installing Loom (helm, timeout $HELM_TIMEOUT)"
 [[ "$PROFILE" == "dgx-spark" ]] && info "First install downloads the vLLM and Ollama models; follow with: kubectl -n $NAMESPACE logs -f deploy/loom-vllm"
 helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace \
   "${VALUES[@]}" --wait --timeout "$HELM_TIMEOUT"
-
-# A rebuilt image keeps its tag, so helm sees no change and pods keep running
-# the old build. Restart the deployments (Platform API, Connector Hub, mock
-# SaaS) whose pods run a different image than the one just built.
-if [[ -n "${BUILT_IMAGE_ID:-}" ]]; then
-  stale="$(kubectl -n "$NAMESPACE" get pods -o jsonpath='{range .items[*]}{.metadata.ownerReferences[0].kind}{" "}{.metadata.ownerReferences[0].name}{" "}{.status.containerStatuses[*].image}{" "}{.status.containerStatuses[*].imageID}{"\n"}{end}' \
-    | awk -v img="$PLATFORM_IMAGE" -v id="$BUILT_IMAGE_ID" '$1 == "ReplicaSet" && index($0, img) && !index($0, id) {sub(/-[^-]+$/, "", $2); print $2}' | sort -u)"
-  for d in $stale; do
-    kubectl -n "$NAMESPACE" rollout restart "deploy/$d" >/dev/null
-    kubectl -n "$NAMESPACE" rollout status "deploy/$d" --timeout=300s >/dev/null
-    info "restarted $d on the new $PLATFORM_IMAGE"
-  done
-fi
 
 # ---------------------------------------------------------------- model reachability
 if [[ "$OLLAMA_MODE" != "0" ]]; then

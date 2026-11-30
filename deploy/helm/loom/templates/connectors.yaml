@@ -41,6 +41,10 @@ spec:
     metadata:
       labels:
         {{- include "loom.selectorLabels" (dict "root" . "component" "connectors") | nindent 8 }}
+      {{- with $p.image.buildId }}
+      annotations:
+        loom/image-build: {{ . | quote }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       {{- include "loom.podSecurity" . | nindent 6 }}
@@ -141,6 +145,10 @@ spec:
     metadata:
       labels:
         {{- include "loom.selectorLabels" (dict "root" . "component" "mock-saas") | nindent 8 }}
+      {{- with $p.image.buildId }}
+      annotations:
+        loom/image-build: {{ . | quote }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       {{- include "loom.podSecurity" . | nindent 6 }}
