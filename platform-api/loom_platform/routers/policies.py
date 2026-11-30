@@ -1,16 +1,18 @@
-"""Policies: Rego policies enforced at the gateway, tried on past calls first.
+"""Policies: Rego policies enforced at Loom's control points, tried on past calls first.
 
-Admins write a policy (or start from a template), try it on a sample input,
-replay it against the prompt record to see exactly which calls it would have
-blocked or redacted, then publish it in monitor mode (log only) or enforce
-mode. The gateway asks /internal/policy/check before every model call.
+Admins write a policy (or start from a template), choose where it applies
+(model calls at the gateway, Connector Hub actions, or both), try it on a
+sample input, replay it against past calls to see exactly which it would
+have blocked or redacted, then publish it in monitor mode (log only) or
+enforce mode. The gateway and the Connector Hub ask /internal/policy/check
+before every model call and every connector action.
 """
 
 from __future__ import annotations
 
 import re
 from datetime import timedelta
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -21,7 +23,7 @@ from .. import audit
 from ..auth import Principal, require_admin, require_internal
 from ..db import Policy, PolicyDecision, get_session, now
 from ..policy import detect, service
-from ..policy.engine import INPUT_EXAMPLE, TEMPLATES, Opa, PolicyError
+from ..policy.engine import CONNECTOR_EXAMPLE, INPUT_EXAMPLE, TEMPLATES, Opa, PolicyError
 
 router = APIRouter(tags=["policies"])
 
@@ -33,9 +35,25 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:50] or "policy"
 
 
+def _points(v: list[Any] | None) -> list[str]:
+    return sorted(v or ["gateway"])
+
+
+def _replayed(p: Policy) -> bool:
+    """A finished replay of exactly this draft at exactly these points."""
+    r = p.last_replay or {}
+    return (
+        r.get("status") == "done"
+        and r.get("sha") == service.draft_sha(p.draft)
+        and _points(r.get("points")) == _points(p.draft_points)
+    )
+
+
 def _out(p: Policy, full: bool = False) -> dict[str, Any]:
     replay = dict(p.last_replay or {})
-    stale = bool(replay) and replay.get("sha") != service.draft_sha(p.draft)
+    stale = bool(replay) and (
+        replay.get("sha") != service.draft_sha(p.draft) or _points(replay.get("points")) != _points(p.draft_points)
+    )
     if not full:
         replay.pop("examples", None)
     return {
@@ -43,11 +61,12 @@ def _out(p: Policy, full: bool = False) -> dict[str, Any]:
         "name": p.name,
         "description": p.description,
         "mode": p.mode,
-        "points": p.points,
+        "points": _points(p.points),
+        "draft_points": _points(p.draft_points),
         "version": p.version,
         "published_at": p.published_at.isoformat() if p.published_at else None,
         "published_by": p.published_by,
-        "unpublished_changes": p.draft != p.rego,
+        "unpublished_changes": p.draft != p.rego or _points(p.draft_points) != _points(p.points),
         "last_replay": replay,
         "replay_stale": stale,
         "updated_by": p.updated_by,
@@ -107,11 +126,14 @@ async def overview(
                 "workspace": d.workspace,
                 "agent": d.agent,
                 "model": d.model,
+                "point": d.point,
+                "target": d.target,
             }
             for d in recent
         ],
         "templates": TEMPLATES,
         "input_example": INPUT_EXAMPLE,
+        "connector_example": CONNECTOR_EXAMPLE,
     }
 
 
@@ -128,12 +150,18 @@ class PolicyIn(BaseModel):
     description: str = Field(default="", max_length=2000)
     template: str = ""
     rego: str = ""
+    points: list[str] | None = None
+
+
+Points = list[Annotated[str, Field(pattern="^(gateway|connector)$")]]
 
 
 class PolicyPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     draft: str | None = None
+    # Where the draft applies once published
+    draft_points: Points | None = Field(default=None, min_length=1)
 
 
 @router.post("/api/policies", status_code=201)
@@ -144,6 +172,8 @@ async def create_policy(
     if body.template and tpl is None:
         raise HTTPException(400, "Unknown template.")
     rego = body.rego or (tpl["rego"] if tpl else "")
+    if body.points and any(x not in service.POINTS for x in body.points):
+        raise HTTPException(400, "Points are gateway and connector.")
     if not rego.strip():
         raise HTTPException(400, "Write the policy or pick a template.")
     base = _slug(body.name)
@@ -156,6 +186,7 @@ async def create_policy(
         name=body.name.strip(),
         description=body.description or (tpl["description"] if tpl else ""),
         draft=rego,
+        draft_points=_points(body.points or (tpl.get("points") if tpl else None)),
         created_by=who.username,
         updated_by=who.username,
     )
@@ -180,6 +211,8 @@ async def update_policy(
         p.name = body.name.strip()
     if body.description is not None:
         p.description = body.description
+    if body.draft_points is not None:
+        p.draft_points = _points(list(set(body.draft_points)))
     p.updated_by = who.username
     await session.commit()
     await audit.record(
@@ -220,11 +253,22 @@ async def try_policy(
     p = await _get(session, policy_id)
     rego = p.draft if body.draft is None else body.draft
     await _compile(policy_id, rego)
-    raw = {**INPUT_EXAMPLE, **body.input}
+    base = CONNECTOR_EXAMPLE if body.input.get("point") == "connector" else INPUT_EXAMPLE
+    raw = {**base, **body.input}
     inp = service.build_input(
         **{
-            k: raw.get(k, "")
-            for k in ("point", "user", "workspace", "key", "agent", "model", "model_location", "call_type")
+            k: str(raw.get(k) or "")
+            for k in (
+                "point",
+                "user",
+                "workspace",
+                "key",
+                "agent",
+                "model",
+                "model_location",
+                "call_type",
+                *service.CONNECTOR_FIELDS,
+            )
         },
         providers=list(raw.get("providers") or []),
         text=str(raw.get("text") or ""),
@@ -251,16 +295,23 @@ async def replay(
 ) -> dict[str, Any]:
     p = await _get(session, policy_id)
     await _compile(policy_id, p.draft)
+    points = _points(p.draft_points)
     p.last_replay = {
         "status": "running",
         "sha": service.draft_sha(p.draft),
+        "points": points,
         "days": body.days,
         "by": who.username,
         "started_at": now().isoformat(),
     }
     await session.commit()
-    service.start_replay(policy_id, p.draft, body.days, who.username)
-    await audit.record(who.username, "policy.replay", policy_id, {"days": body.days, "sha": service.draft_sha(p.draft)})
+    service.start_replay(policy_id, p.draft, body.days, who.username, points)
+    await audit.record(
+        who.username,
+        "policy.replay",
+        policy_id,
+        {"days": body.days, "sha": service.draft_sha(p.draft), "points": points},
+    )
     return _out(p)
 
 
@@ -279,13 +330,13 @@ async def publish(
 ) -> dict[str, Any]:
     p = await _get(session, policy_id)
     await _compile(policy_id, p.draft)
-    replayed = (p.last_replay or {}).get("status") == "done" and p.last_replay.get("sha") == service.draft_sha(p.draft)
+    replayed = _replayed(p)
     if not replayed and not body.without_replay:
         raise HTTPException(
             409,
             "Replay this version against past calls before publishing it, or publish it without a replay on purpose.",
         )
-    p.rego, p.mode, p.version = p.draft, body.mode, p.version + 1
+    p.rego, p.points, p.mode, p.version = p.draft, _points(p.draft_points), body.mode, p.version + 1
     p.published_at, p.published_by = now(), who.username
     await session.commit()
     try:
@@ -296,7 +347,13 @@ async def publish(
         who.username,
         "policy.publish",
         policy_id,
-        {"mode": body.mode, "version": p.version, "sha": service.draft_sha(p.rego), "replayed": replayed},
+        {
+            "mode": body.mode,
+            "version": p.version,
+            "sha": service.draft_sha(p.rego),
+            "points": p.points,
+            "replayed": replayed,
+        },
     )
     return _out(p, full=True)
 
@@ -322,16 +379,25 @@ async def set_mode(
     return _out(p)
 
 
-# ------------------------------------------------------------------ gateway
+# ------------------------------------------------------------------ gateway and Connector Hub
 class CheckIn(BaseModel):
-    point: str = "gateway"
+    point: str = Field(default="gateway", pattern="^(gateway|connector)$")
     user: str = ""
     key: str = ""
     workspace: str = ""
     agent: str = ""
     model: str = ""
     call_type: str = ""
+    # gateway: the chat messages
     messages: list[Any] = Field(default_factory=list)
+    # connector: the action and its arguments as text
+    connection: str = ""
+    connector: str = ""
+    action: str = ""
+    access: str = ""
+    via: str = ""
+    agent_stage: str = ""
+    text: str = ""
 
 
 @router.post("/internal/policy/check", dependencies=[Depends(require_internal)])
@@ -345,9 +411,9 @@ async def check(body: CheckIn, session: AsyncSession = Depends(get_session)) -> 
 
 async def _check(body: CheckIn, session: AsyncSession) -> dict[str, Any]:
     live = await service.sync(session)
-    if not live:
+    if not service.applies(live, body.point):
         return {"action": "allow"}
-    text = detect.message_text(body.messages)
+    text = detect.message_text(body.messages) if body.messages else body.text
     where, providers = await service.model_location(session, body.model) if body.model else ("", [])
     inp = service.build_input(
         point=body.point,
@@ -360,10 +426,11 @@ async def _check(body: CheckIn, session: AsyncSession) -> dict[str, Any]:
         model_location=where,
         providers=providers,
         call_type=body.call_type,
+        **{k: getattr(body, k) for k in service.CONNECTOR_FIELDS},
     )
     d = await service.decide(session, inp)
     await service.log_decision(session, inp, d)
     out: dict[str, Any] = {"action": d.action, "reasons": d.reasons}
-    if d.action == "redact":
+    if d.action == "redact" and body.messages:
         out["messages"], out["redacted"] = detect.redact_messages(body.messages, d.redact)
     return out

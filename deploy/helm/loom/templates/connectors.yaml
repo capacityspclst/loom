@@ -82,6 +82,14 @@ spec:
               value: loom-oauth2-proxy
             - name: LOOM_CONNECTOR_SECRET_DIR
               value: /var/run/loom/connector-secrets
+            {{- if .Values.platform.policy.enabled }}
+            # Loom's policies are checked before every action; OPA runs next
+            # to the Platform API, so the Hub asks it (docs/policies.md).
+            - name: LOOM_POLICY_CHECK_URL
+              value: {{ include "loom.platformUrl" . | quote }}
+            - name: LOOM_POLICY_FAIL_OPEN
+              value: {{ .Values.platform.policy.failOpen | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

@@ -485,3 +485,129 @@ async def test_seed_from_chart_once(api):
         assert await seed(s, config.get_settings(), json.dumps(items)) == 0
     conns = (await api.get("/api/connections", headers=ADMIN)).json()
     assert [c["id"] for c in conns] == ["entra-id-demo"] and conns[0]["secrets"]["client_secret"] == "set"
+
+
+async def test_policies_at_connector_actions(api):
+    """Loom's Rego policies run before every Hub action: from the console,
+    Studio agents and MCP clients. Gateway-only policies don't apply here."""
+    from loom_platform.policy import engine, service
+
+    e = engine.RegoCpp()
+    service.set_engine(e)
+    try:
+        await make(
+            api,
+            type="microsoft-graph",
+            name="Entra ID",
+            allow_write=True,
+            workspaces=["it"],
+            enabled_actions=["find_users", "add_group_member"],
+            settings=GRAPH,
+        )
+        async with db.sessions()() as s:
+            s.add(db.Agent(flow_id="f-it", name="IT helper", owner="sam", workspace="it"))
+            await s.commit()
+
+        async def publish(body, mode="enforce"):
+            r = await api.post("/api/policies", json=body, headers=ADMIN)
+            assert r.status_code == 201, r.text
+            pid = r.json()["id"]
+            r = await api.post(f"/api/policies/{pid}/replay", json={"days": 7}, headers=ADMIN)
+            await service.wait_for_replay(pid)
+            r = await api.post(f"/api/policies/{pid}/publish", json={"mode": mode}, headers=ADMIN)
+            assert r.status_code == 200, r.text
+            return r.json()
+
+        # A gateway-only policy that denies everything leaves connector actions alone
+        everything = await publish({"name": "Nothing", "rego": 'deny contains "no" if { true }'})
+        assert everything["points"] == ["gateway"]
+        assert (await try_(api, "entra-id", "find_users", query="sam")).status_code == 200
+
+        # Block secrets applies at both points; the arguments are checked
+        p = await publish({"name": "Block secrets", "template": "block-secrets"}, mode="monitor")
+        assert p["points"] == ["connector", "gateway"]
+        assert (await try_(api, "entra-id", "find_users", query="AKIAIOSFODNN7EXAMPLE")).status_code == 200
+        await api.post(f"/api/policies/{p['id']}/mode", json={"mode": "enforce"}, headers=ADMIN)
+        r = await try_(api, "entra-id", "find_users", query="AKIAIOSFODNN7EXAMPLE")
+        assert r.status_code == 403 and "Blocked by Loom policy: contains a secret" in r.json()["detail"], r.text
+        assert (await try_(api, "entra-id", "find_users", query="sam")).status_code == 200
+        o = (await api.get("/api/policies", headers=ADMIN)).json()
+        d = o["decisions"][0]
+        assert (d["point"], d["target"], d["mode"]) == ("connector", "entra-id.find_users", "enforce")
+        assert o["decisions"][1]["mode"] == "monitor"
+        calls = (await api.get("/api/connector-calls", headers=ADMIN)).json()
+        assert calls[1]["outcome"] == "denied" and "AKIA" not in str(calls)
+
+        # MCP clients can only read; a published Studio agent can still write
+        ro = await publish({"name": "MCP read only", "template": "mcp-read-only"})
+        assert ro["last_replay"]["points"] == ["connector"]
+        args = {"group_id": "g-2003", "user": "u-1003"}
+        r = await api.post(
+            "/internal/connectors/entra-id/run",
+            headers=INTERNAL,
+            json={"action": "add_group_member", "flow_id": "f-it", "args": args},
+        )
+        assert r.status_code == 200, r.text
+        builder = {"Authorization": f"Bearer {token('sam', ('loom-builder',), ['/workspaces/it'])}"}
+        r = await api.post(
+            "/mcp/entra-id",
+            headers=builder,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "add_group_member", "arguments": args},
+            },
+        )
+        assert "MCP clients can't run add_group_member on entra-id" in r.text, r.text
+
+        # Replay at the connector point reads the Hub's call log (no arguments kept)
+        r = await api.put(
+            f"/api/policies/{ro['id']}",
+            json={"draft": 'deny contains "writes" if { input.access == "write" }'},
+            headers=ADMIN,
+        )
+        assert r.json()["replay_stale"]
+        await api.post(f"/api/policies/{ro['id']}/replay", json={"days": 7}, headers=ADMIN)
+        await service.wait_for_replay(ro["id"])
+        rep = (await api.get(f"/api/policies/{ro['id']}", headers=ADMIN)).json()["last_replay"]
+        assert rep["status"] == "done" and rep["by_source"] == {"connector": 2}, rep
+        assert {x["target"] for x in rep["examples"]} == {"entra-id.add_group_member"}
+        assert {x["via"] for x in rep["examples"]} == {"flow", "mcp"}
+        # Changing where a policy applies also needs a new replay
+        r = await api.put(f"/api/policies/{ro['id']}", json={"draft_points": ["gateway", "connector"]}, headers=ADMIN)
+        assert r.json()["replay_stale"] and r.json()["unpublished_changes"]
+        r = await api.put(f"/api/policies/{ro['id']}", json={"draft_points": ["agents"]}, headers=ADMIN)
+        assert r.status_code == 422
+
+        # The Hub in its own pod asks the Platform API; if that can't answer,
+        # LOOM_POLICY_FAIL_OPEN decides.
+        os.environ["LOOM_POLICY_CHECK_URL"] = "http://127.0.0.1:9"
+        os.environ["LOOM_POLICY_FAIL_OPEN"] = "false"
+        config.get_settings.cache_clear()
+        r = await try_(api, "entra-id", "find_users", query="sam")
+        assert r.status_code == 503 and "policy check is unavailable" in r.json()["detail"], r.text
+        os.environ["LOOM_POLICY_FAIL_OPEN"] = "true"
+        config.get_settings.cache_clear()
+        assert (await try_(api, "entra-id", "find_users", query="AKIAIOSFODNN7EXAMPLE")).status_code == 200
+    finally:
+        os.environ.pop("LOOM_POLICY_CHECK_URL", None)
+        os.environ.pop("LOOM_POLICY_FAIL_OPEN", None)
+        config.get_settings.cache_clear()
+        service.set_engine(None)
+        await e.close()
+
+
+def test_policy_request_shape():
+    conn = db.Connection(id="sales", type="salesforce", name="Sales")
+    action = hub.Action("update_record", "Update a record", "", {}, write=True)
+    flow = hub.Caller(
+        via="flow", name="flow:f1", workspaces=frozenset({"sales"}), agent="Quote helper", published=False
+    )
+    body = hub.policy_request(conn, action, flow, {"id": "006", "fields": {"Email": "jane@example.com"}})
+    assert body["agent"] == "Quote helper" and body["user"] == "" and body["agent_stage"] == "draft"
+    assert (body["access"], body["via"], body["connector"]) == ("write", "flow", "salesforce")
+    assert "jane@example.com" in body["text"]
+    mcp = hub.Caller(via="mcp", name="sam", workspaces=frozenset({"it", "sales"}))
+    body = hub.policy_request(conn, action, mcp, {})
+    assert (body["user"], body["workspace"], body["agent_stage"], body["text"]) == ("sam", "it,sales", "", "")

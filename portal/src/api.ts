@@ -26,7 +26,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!res.ok) {
     const detail = (data as { detail?: unknown } | null)?.detail;
     let message = typeof detail === "string" ? detail : "";
-    if (!message && Array.isArray(detail)) message = detail.map((d) => d?.msg).filter(Boolean).join(". ");
+    if (!message && Array.isArray(detail))
+      message = detail
+        .map((d) => d?.msg)
+        .filter(Boolean)
+        .join(". ");
     if (!message) message = res.status === 401 ? "Your sign-in has expired. Reload the page." : `Request failed (${res.status}).`;
     throw new ApiError(res.status, message);
   }
@@ -689,11 +693,14 @@ export interface Ledger {
 
 // ---------------------------------------------------------------- Policies
 export type PolicyMode = "draft" | "monitor" | "enforce" | "off";
+// gateway: model calls. connector: Connector Hub actions (Studio agents, MCP clients, console).
+export type PolicyPoint = "gateway" | "connector";
 
 export interface PolicyReplay {
   status?: "running" | "done" | "failed";
   message?: string;
   sha?: string;
+  points?: PolicyPoint[];
   days?: number;
   by?: string;
   started_at?: string;
@@ -705,11 +712,25 @@ export interface PolicyReplay {
   capped?: boolean;
   denied?: number;
   redacted?: number;
+  by_source?: Partial<Record<PolicyPoint, number>>;
   reasons?: { reason: string; count: number }[];
   entities?: { entity: string; count: number }[];
   by_user?: { name: string; count: number }[];
   by_workspace?: { name: string; count: number }[];
-  examples?: { record_id: string; at: string; user: string; key: string; workspace: string; agent: string; model: string; deny: string[]; redact: string[] }[];
+  examples?: {
+    source: PolicyPoint;
+    record_id: string | number;
+    at: string;
+    user: string;
+    key: string;
+    workspace: string;
+    agent: string;
+    model: string;
+    target: string;
+    via?: string;
+    deny: string[];
+    redact: string[];
+  }[];
 }
 
 export interface PolicySummary {
@@ -717,7 +738,8 @@ export interface PolicySummary {
   name: string;
   description: string;
   mode: PolicyMode;
-  points: string[];
+  points: PolicyPoint[];
+  draft_points: PolicyPoint[];
   version: number;
   published_at: string | null;
   published_by: string;
@@ -745,14 +767,17 @@ export interface PolicyDecisionRow {
   workspace: string;
   agent: string;
   model: string;
+  point: PolicyPoint;
+  target: string;
 }
 
 export interface PoliciesOverview {
   engine: "opa" | "rego-cpp";
   policies: PolicySummary[];
   decisions: PolicyDecisionRow[];
-  templates: { id: string; name: string; description: string; rego: string }[];
+  templates: { id: string; name: string; description: string; rego: string; points: PolicyPoint[] }[];
   input_example: Record<string, unknown>;
+  connector_example: Record<string, unknown>;
 }
 
 export interface PolicyTry {

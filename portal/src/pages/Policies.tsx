@@ -1,12 +1,26 @@
-// Policies: Rego policies checked by the gateway before every model call.
+// Policies: Rego policies checked by the gateway before every model call and
+// by the Connector Hub before every action (Studio agents, MCP clients).
 // Write one, try it on a sample, replay it on past calls, then publish it to
 // monitor (log only) or enforce.
 import { useEffect, useState } from "react";
-import { api, type PoliciesOverview, type PolicyFull, type PolicyMode, type PolicyReplay, type PolicyTry } from "../api";
+import { api, type PoliciesOverview, type PolicyFull, type PolicyMode, type PolicyPoint, type PolicyReplay, type PolicyTry } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, when } from "../ui";
 
 const MODE_LABEL: Record<PolicyMode, string> = { draft: "Draft", monitor: "Monitoring", enforce: "Enforcing", off: "Off" };
 const MODE_TONE: Record<PolicyMode, "ok" | "warn" | "info" | "muted"> = { draft: "muted", monitor: "info", enforce: "ok", off: "muted" };
+
+const POINT_LABEL: Record<PolicyPoint, string> = { gateway: "Model calls", connector: "Connector actions" };
+const POINT_HINT: Record<PolicyPoint, string> = {
+  gateway: "Every chat call through the gateway, from people, apps and agents.",
+  connector: "Every Connector Hub action, from Studio agents, MCP clients and the console.",
+};
+
+function pointsText(points: PolicyPoint[]) {
+  return (["gateway", "connector"] as const)
+    .filter((x) => points.includes(x))
+    .map((x) => POINT_LABEL[x])
+    .join(" and ");
+}
 
 function weekText(w: Record<string, number> | undefined) {
   if (!w) return "";
@@ -42,7 +56,7 @@ export default function Policies() {
     <div className="stack">
       <PageHeader
         title="Policies"
-        lead="Rules the gateway checks before every model call: block it, take out personal data or secrets, or just log. Try each one on past calls before it goes live."
+        lead="Rules Loom checks before every model call and every connector action: block it, take out personal data or secrets, or just log. Try each one on past calls before it goes live."
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             New policy
@@ -56,7 +70,8 @@ export default function Policies() {
         <Card className="flush" title="Policies">
           {d.policies.length === 0 ? (
             <Empty>
-              No policies yet. Start from a template: block secrets, keep personal data away from cloud models, block jailbreak attempts, or limit models per workspace.
+              No policies yet. Start from a template: block secrets, keep personal data away from cloud models, block jailbreak attempts, limit models per workspace, or let MCP
+              clients only read.
             </Empty>
           ) : (
             <div className="table-wrap">
@@ -64,6 +79,7 @@ export default function Policies() {
                 <thead>
                   <tr>
                     <th>Policy</th>
+                    <th>Applies to</th>
                     <th>Status</th>
                     <th>Last 7 days</th>
                     <th>Last replay</th>
@@ -77,6 +93,7 @@ export default function Policies() {
                         <strong>{p.name}</strong>
                         <div className="muted small">{p.description}</div>
                       </td>
+                      <td className="small">{pointsText(p.version > 0 ? p.points : p.draft_points)}</td>
                       <td>
                         <Badge tone={MODE_TONE[p.mode]}>{MODE_LABEL[p.mode]}</Badge>
                         {p.version > 0 && <span className="muted small"> v{p.version}</span>}
@@ -110,7 +127,7 @@ export default function Policies() {
                   <th>Policy</th>
                   <th>What</th>
                   <th>Who</th>
-                  <th>Model</th>
+                  <th>Model or action</th>
                 </tr>
               </thead>
               <tbody>
@@ -125,7 +142,7 @@ export default function Policies() {
                       <span className="small">{x.reasons.join(", ")}</span>
                     </td>
                     <td className="small">{[x.workspace, x.user || x.key, x.agent].filter(Boolean).join(" / ")}</td>
-                    <td className="small mono">{x.model}</td>
+                    <td className="small mono">{x.point === "connector" ? x.target : x.model}</td>
                   </tr>
                 ))}
               </tbody>
@@ -192,7 +209,7 @@ function NewPolicy({ templates, onClose, onDone }: { templates: PoliciesOverview
     >
       <Alert>{error}</Alert>
       <Field label="Start from" hint={tpl?.description}>
-        <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+        <select value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Template">
           {templates.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
@@ -203,7 +220,7 @@ function NewPolicy({ templates, onClose, onDone }: { templates: PoliciesOverview
       <Field label="Name">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={tpl?.name} />
       </Field>
-      <p className="muted small">It starts as a draft. Nothing is checked until you publish it.</p>
+      <p className="muted small">{tpl && `Applies to ${pointsText(tpl.points).toLowerCase()}. `}It starts as a draft. Nothing is checked until you publish it.</p>
     </Modal>
   );
 }
@@ -212,13 +229,16 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
   const data = useLoad(() => api.get<PolicyFull>(`/api/policies/${id}`), [id]);
   const p = data.data;
   const [draft, setDraft] = useState<string | null>(null);
+  const [points, setPoints] = useState<PolicyPoint[] | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [days, setDays] = useState(30);
   const [withoutReplay, setWithoutReplay] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const text = draft ?? p?.draft ?? "";
-  const dirty = p != null && draft != null && draft !== p.draft;
+  const pts = points ?? p?.draft_points ?? ["gateway"];
+  const pointsDirty = p != null && points != null && [...points].sort().join() !== [...p.draft_points].sort().join();
+  const dirty = p != null && ((draft != null && draft !== p.draft) || pointsDirty);
   const running = p?.last_replay.status === "running";
 
   // Follow a replay while it runs.
@@ -244,8 +264,9 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
     act(
       "save",
       async () => {
-        await api.put(`/api/policies/${id}`, { draft: text });
+        await api.put(`/api/policies/${id}`, { draft: text, draft_points: pts });
         setDraft(null);
+        setPoints(null);
       },
       "Draft saved.",
     );
@@ -288,7 +309,7 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
           <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
             <Badge tone={MODE_TONE[p.mode]}>{MODE_LABEL[p.mode]}</Badge>
             <span className="small">
-              {p.version > 0 ? `Version ${p.version}, published ${when(p.published_at)} by ${p.published_by}.` : "Never published."}
+              {p.version > 0 ? `Version ${p.version}, published ${when(p.published_at)} by ${p.published_by}. Checks ${pointsText(p.points).toLowerCase()}.` : "Never published."}
               {p.unpublished_changes && p.version > 0 && " The draft below has changes that aren't live yet."}
             </span>
           </div>
@@ -305,6 +326,22 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
             </Button>
           }
         >
+          <fieldset className="checks small" style={{ border: 0, padding: 0, margin: "0 0 10px", gap: 16 }}>
+            <legend className="small" style={{ fontWeight: 600, marginBottom: 4 }}>
+              Applies to
+            </legend>
+            {(["gateway", "connector"] as const).map((x) => (
+              <label key={x} title={POINT_HINT[x]}>
+                <input
+                  type="checkbox"
+                  checked={pts.includes(x)}
+                  disabled={pts.length === 1 && pts.includes(x)}
+                  onChange={(e) => setPoints(e.target.checked ? [...pts, x] : pts.filter((y) => y !== x))}
+                />{" "}
+                {POINT_LABEL[x]}
+              </label>
+            ))}
+          </fieldset>
           <div className="mono small muted">package loom.policies.{id.replace(/[^a-z0-9_]/g, "_")} · import rego.v1</div>
           <textarea
             className="mono"
@@ -316,14 +353,15 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
             aria-label="Policy source"
           />
           <p className="muted small">
-            Define <code>deny contains reason if {"{ … }"}</code> to block a call, and <code>redact contains "EMAIL_ADDRESS" if {"{ … }"}</code> to replace detected types. The
-            input has the caller, model, where it runs (<code>model_location</code>), the text, and <code>detections</code> (counts of personal data, secrets and a jailbreak
-            score).
+            Define <code>deny contains reason if {"{ … }"}</code> to block a call, and <code>redact contains "EMAIL_ADDRESS" if {"{ … }"}</code> to replace detected types (model
+            calls only). The input has <code>point</code>, the caller, the text, and <code>detections</code> (counts of personal data, secrets and a jailbreak score). Model calls
+            add the model and where it runs (<code>model_location</code>). Connector actions add <code>connection</code>, <code>connector</code>, <code>action</code>,{" "}
+            <code>access</code> (read or write), <code>via</code> (flow, mcp or console) and <code>agent_stage</code>, and the text is the action&apos;s arguments.
           </p>
         </Card>
       )}
 
-      {p && <TryIt id={id} draft={text} example={overview.input_example} />}
+      {p && <TryIt id={id} draft={text} example={overview.input_example} connectorExample={overview.connector_example} initial={pts[0]} />}
 
       {p && (
         <Card
@@ -395,44 +433,123 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
   );
 }
 
-function TryIt({ id, draft, example }: { id: string; draft: string; example: Record<string, unknown> }) {
-  const [text, setText] = useState(String(example.text ?? ""));
-  const [where, setWhere] = useState(String(example.model_location ?? "cloud"));
-  const [workspace, setWorkspace] = useState(String(example.workspace ?? ""));
-  const [model, setModel] = useState(String(example.model ?? ""));
+const CONNECTOR_FIELDS = ["connection", "action", "access", "via", "agent_stage"] as const;
+
+function TryIt({
+  id,
+  draft,
+  example,
+  connectorExample,
+  initial,
+}: {
+  id: string;
+  draft: string;
+  example: Record<string, unknown>;
+  connectorExample: Record<string, unknown>;
+  initial: PolicyPoint;
+}) {
+  const [point, setPoint] = useState<PolicyPoint>(initial);
+  const [model, setModelInput] = useState<Record<string, string>>({
+    text: String(example.text ?? ""),
+    model_location: String(example.model_location ?? "cloud"),
+    workspace: String(example.workspace ?? ""),
+    model: String(example.model ?? ""),
+  });
+  const [conn, setConnInput] = useState<Record<string, string>>(
+    Object.fromEntries(["text", "workspace", "connector", ...CONNECTOR_FIELDS].map((k) => [k, String(connectorExample[k] ?? "")])),
+  );
+  const v = point === "gateway" ? model : conn;
+  const set = (k: string, value: string) => (point === "gateway" ? setModelInput({ ...model, [k]: value }) : setConnInput({ ...conn, [k]: value }));
   const [result, setResult] = useState<PolicyTry | null>(null);
   const [error, setError] = useState("");
   const run = async () => {
     setError("");
     try {
-      setResult(await api.post<PolicyTry>(`/api/policies/${id}/try`, { draft, input: { text, model_location: where, workspace, model } }));
+      setResult(await api.post<PolicyTry>(`/api/policies/${id}/try`, { draft, input: { ...v, point } }));
     } catch (e) {
       setError((e as Error).message);
       setResult(null);
     }
   };
   const det = result?.input.detections;
-  const found = det ? [...Object.entries(det.pii), ...Object.entries(det.secrets)].map(([k, v]) => `${k} ×${v}`) : [];
+  const found = det ? [...Object.entries(det.pii), ...Object.entries(det.secrets)].map(([k, n]) => `${k} ×${n}`) : [];
   return (
-    <Card title="Try it" actions={<Button onClick={run}>Run</Button>}>
-      <Alert>{error}</Alert>
-      <Field label="Prompt">
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} style={{ width: "100%" }} />
-      </Field>
-      <div className="form-grid">
-        <Field label="Model alias">
-          <input value={model} onChange={(e) => setModel(e.target.value)} />
-        </Field>
-        <Field label="Runs on">
-          <select value={where} onChange={(e) => setWhere(e.target.value)}>
-            <option value="cloud">A cloud model</option>
-            <option value="local">A local model</option>
+    <Card
+      title="Try it"
+      actions={
+        <span className="row" style={{ gap: 6 }}>
+          <select
+            value={point}
+            onChange={(e) => {
+              setPoint(e.target.value as PolicyPoint);
+              setResult(null);
+            }}
+            style={{ width: "auto" }}
+            aria-label="What to try"
+          >
+            <option value="gateway">A model call</option>
+            <option value="connector">A connector action</option>
           </select>
-        </Field>
-        <Field label="Workspace">
-          <input value={workspace} onChange={(e) => setWorkspace(e.target.value)} />
-        </Field>
-      </div>
+          <Button onClick={run}>Run</Button>
+        </span>
+      }
+    >
+      <Alert>{error}</Alert>
+      <Field label={point === "gateway" ? "Prompt" : "Arguments (JSON)"}>
+        <textarea value={v.text} onChange={(e) => set("text", e.target.value)} rows={3} style={{ width: "100%" }} className={point === "gateway" ? undefined : "mono"} />
+      </Field>
+      {point === "gateway" ? (
+        <div className="form-grid">
+          <Field label="Model alias">
+            <input value={v.model} onChange={(e) => set("model", e.target.value)} />
+          </Field>
+          <Field label="Runs on">
+            <select value={v.model_location} onChange={(e) => set("model_location", e.target.value)}>
+              <option value="cloud">A cloud model</option>
+              <option value="local">A local model</option>
+            </select>
+          </Field>
+          <Field label="Workspace">
+            <input value={v.workspace} onChange={(e) => set("workspace", e.target.value)} />
+          </Field>
+        </div>
+      ) : (
+        <div className="form-grid">
+          <Field label="Connection">
+            <input value={v.connection} onChange={(e) => set("connection", e.target.value)} />
+          </Field>
+          <Field label="Connector type">
+            <input value={v.connector} onChange={(e) => set("connector", e.target.value)} />
+          </Field>
+          <Field label="Action">
+            <input value={v.action} onChange={(e) => set("action", e.target.value)} />
+          </Field>
+          <Field label="Access">
+            <select value={v.access} onChange={(e) => set("access", e.target.value)}>
+              <option value="read">Read</option>
+              <option value="write">Write (changes data)</option>
+            </select>
+          </Field>
+          <Field label="Called by">
+            <select value={v.via} onChange={(e) => set("via", e.target.value)}>
+              <option value="flow">A Studio agent</option>
+              <option value="mcp">An MCP client</option>
+              <option value="console">The console</option>
+            </select>
+          </Field>
+          {v.via === "flow" && (
+            <Field label="Agent">
+              <select value={v.agent_stage} onChange={(e) => set("agent_stage", e.target.value)}>
+                <option value="published">Published</option>
+                <option value="draft">Draft</option>
+              </select>
+            </Field>
+          )}
+          <Field label="Workspace">
+            <input value={v.workspace} onChange={(e) => set("workspace", e.target.value)} />
+          </Field>
+        </div>
+      )}
       {result && (
         <div className="stack" style={{ gap: 6, marginTop: 8 }}>
           <div>
@@ -461,12 +578,17 @@ function TryIt({ id, draft, example }: { id: string; draft: string; example: Rec
 
 function ReplayResult({ r, stale }: { r: PolicyReplay; stale: boolean }) {
   if (!r.status)
-    return <Empty>Not replayed yet. A replay runs this draft on the calls in the legal record and shows what it would have blocked or redacted. Nothing is changed.</Empty>;
+    return (
+      <Empty>
+        Not replayed yet. A replay runs this draft on past model calls (from the legal record) and connector actions (from the Connector Hub&apos;s call log) and shows what it
+        would have blocked or redacted. Nothing is changed.
+      </Empty>
+    );
   if (r.status === "running") return <p className="small">Replaying the last {r.days} days…</p>;
   if (r.status === "failed") return <Alert>{`Replay failed: ${r.message ?? ""}`}</Alert>;
   return (
     <div className="stack" style={{ gap: 10 }}>
-      {stale && <Alert tone="info">This replay was for an earlier version of the draft. Replay again.</Alert>}
+      {stale && <Alert tone="info">This replay was for an earlier version of the draft or where it applies. Replay again.</Alert>}
       <div className="grid grid-4">
         <div className="kpi">
           <div className="kpi-label">Calls checked</div>
@@ -488,6 +610,8 @@ function ReplayResult({ r, stale }: { r: PolicyReplay; stale: boolean }) {
       <p className="muted small">
         {r.records} calls since {r.from ? new Date(r.from).toLocaleDateString() : "?"}, replayed {when(r.finished_at)} by {r.by}.
         {r.capped && " Only the newest calls up to the replay limit were checked."}
+        {r.points?.includes("connector") &&
+          " The connector call log keeps no arguments, so checks on text and detections don't fire on past connector actions; checks on who called what do."}
       </p>
       {r.reasons?.length || r.entities?.length ? (
         <div className="grid grid-2">
@@ -531,17 +655,17 @@ function ReplayResult({ r, stale }: { r: PolicyReplay; stale: boolean }) {
                 <th>Call</th>
                 <th>When</th>
                 <th>Who</th>
-                <th>Model</th>
+                <th>Model or action</th>
                 <th>Would</th>
               </tr>
             </thead>
             <tbody>
               {r.examples.slice(0, 50).map((e) => (
-                <tr key={e.record_id}>
-                  <td className="mono small">{e.record_id}</td>
+                <tr key={`${e.source}-${e.record_id}`}>
+                  <td className="mono small">{e.source === "connector" ? `${e.via ?? "action"} #${e.record_id}` : e.record_id}</td>
                   <td className="small">{when(e.at)}</td>
                   <td className="small">{[e.workspace, e.user || e.key, e.agent].filter(Boolean).join(" / ")}</td>
-                  <td className="small mono">{e.model}</td>
+                  <td className="small mono">{e.source === "connector" ? e.target : e.model}</td>
                   <td className="small">{e.deny.length ? `block: ${e.deny.join("; ")}` : `redact ${e.redact.join(", ")}`}</td>
                 </tr>
               ))}

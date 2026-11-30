@@ -418,7 +418,7 @@ async def try_action(
             session, conn, body.action, body.args, caller_obj, settings.encryption_key, settings.connector_secret_dir
         )
     except ConnectorError as exc:
-        raise HTTPException(exc.status if exc.status in (400, 403, 404, 429) else 502, str(exc)) from exc
+        raise HTTPException(exc.status if exc.status in (400, 403, 404, 429, 503) else 502, str(exc)) from exc
     return {"result": result}
 
 

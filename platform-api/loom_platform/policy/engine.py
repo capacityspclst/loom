@@ -251,11 +251,14 @@ class Opa:
 
 
 # --------------------------------------------------------------- templates
-TEMPLATES: list[dict[str, str]] = [
+TEMPLATES: list[dict[str, Any]] = [
     {
         "id": "block-secrets",
         "name": "Block secrets",
-        "description": "Stop any call that contains an API key, token, private key or password.",
+        "description": (
+            "Stop any model call or connector action that contains an API key, token, private key or password."
+        ),
+        "points": ["connector", "gateway"],
         "rego": """# input.detections.secrets counts each kind of secret found in the request.
 deny contains sprintf("contains a secret (%s)", [kind]) if {
 \tsome kind, n in input.detections.secrets
@@ -270,6 +273,7 @@ deny contains sprintf("contains a secret (%s)", [kind]) if {
             "Replace email addresses, phone numbers, card numbers and other personal data before a call "
             "leaves for a cloud model. Local models get the text as it is."
         ),
+        "points": ["gateway"],
         "rego": """# Types: EMAIL_ADDRESS, PHONE_NUMBER, CREDIT_CARD, IBAN_CODE, US_SSN, IP_ADDRESS
 redact contains kind if {
 \tinput.model_location == "cloud"
@@ -282,6 +286,7 @@ redact contains kind if {
         "id": "block-jailbreaks",
         "name": "Block jailbreak attempts",
         "description": "Stop calls that look like attempts to override the model's instructions.",
+        "points": ["gateway"],
         "rego": """# input.detections.jailbreak.score is 0 to 1; signals lists what matched.
 deny contains sprintf("looks like a jailbreak attempt (%s)", [concat(", ", input.detections.jailbreak.signals)]) if {
 \tinput.detections.jailbreak.score >= 0.7
@@ -292,6 +297,7 @@ deny contains sprintf("looks like a jailbreak attempt (%s)", [concat(", ", input
         "id": "card-numbers-never",
         "name": "Never send card numbers",
         "description": "Stop calls with payment card numbers, to any model.",
+        "points": ["gateway"],
         "rego": """deny contains "contains a payment card number" if {
 \tinput.detections.pii.CREDIT_CARD > 0
 }
@@ -301,6 +307,7 @@ deny contains sprintf("looks like a jailbreak attempt (%s)", [concat(", ", input
         "id": "models-by-workspace",
         "name": "Models allowed per workspace",
         "description": "Only let listed workspaces use listed model aliases. Edit the list.",
+        "points": ["gateway"],
         "rego": """allowed := {
 \t"interns": {"agent-fast"},
 }
@@ -313,11 +320,61 @@ deny contains sprintf("%s can't use %s", [input.workspace, input.model]) if {
 """,
     },
     {
+        "id": "mcp-read-only",
+        "name": "MCP clients can only read",
+        "description": (
+            "Let Claude Desktop, Cursor and other MCP clients look things up through Loom's connections, "
+            "but not change anything. Studio agents are not affected."
+        ),
+        "points": ["connector"],
+        "rego": """# input.via: flow (Studio agent), mcp (an MCP client) or console
+deny contains sprintf("MCP clients can't run %s on %s", [input.action, input.connection]) if {
+	input.via == "mcp"
+	input.access == "write"
+}
+""",
+    },
+    {
+        "id": "no-writes-from-draft-agents",
+        "name": "Draft agents can't make changes",
+        "description": "Only published Studio agents may run actions that change data, on every connection.",
+        "points": ["connector"],
+        "rego": """deny contains sprintf("publish the agent before it runs %s", [input.action]) if {
+	input.via == "flow"
+	input.agent_stage == "draft"
+	input.access == "write"
+}
+""",
+    },
+    {
+        "id": "connections-by-workspace",
+        "name": "Connector writes allowed per workspace",
+        "description": "Only let listed workspaces make changes through listed connector types. Edit the list.",
+        "points": ["connector"],
+        "rego": """# Connector types: salesforce, servicenow, workday, microsoft-graph, rest, mcp
+allowed := {
+	"sales": {"salesforce"},
+	"it": {"servicenow", "microsoft-graph"},
+}
+
+deny contains sprintf("%s can't make changes in %s", [input.workspace, input.connector]) if {
+	input.access == "write"
+	some workspace, connectors in allowed
+	workspace == input.workspace
+	not input.connector in connectors
+}
+""",
+    },
+    {
         "id": "blank",
         "name": "Blank policy",
         "description": "Start from nothing.",
-        "rego": """# input: point, user, workspace, key, agent, model, model_location (local|cloud),
-# providers, call_type, text, detections {pii, secrets, jailbreak {score, signals}}
+        "points": ["gateway"],
+        "rego": """# input: point (gateway|connector), user, workspace, key, agent, text,
+# detections {pii, secrets, jailbreak {score, signals}}
+# gateway: model, model_location (local|cloud), providers, call_type
+# connector: connection, connector, action, access (read|write),
+#   via (flow|mcp|console), agent_stage (published|draft)
 deny contains "reason" if {
 \tfalse
 }
@@ -337,4 +394,24 @@ INPUT_EXAMPLE = {
     "call_type": "acompletion",
     "text": "Draft a reply to jane@example.com about her order.",
     "detections": {"pii": {"EMAIL_ADDRESS": 1}, "secrets": {}, "jailbreak": {"score": 0.0, "signals": []}},
+}
+
+CONNECTOR_EXAMPLE = {
+    "point": "connector",
+    "user": "",
+    "workspace": "sales",
+    "key": "",
+    "agent": "Quote helper",
+    "model": "",
+    "model_location": "",
+    "providers": [],
+    "call_type": "",
+    "connection": "salesforce-prod",
+    "connector": "salesforce",
+    "action": "update_record",
+    "access": "write",
+    "via": "flow",
+    "agent_stage": "published",
+    "text": '{"object": "Opportunity", "id": "006xx0000001", "fields": {"StageName": "Closed Won"}}',
+    "detections": {"pii": {}, "secrets": {}, "jailbreak": {"score": 0.0, "signals": []}},
 }
