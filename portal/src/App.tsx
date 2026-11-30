@@ -9,6 +9,7 @@ import Ledger from "./pages/Ledger";
 import Policies from "./pages/Policies";
 import Inventory, { MyAgents } from "./pages/Inventory";
 import Savings from "./pages/Savings";
+import Compliance from "./pages/Compliance";
 import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
 import Models from "./pages/Models";
@@ -26,6 +27,7 @@ type PageId =
   | "policies"
   | "inventory"
   | "savings"
+  | "compliance"
   | "models"
   | "gateway"
   | "studio"
@@ -50,6 +52,11 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "policies", label: "Policies", icon: icon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4") },
   { id: "inventory", label: "Agents", icon: icon("M9 3h6M12 3v3M5 9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM9.5 12h.01M14.5 12h.01M9 16h6") },
   { id: "savings", label: "Savings", icon: icon("M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6") },
+  {
+    id: "compliance",
+    label: "Compliance",
+    icon: icon("M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 13l2 2 4-4"),
+  },
   { id: "models", label: "Models", icon: icon("M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4") },
   { id: "gateway", label: "Gateway", icon: icon("M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3") },
   { id: "studio", label: "Studio", icon: icon("M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z") },
@@ -66,11 +73,13 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
 ];
 
 // Platform admins see everything except legal discovery; compliance officers
-// see legal discovery (and only that, unless they're also admins). Everyone
+// see legal discovery and compliance (and only those, unless they're also admins). Everyone
 // who can open the console sees Releases.
 function allowed(me: Me | null): PageId[] {
   if (!me) return PAGES.filter((p) => p.id !== "discovery").map((p) => p.id);
-  return PAGES.filter((p) => (p.id === "releases" ? true : p.id === "discovery" ? me.is_compliance : me.is_admin)).map((p) => p.id);
+  return PAGES.filter((p) => (p.id === "releases" ? true : p.id === "discovery" ? me.is_compliance : p.id === "compliance" ? me.is_admin || me.is_compliance : me.is_admin)).map(
+    (p) => p.id,
+  );
 }
 
 function pageFromPath(): PageId {
@@ -182,6 +191,7 @@ export default function App() {
             {page === "policies" && <Policies />}
             {page === "inventory" && <Inventory />}
             {page === "savings" && <Savings />}
+            {page === "compliance" && <Compliance />}
             {page === "models" && <Models />}
             {page === "gateway" && <Gateway />}
             {page === "studio" && <Studio />}

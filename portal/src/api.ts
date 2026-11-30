@@ -925,3 +925,51 @@ export interface SavingsOverview {
   aliases: { name: string; location: "local" | "cloud" | ""; providers: string[]; calls_30d: number; cost_30d: number }[];
   totals: { projected_monthly_saving: number; saved_since_applied: number; running: number; applied: number };
 }
+
+// ---------------------------------------------------------------- Compliance (evidence packs)
+export type ControlStatus = "met" | "attested" | "partial" | "gap" | "manual";
+
+export interface ComplianceControl {
+  id: string;
+  ref: string;
+  title: string;
+  asks: string;
+  evidence: string[];
+  status: ControlStatus;
+  findings: string[];
+  note: { text: string; by: string; at: string } | null;
+}
+
+export interface ComplianceFramework {
+  id: string;
+  name: string;
+  short: string;
+  scope: string;
+  summary: Record<ControlStatus, number>;
+  controls: ComplianceControl[];
+}
+
+export interface CompliancePack {
+  id: string;
+  framework: string;
+  framework_name: string;
+  period_start: string;
+  period_end: string;
+  created_by: string;
+  created_at: string;
+  summary: Record<ControlStatus, number>;
+  sha256: string;
+}
+
+export interface ComplianceOverview {
+  period: { start: string; end: string; days: number };
+  frameworks: ComplianceFramework[];
+  packs: CompliancePack[];
+}
+
+export interface PackCheck {
+  content_ok: boolean;
+  signature_ok: boolean;
+  on_record: boolean;
+  ok: boolean;
+}

@@ -21,6 +21,7 @@ from .inventory.lifecycle import leaver_loop
 from .records import prepare_store
 from .routers import (
     agents,
+    compliance,
     connections,
     discovery,
     estate,
@@ -128,6 +129,7 @@ def create_app() -> FastAPI:
         policies.router,
         inventory.router,
         savings.router,
+        compliance.router,
         tool_sign_in.router,
     ):
         app.include_router(r)
