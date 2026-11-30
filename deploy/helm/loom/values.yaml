@@ -278,6 +278,9 @@ platform:
     repository: loom/platform-api
     tag: "0.1.0"
     pullPolicy: IfNotPresent
+    # Set by bootstrap.sh to the ID of the image it just built. A rebuild keeps
+    # the tag, so this pod annotation is what makes helm roll the pods onto it.
+    buildId: ""
   # Keycloak groups allowed into the console.
   adminGroups: [loom-platform-admins]
   # Offer "deploy a model on vLLM in this cluster" in the console. Needs a GPU

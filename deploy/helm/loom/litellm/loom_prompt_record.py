@@ -15,6 +15,7 @@ document chunks being indexed, not conversations, and are high volume).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 from datetime import UTC, datetime
@@ -57,7 +58,9 @@ def _response_text(slo: dict[str, Any], response_obj: Any) -> Any:
             msg = (c or {}).get("message") or {}
             text = msg.get("content") or ""
             if msg.get("tool_calls"):
-                text = (str(text) + "\n" + str(msg["tool_calls"])).strip()
+                # JSON, not Python repr, so exports and searches see the real call.
+                calls = json.dumps(msg["tool_calls"], default=str, ensure_ascii=False)
+                text = (str(text) + "\n" + calls).strip()
             parts.append(str(text))
         if parts:
             return "\n\n".join(parts)

@@ -159,6 +159,9 @@ spec:
         {{- include "loom.selectorLabels" (dict "root" . "component" "platform-api") | nindent 8 }}
       annotations:
         checksum/theme: {{ include "loom.themeChecksum" . }}
+        {{- with $p.image.buildId }}
+        loom/image-build: {{ . | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ $name }}
       {{- include "loom.podSecurity" . | nindent 6 }}

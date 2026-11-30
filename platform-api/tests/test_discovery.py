@@ -304,6 +304,9 @@ async def test_search_view_hold_export_flow_is_audited(client):
     custody = json.loads(z.read("custody.json"))
     assert [c["action"] for c in custody][-1] == "discovery.export"
     assert {"discovery.search", "discovery.view", "discovery.hold.create"} <= {c["action"] for c in custody}
+    # The console's audit trail for the matter shows the same actions as custody.json
+    trail = (await client.get("/api/discovery/audit?matter=M-7", headers=OFFICER)).json()
+    assert {c["action"] for c in custody} <= {e["action"] for e in trail}
 
     r = await client.post(
         "/api/discovery/exports/verify",
@@ -379,6 +382,12 @@ def test_callback_maps_litellm_payload():
     assert out["response"] == "hello" and out["workspace"] == "finance" and out["user"] == ""
     assert out["agent_id"] == "flow1" and out["loom_key_id"] == "k9" and out["key_owner_type"] == "agent"
     assert out["started_at"].startswith("2025-11-29")
+    # A tool-calling turn keeps the calls as JSON
+    call = {"id": "c1", "type": "function", "function": {"name": "kb_search", "arguments": '{"query": "vpn"}'}}
+    slo = kwargs["standard_logging_object"]
+    slo["response"] = {"choices": [{"message": {"content": None, "tool_calls": [call]}}]}
+    assert json.loads(cb.normalize(kwargs, None, None, None, failed=False)["response"]) == [call]
+    slo["response"] = {"choices": [{"message": {"content": "hello"}}]}
     # Embedding calls are skipped by default
     kwargs["standard_logging_object"]["call_type"] = "aembedding"
     assert cb.normalize(kwargs, None, None, None, failed=False) is None

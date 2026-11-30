@@ -138,7 +138,13 @@ class Flow:
 
     def link(self, src: str, output: str, dst: str, field: str) -> None:
         s, t = self._node(src), self._node(dst)
-        out = next(o for o in s["data"]["node"]["outputs"] if o["name"] == output)
+        outputs = s["data"]["node"]["outputs"]
+        out = next(o for o in outputs if o["name"] == output)
+        if len(outputs) > 1 and not any(o.get("group_outputs") for o in outputs):
+            # Ungrouped outputs share one handle, and Studio drops links from
+            # any output other than the node's selected one (the first, unless
+            # selected_output says otherwise), e.g. Loom Model -> Agent.
+            s["data"]["selected_output"] = output
         tf = t["data"]["node"]["template"][field]
         sh = {"dataType": s["data"]["type"], "id": src, "name": output, "output_types": out["types"]}
         th = {"fieldName": field, "id": dst, "inputTypes": tf.get("input_types") or [], "type": tf.get("type", "str")}
