@@ -1,0 +1,84 @@
+"""Build the Loom Studio frontend from Langflow's bundled frontend.
+
+Runs in an init container that uses the same Langflow image. It copies the
+built frontend to a writable folder, adds the Loom theme and brand files, and
+patches index.html (title, favicon, stylesheets). Langflow then serves that
+folder (LANGFLOW_FRONTEND_PATH). Nothing in Langflow's code changes, so an
+upgrade only needs a new image tag.
+
+  python overlay.py <brand-dir> <out-dir> <product-name>
+
+<brand-dir> holds loom-theme.css, studio.css, loom-mark.svg, loom-mark-dark.svg
+and, optionally, studio.js. They are served under /loom/.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import shutil
+import sys
+from pathlib import Path
+
+
+def langflow_frontend() -> Path:
+    import importlib.util
+
+    # find_spec does not import Langflow (which is slow and loads ML libraries).
+    spec = importlib.util.find_spec("langflow")
+    if spec is None or not spec.submodule_search_locations:
+        sys.exit("Langflow is not installed in this image")
+    path = Path(next(iter(spec.submodule_search_locations))) / "frontend"
+    if not (path / "index.html").exists():
+        sys.exit(f"Langflow frontend not found at {path}")
+    return path
+
+
+def main() -> None:
+    brand, out, product = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+    src = langflow_frontend()
+    if out.exists():
+        for child in out.iterdir():
+            shutil.rmtree(child) if child.is_dir() else child.unlink()
+    out.mkdir(parents=True, exist_ok=True)
+    # Copy children one by one: the output folder is a volume mount whose own
+    # permissions cannot be changed.
+    for child in src.iterdir():
+        if child.is_dir():
+            shutil.copytree(child, out / child.name, copy_function=shutil.copyfile)
+        else:
+            shutil.copyfile(child, out / child.name)
+
+    loom = out / "loom"
+    loom.mkdir(exist_ok=True)
+    for f in brand.iterdir():
+        if f.is_file():
+            shutil.copyfile(f, loom / f.name)
+
+    index = out / "index.html"
+    page = index.read_text()
+    page = re.sub(r"<title>.*?</title>", f"<title>{html.escape(product)}</title>", page, flags=re.S)
+    icon = '<link rel="icon" type="image/svg+xml" href="./loom/loom-mark.svg" />'
+    page = re.sub(r'<link rel="icon"[^>]*>', icon, page)
+    # Langflow's own font import is replaced by the theme's (loaded in loom-theme.css).
+    page = re.sub(r'<link\s+href="https://fonts.googleapis.com/css2\?family=Chivo[^>]*>', "", page, flags=re.S)
+    extra = [
+        '<link rel="stylesheet" href="./loom/loom-theme.css">',
+        '<link rel="stylesheet" href="./loom/studio.css">',
+    ]
+    if (loom / "studio.js").exists():
+        extra.append('<script defer src="./loom/studio.js"></script>')
+    # After Langflow's stylesheet, so the Loom tokens win.
+    page = page.replace("</head>", "    " + "\n    ".join(extra) + "\n  </head>", 1)
+    index.write_text(page)
+
+    manifest = out / "manifest.json"
+    if manifest.exists():
+        text = manifest.read_text()
+        text = re.sub(r'"(short_name|name)"\s*:\s*"[^"]*"', lambda m: f'"{m.group(1)}": "{product}"', text)
+        manifest.write_text(text)
+    print(f"Loom Studio frontend ready in {out} (from {src})")
+
+
+if __name__ == "__main__":
+    main()

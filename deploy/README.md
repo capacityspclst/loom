@@ -9,13 +9,14 @@ Loom installs with one Helm chart (`deploy/helm/loom`) on any Kubernetes cluster
 | dgx-spark-shared | `values-personal.yaml` + `values-dgx-spark-shared.yaml` | DGX Spark whose GPU already runs a vLLM server: Loom shares it (k3d, no sudo) |
 | enterprise | `values-enterprise.yaml` | AKS or any other cluster: TLS, Entra ID, managed data, vLLM on GPU nodes (Phase 3) |
 
-## What Phase 0 installs
+## What it installs
 
 | Component | Image | Purpose | URL (personal) |
 |---|---|---|---|
 | Keycloak | `keycloak/keycloak` | Sign-in for everything. Local accounts now, Entra ID later | `http://auth.loom.localtest.me` |
-| oauth2-proxy (x2) | `oauth2-proxy/oauth2-proxy` | Puts Keycloak sign-in in front of the builder and the gateway admin UI | |
-| Langflow | `langflowai/langflow` (pinned) | Visual agent builder | `http://studio.loom.localtest.me` |
+| oauth2-proxy (x3) | `oauth2-proxy/oauth2-proxy` | Puts Keycloak sign-in in front of Studio, the console and the gateway admin UI | |
+| Loom Studio | `langflowai/langflow` (pinned, Loom theme, components and templates added, ADR-0006) | Visual agent builder, single sign-in | `http://studio.loom.localtest.me` |
+| Platform API + Loom Admin Console | `loom/platform-api` (built from this repo by `bootstrap.sh`) | Models, gateway, Studio catalog, users, health, audit log; agent publishing | `http://console.loom.localtest.me` |
 | LiteLLM | `litellm/litellm` (pinned, OSS features only) | AI gateway: model aliases, fallbacks, keys, spend logs | `http://gateway.loom.localtest.me/ui` |
 | Langfuse | `langfuse/langfuse`, `langfuse-worker` | Traces for every model call | `http://traces.loom.localtest.me` |
 | PostgreSQL + pgvector | `pgvector/pgvector` | Databases for Keycloak, Langflow, LiteLLM, Langfuse | |
@@ -43,7 +44,7 @@ The script detects the profile, pulls the models the profile needs into Ollama, 
 |---|---|---|
 | Loom (Keycloak), platform admin | `loom-admin` | `loom-admin-password` |
 | Loom (Keycloak), builder | `builder` | `loom-builder-password` |
-| Langflow (second login, see Known gaps) | `admin` | `langflow-superuser-password` |
+| Studio break-glass superuser (people sign in with Loom) | `admin` | `langflow-superuser-password` |
 | Gateway admin UI | `admin` | `litellm-master-key` |
 | Keycloak admin console (`/admin`, master realm) | `kcadmin` | `keycloak-admin-password` |
 
@@ -131,9 +132,11 @@ The chart only uses standard Kubernetes APIs. Without k3d:
 
 Ingress: k3s ships Traefik; on AKS use the application routing add-on or any controller (ingress-nginx is retired upstream, so it is not the default).
 
-## Known gaps in Phase 0
+## Known gaps
 
-- **Two logins for the builder.** Keycloak guards the Langflow URL, but Langflow still has its own login. The Phase 1 fork adds trusted-header SSO so Keycloak is the only login.
+- **Gateway models belong to the console.** With the Platform API on (the default), the gateway's models and fallbacks live in its database and are managed on the console's Models and Gateway pages. `models.aliases` and `models.fallbacks` in the values only seed them on the first start; change them in the console afterwards.
+- **External PostgreSQL.** Create the `loom_platform` database and user before installing (as for the other databases); the in-cluster PostgreSQL gets them automatically.
+- **Studio catalog is global.** Approved components apply to everyone in Studio, admins included (ADR-0006).
 - **Realm changes after first start.** Keycloak imports the realm only when it does not exist. Later changes (for example enabling Entra ID) are made in the admin console or by re-importing; see the runbook.
 - **No NetworkPolicies yet.** Egress control (only the gateway reaches model servers) arrives in Phase 2.
 - **Single namespace.** Phase 0 installs everything into one namespace; the namespace split in architecture §7.4 comes with the enterprise profile.

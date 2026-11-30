@@ -30,6 +30,13 @@
 {{- if $to }}{{- $fallbacks = append $fallbacks (dict $f.alias $to) }}{{- end }}
 {{- end }}
 {{- end }}
+{{- $managed := include "loom.platformEnabled" . }}
+{{- if $managed }}
+{{- /* The Platform API owns models and fallbacks (store_model_in_db). LiteLLM
+only lets /config/update change fallbacks that are not in the config file. */}}
+{{- $modelList = list }}
+{{- $fallbacks = list }}
+{{- end }}
 {{- $callbacks := list }}
 {{- if .Values.langfuse.enabled }}{{- $callbacks = append $callbacks "langfuse" }}{{- end }}
 {{- $config := dict
@@ -37,7 +44,6 @@
   "router_settings" (dict
     "num_retries" .Values.litellm.router.numRetries
     "timeout" .Values.litellm.router.timeout
-    "fallbacks" $fallbacks
     "redis_host" "os.environ/REDIS_HOST"
     "redis_port" "os.environ/REDIS_PORT"
     "redis_password" "os.environ/REDIS_PASSWORD")
@@ -48,9 +54,12 @@
   "general_settings" (dict
     "master_key" "os.environ/LITELLM_MASTER_KEY"
     "database_url" "os.environ/DATABASE_URL"
-    "store_model_in_db" false
+    "store_model_in_db" (ternary true false (eq $managed "true"))
     "disable_spend_logs" false)
 }}
+{{- if $fallbacks }}
+{{- $_ := set $config.router_settings "fallbacks" $fallbacks }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -58,7 +67,9 @@ metadata:
   labels:
     {{- include "loom.labels" (dict "root" . "component" "litellm") | nindent 4 }}
 data:
-  # Generated from .Values.models. Agents only see model aliases.
+  # Generated from .Values.models. Agents only see model aliases. With the
+  # Platform API on, model_list is empty and the admin console manages the
+  # gateway's models (seeded once from the same values).
   config.yaml: |
     {{- $config | toYaml | nindent 4 }}
 ---
@@ -109,6 +120,13 @@ spec:
               value: postgresql://litellm:$(LITELLM_DB_PASSWORD)@{{ include "loom.postgresHost" . }}:{{ include "loom.postgresPort" . }}/litellm{{ include "loom.postgresSslQuery" . }}
             {{- include "loom.secretEnv" (dict "root" . "name" "LITELLM_MASTER_KEY" "key" "litellm-master-key") | nindent 12 }}
             {{- include "loom.secretEnv" (dict "root" . "name" "LITELLM_SALT_KEY" "key" "litellm-salt-key") | nindent 12 }}
+            {{- if include "loom.platformEnabled" . }}
+            # Also set in general_settings, but LiteLLM only reads that once the
+            # config is loaded; the env var makes /model/new work from the first
+            # request, so the Platform API's first gateway sync isn't refused.
+            - name: STORE_MODEL_IN_DB
+              value: "True"
+            {{- end }}
             - name: REDIS_HOST
               value: {{ include "loom.valkeyHost" . | quote }}
             - name: REDIS_PORT

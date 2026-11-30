@@ -1,0 +1,194 @@
+// Small building blocks. Colors come only from the theme tokens (styles.css).
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = [], refreshMs = 0) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const loader = useRef(load);
+  loader.current = load;
+  const reload = useCallback(async () => {
+    try {
+      setData(await loader.current());
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    setLoading(true);
+    reload();
+    if (!refreshMs) return;
+    const t = window.setInterval(reload, refreshMs);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return { data, error, loading, reload };
+}
+
+export function PageHeader({ title, lead, actions }: { title: string; lead?: string; actions?: ReactNode }) {
+  return (
+    <header className="page-header">
+      <div>
+        <h1>{title}</h1>
+        {lead && <p className="lead">{lead}</p>}
+      </div>
+      {actions && <div className="actions">{actions}</div>}
+    </header>
+  );
+}
+
+export function Card({ title, actions, children, className = "" }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`card ${className}`}>
+      {(title || actions) && (
+        <div className="card-head">
+          {title && <h2>{title}</h2>}
+          {actions && <div className="actions">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+type Tone = "ok" | "warn" | "bad" | "info" | "muted";
+
+export function Badge({ tone = "muted", children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>;
+}
+
+export function statusTone(status: string): Tone {
+  if (["ready", "up", "published", "Running", "ok", "Serving"].includes(status)) return "ok";
+  if (["pulling", "deploying", "requested", "starting", "Pending"].includes(status)) return "info";
+  if (["stopped", "retired", "draft"].includes(status)) return "muted";
+  if (["failed", "down", "missing"].includes(status)) return "bad";
+  return "warn";
+}
+
+export function Button({
+  children,
+  onClick,
+  variant = "secondary",
+  disabled,
+  type = "button",
+  title,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  disabled?: boolean;
+  type?: "button" | "submit";
+  title?: string;
+}) {
+  return (
+    <button type={type} className={`btn btn-${variant}`} onClick={onClick} disabled={disabled} title={title}>
+      {children}
+    </button>
+  );
+}
+
+export function Alert({ tone = "bad", children }: { tone?: "bad" | "ok" | "info"; children: ReactNode }) {
+  if (!children) return null;
+  return (
+    <div className={`alert alert-${tone}`} role={tone === "bad" ? "alert" : "status"}>
+      {children}
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>;
+}
+
+export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+export function Meter({ value, max, label }: { value: number | null | undefined; max: number; label?: string }) {
+  if (value == null || !max) return <span className="muted">n/a</span>;
+  const pct = Math.min(100, Math.round((100 * value) / max));
+  const tone = pct > 90 ? "bad" : pct > 75 ? "warn" : "ok";
+  return (
+    <div className="meter" title={label}>
+      <div className="meter-track">
+        <div className={`meter-fill meter-${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+      <span className="meter-text num">{label ?? `${pct}%`}</span>
+    </div>
+  );
+}
+
+export function bytes(n: number | null | undefined): string {
+  if (n == null) return "n/a";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+export function tokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  return String(n);
+}
+
+export function when(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const s = Math.round((Date.now() - d.getTime()) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button
+      variant="ghost"
+      onClick={() => {
+        navigator.clipboard?.writeText(text);
+        setDone(true);
+        window.setTimeout(() => setDone(false), 1500);
+      }}
+    >
+      {done ? "Copied" : label}
+    </Button>
+  );
+}

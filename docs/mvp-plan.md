@@ -42,20 +42,20 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 **Goal:** the smallest product a citizen developer can actually use safely, entirely on their own machine.
 
 **Builder**
-- [ ] Themed Langflow fork: logo, colors, fonts, product name, starter templates.
-- [ ] `loom-components` package v0.1: `Loom Model`, `Loom Knowledge`, `Loom Agent Call`.
-- [ ] Hide raw provider components and custom-code editing for the Builder role.
-- [ ] 5–10 starter templates tuned for small local models (FAQ bot over documents, email triage, research assistant, data Q&A, agent-as-tool team).
+- [x] Themed Langflow (overlay on the stock image, ADR-0006): logo, colors, fonts, product name, single sign-in, starter templates.
+- [x] `loom-components` v0.1: `Loom Model`, `Loom Knowledge`, `Loom Agent Call`.
+- [x] Hide raw provider components and custom-code editing (Langflow catalog policy, managed from the console).
+- [x] 5–10 starter templates tuned for small local models (FAQ bot over documents, email triage, research assistant, data Q&A, agent-as-tool team).
 
 **Gateway**
-- [ ] Per-agent virtual keys created automatically when an agent is published (script or minimal Platform API endpoint).
-- [ ] Model aliases with a local fallback chain (for example `agent-default` on vLLM → a smaller model on Ollama).
-- [ ] Budgets (tokens) and rate limits per agent key and per workspace.
+- [x] Per-agent virtual keys created automatically when an agent is published (script or minimal Platform API endpoint).
+- [x] Model aliases with a local fallback chain (for example `agent-default` on vLLM → a smaller model on Ollama).
+- [x] Budgets (tokens) and rate limits per agent key and per workspace.
 - [ ] Usage per agent visible in Langfuse.
 
 **Admin console v1 (first piece of the Loom UI)**
-- [ ] Platform API with admin adapters for LiteLLM, vLLM, Ollama and Keycloak, storing desired state and writing an audit log.
-- [ ] Loom Admin Console (React + TypeScript, Platform admin role only) with:
+- [x] Platform API with admin adapters for LiteLLM, vLLM, Ollama and Keycloak, storing desired state and writing an audit log.
+- [x] Loom Admin Console (React + TypeScript, Platform admin role only) with:
   - **Models:** pick a Hugging Face or Ollama model, deploy or remove it on vLLM or Ollama, see its status and memory use.
   - **Gateway:** model aliases, fallback chains, agent keys, budgets, spend per agent.
   - **Users:** local users, groups and role mapping in Keycloak.
@@ -63,11 +63,11 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] Native admin UIs (LiteLLM, Keycloak, Langflow admin) made internal-only, kept for break-glass.
 
 **Publishing**
-- [ ] Publish an agent as a REST endpoint (Langflow flow API) secured with an API key.
-- [ ] Embeddable chat widget for a published agent.
-- [ ] Basic workspaces (one per team) mapped from Keycloak groups.
+- [x] Publish an agent as a REST endpoint (Langflow flow API) secured with an API key.
+- [x] Embeddable chat widget for a published agent (embed code shown on publish).
+- [x] Basic workspaces (one per team) mapped from Keycloak groups.
 
-**Exit check (demo script, all on one machine):**
+**Exit check (demo script, all on one machine; step by step in [demo-phase1.md](runbooks/demo-phase1.md)):**
 1. A builder signs in with a local account and sees only approved components.
 2. They build a document Q&A agent from a template in under 30 minutes, without code.
 3. They publish it; it receives its own gateway key automatically.

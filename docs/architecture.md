@@ -194,15 +194,16 @@ sequenceDiagram
 
 ## 4. Components in detail
 
-### 4.1 Builder: Langflow (themed fork)
+### 4.1 Builder: Loom Studio (Langflow, themed)
 
-- **MVP approach:** a thin fork of Langflow pinned to a tested 1.x release. Changes are limited to theming (logo, colors, fonts, copy), hiding components that are not on the approved list, and adding our own component bundle. Keeping the diff small lets us take upstream security fixes quickly.
+- **MVP approach (ADR-0006):** the stock Langflow image, pinned to a tested 1.x release, with Loom added through Langflow's own extension points instead of a source fork: single sign-in through a trusted-identity resolver, the Loom theme as a frontend overlay, Loom components from a mounted folder, and the approved catalog written into Langflow's catalog policy by the Platform API. Upgrades take upstream security fixes without merging code.
 - **Custom component bundle (`loom-components`)** installed into Langflow:
   - `Loom Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
   - `Loom Tool`: lists approved Activepieces connectors and MCP servers from the catalog.
-  - `Loom Knowledge`: governed retrieval over approved document collections (pgvector).
+  - `Loom Knowledge`: retrieval over the agent's documents. Phase 1 indexes the connected files per agent with the gateway's `embed-default` alias (keyword search if no embedding model is available); governed shared collections in pgvector follow in Phase 2.
   - `Loom Agent Call`: calls another published agent, so agents can be composed into teams.
-- **Configuration hardening:** `LANGFLOW_AUTO_LOGIN=false`, PostgreSQL instead of SQLite, a fixed component path, custom-code editing disabled for non-admin roles, and the version pinned to a release with all known security advisories fixed (for example the 2025 code-validation RCE, CVE-2025-3248, fixed in 1.3.0).
+- **Publishing:** a Publish button in Studio calls the Platform API, which creates the agent's own gateway key (budget, rate limits, allowed aliases) and a Studio API key for its endpoint, and returns the endpoint, a curl example and the embed code.
+- **Configuration hardening:** `LANGFLOW_AUTO_LOGIN=false`, PostgreSQL instead of SQLite, a fixed component path, custom-code editing disabled for non-admin roles, unapproved components blocked by the catalog policy (hidden and refused at run time), and the version pinned to a release with all known security advisories fixed (for example the 2025 code-validation RCE, CVE-2025-3248, fixed in 1.3.0).
 - **Long term:** see §6, Frontend strategy.
 
 ### 4.2 AI gateway: LiteLLM Proxy
@@ -365,7 +366,7 @@ flowchart LR
 
 ### 5.2 Guardrails on what citizens can build
 
-- **Approved component catalog.** Only components in the catalog appear on the canvas for builders.
+- **Approved component catalog.** Only components in the catalog appear on the canvas for builders, and Studio refuses to run flows that use anything else. Admins manage the list on the console's Studio page.
 - **No arbitrary code for builders.** Custom Python components and code-editing are admin-only. Admin-authored components are code-reviewed and shipped as a versioned package.
 - **Sandboxed execution.** Any code-execution tool (for example a "run Python" tool for data analysis) runs in an isolated pod (gVisor runtime class) with no network, CPU/memory/time limits and an ephemeral filesystem.
 - **Approval before publishing.** Drafts can run only in the builder's own test context. Publishing to other users or to an external API requires reviewer approval, with an automatic check of which models, tools and data the agent touches.

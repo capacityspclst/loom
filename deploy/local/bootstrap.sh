@@ -25,13 +25,15 @@
 #   PULL_MODELS     1 to pull missing Ollama models on the host (default: 1)
 #   EXTRA_VALUES    extra values file(s), space separated
 #   HELM_TIMEOUT    helm --timeout (default: 20m, 60m for dgx-spark)
-#   LOOM_BASE_DOMAIN  public base domain (default: from the values, loom.localtest.me).
+#   LOOM_BASE_DOMAIN  public base domain (default: the one the release already uses, else loom.localtest.me).
 #                   For access from other machines use <ip-with-dashes>.sslip.io.
 #   K3D_HTTP_BIND   host address for Traefik's port 80 (default: all addresses).
 #                   Set it to a Tailscale or LAN IP to limit who can reach Loom.
 #   K3D_HTTPS       1 to also publish port 443 (default: 1)
 #   K3D_NETWORK     existing Docker network to put the k3d node on, so pods
 #                   can reach containers there (dgx-spark-shared needs this)
+#   BUILD_IMAGES    1 to build the Loom images locally and load them into the
+#                   cluster (default: 1). Set 0 when they come from a registry.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -66,8 +68,9 @@ case "$PROFILE" in
              VALUES+=(-f "$CHART/values-dgx-spark-shared.yaml") ;;
   *) die "Unknown PROFILE '$PROFILE' (use personal, dgx-spark or dgx-spark-shared)" ;;
 esac
-for f in ${EXTRA_VALUES:-}; do VALUES+=(-f "$f"); done
-[[ -n "${LOOM_BASE_DOMAIN:-}" ]] && VALUES+=(--set "global.baseDomain=$LOOM_BASE_DOMAIN")
+USER_VALUES=()
+for f in ${EXTRA_VALUES:-}; do USER_VALUES+=(-f "$f"); done
+[[ -n "${LOOM_BASE_DOMAIN:-}" ]] && USER_VALUES+=(--set "global.baseDomain=$LOOM_BASE_DOMAIN")
 bold "Profile: $PROFILE on $CLUSTER_TYPE ($(uname -s) $(uname -m))"
 
 # ---------------------------------------------------------------- prerequisites
@@ -88,10 +91,10 @@ case "$CLUSTER_TYPE" in
 esac
 
 # Render the gateway config once to learn which Ollama models the profile uses.
-OLLAMA_MODELS="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+OLLAMA_MODELS="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" "${USER_VALUES[@]}" --set platform.enabled=false \
   --show-only templates/litellm.yaml 2>/dev/null \
   | sed -n 's#^ *model: ollama\(_chat\)\{0,1\}/\(.*\)$#\2#p' | sort -u || true)"
-OLLAMA_MODE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+OLLAMA_MODE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" "${USER_VALUES[@]}" --set platform.enabled=false \
   --show-only templates/litellm.yaml 2>/dev/null | grep -c 'host.k3d.internal:11434' || true)"
 
 # ---------------------------------------------------------------- Ollama on the host
@@ -147,6 +150,23 @@ else
 fi
 kubectl wait --for=condition=Ready node --all --timeout=180s >/dev/null
 
+# On an upgrade, keep the base domain the release already uses (for example
+# one set by an earlier EXTRA_VALUES file), so re-running this script never
+# moves Loom back to the default address. EXTRA_VALUES and LOOM_BASE_DOMAIN
+# still win because they come after it.
+if helm status "$RELEASE" -n "$NAMESPACE" >/dev/null 2>&1; then
+  prev_domain="$(helm get values "$RELEASE" -n "$NAMESPACE" -a -o yaml 2>/dev/null \
+    | awk '/^global:/{g=1;next} /^[^ ]/{g=0} g && /^  baseDomain:/{print $2; exit}' | tr -d "\"'")"
+  if [[ -n "$prev_domain" ]]; then
+    prev_values="$(mktemp)"
+    trap 'rm -f "$prev_values"' EXIT
+    printf 'global:\n  baseDomain: "%s"\n' "$prev_domain" > "$prev_values"
+    VALUES+=(-f "$prev_values")
+    info "Upgrade: keeping base domain $prev_domain"
+  fi
+fi
+VALUES+=("${USER_VALUES[@]}")
+
 # In-cluster DNS: *.<baseDomain> -> Traefik, so pods can use the public URLs.
 BASE_DOMAIN="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
   --show-only templates/keycloak.yaml 2>/dev/null | sed -n 's#^ *- host: "auth\.\(.*\)"$#\1#p' | head -1)"
@@ -156,6 +176,23 @@ sed "s#\${LOOM_BASE_DOMAIN_REGEX}#$DOMAIN_REGEX#" "$ROOT/deploy/local/coredns-cu
 kubectl -n kube-system rollout restart deployment coredns >/dev/null
 kubectl -n kube-system rollout status deployment coredns --timeout=120s >/dev/null
 info "DNS: *.$BASE_DOMAIN -> Traefik inside the cluster"
+
+# ---------------------------------------------------------------- Loom images
+# The Platform API image (with the admin console) is built from this checkout
+# and loaded straight into the cluster: no registry needed.
+PLATFORM_IMAGE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+  --show-only templates/platform.yaml 2>/dev/null | sed -n 's#^ *image: "\{0,1\}\([^"]*platform-api[^"]*\)"\{0,1\}$#\1#p' | head -1)"
+if [[ "${BUILD_IMAGES:-1}" == "1" && -n "$PLATFORM_IMAGE" ]]; then
+  bold "Building $PLATFORM_IMAGE"
+  command -v docker >/dev/null 2>&1 || die "docker is needed to build the Loom images (or set BUILD_IMAGES=0 and use a registry)."
+  docker build -q -f "$ROOT/platform-api/Dockerfile" -t "$PLATFORM_IMAGE" "$ROOT" >/dev/null
+  if [[ "$CLUSTER_TYPE" == "k3d" ]]; then
+    k3d image import "$PLATFORM_IMAGE" -c "$CLUSTER_NAME" >/dev/null
+  else
+    docker save "$PLATFORM_IMAGE" | sudo k3s ctr images import - >/dev/null
+  fi
+  info "loaded into the cluster"
+fi
 
 # ---------------------------------------------------------------- install
 bold "Installing Loom (helm, timeout $HELM_TIMEOUT)"
@@ -182,14 +219,15 @@ fi
 # ---------------------------------------------------------------- summary
 secret() { kubectl -n "$NAMESPACE" get secret "$RELEASE-secrets" -o "jsonpath={.data.$1}" | base64 -d; }
 bold "Loom is up"
-info "Builder (Langflow):      http://studio.$BASE_DOMAIN"
-info "Gateway admin (LiteLLM): http://gateway.$BASE_DOMAIN/ui"
+info "Studio (builders):       http://studio.$BASE_DOMAIN"
+info "Admin console:           http://console.$BASE_DOMAIN"
+info "Gateway admin (LiteLLM): http://gateway.$BASE_DOMAIN/ui   (break-glass)"
 info "Traces (Langfuse):       http://traces.$BASE_DOMAIN"
 info "Sign-in (Keycloak):      http://auth.$BASE_DOMAIN/realms/loom/account"
 echo
 info "Loom sign-in     loom-admin / $(secret loom-admin-password)"
 info "                 builder    / $(secret loom-builder-password)"
-info "Langflow login   admin      / $(secret langflow-superuser-password)"
+info "Studio break-glass admin / $(secret langflow-superuser-password)   (everyone else signs in with Loom)"
 info "Gateway UI       admin      / (master key) kubectl -n $NAMESPACE get secret $RELEASE-secrets -o jsonpath='{.data.litellm-master-key}' | base64 -d"
 echo
 [[ "$CLUSTER_TYPE" == "k3s" ]] && info "kubectl access:  export KUBECONFIG=$KUBECONFIG"

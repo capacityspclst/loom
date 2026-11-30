@@ -6,18 +6,30 @@ auth annotations). Sign-in is always through Keycloak.
 {{- if .Values.keycloak.enabled }}
 {{- $apps := list }}
 {{- if .Values.langflow.enabled }}
+{{- $studioUpstreams := list (printf "http://%s:7860/" (include "loom.name" (dict "root" . "component" "langflow"))) }}
+{{- if include "loom.platformEnabled" . }}
+{{- /* Studio's Publish button calls the Platform API on the same origin. */}}
+{{- $studioUpstreams = append $studioUpstreams (printf "%s/loom-api/" (include "loom.platformUrl" .)) }}
+{{- end }}
 {{- $apps = append $apps (dict
     "host" "studio"
-    "upstream" (printf "http://%s:7860" (include "loom.name" (dict "root" . "component" "langflow")))
+    "upstreams" $studioUpstreams
     "groups" .Values.langflow.allowedGroups
     "skipAuthRoutes" (list "^/health$" "^/api/v1/run/" "^/api/v1/webhook/")) }}
 {{- end }}
 {{- if .Values.litellm.enabled }}
 {{- $apps = append $apps (dict
     "host" "gateway"
-    "upstream" (include "loom.litellmUrl" .)
+    "upstreams" (list (include "loom.litellmUrl" .))
     "groups" .Values.litellm.adminGroups
     "skipAuthRoutes" (list "^/health/liveliness$" "^/v1/" "^/chat/completions" "^/completions" "^/embeddings" "^/models")) }}
+{{- end }}
+{{- if include "loom.platformEnabled" . }}
+{{- $apps = append $apps (dict
+    "host" "console"
+    "upstreams" (list (printf "%s/" (include "loom.platformUrl" .)))
+    "groups" .Values.platform.adminGroups
+    "skipAuthRoutes" (list "^/healthz$")) }}
 {{- end }}
 {{- range $app := $apps }}
 {{- $component := printf "oauth2-proxy-%s" $app.host }}
@@ -69,7 +81,9 @@ spec:
             - --oidc-issuer-url={{ include "loom.issuerUrl" $ }}
             - --client-id=loom-oauth2-proxy
             - --redirect-url={{ include "loom.url" (dict "root" $ "name" $app.host) }}/oauth2/callback
-            - --upstream={{ $app.upstream }}
+            {{- range $app.upstreams }}
+            - --upstream={{ . }}
+            {{- end }}
             - --http-address=0.0.0.0:4180
             - --email-domain=*
             - --scope=openid email profile

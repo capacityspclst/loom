@@ -1,0 +1,118 @@
+"""Shared helpers for the Loom Studio components (studio/components/*.py).
+
+The components never hold a gateway key. At run time they ask the Platform
+API which key the running flow should use: the agent's own key once it is
+published, the shared builder key while it is a draft.
+
+Environment (set by the Helm chart):
+  LOOM_GATEWAY_URL      OpenAI-compatible gateway base URL, ending in /v1
+  LOOM_PLATFORM_URL     Platform API base URL
+  LOOM_INTERNAL_TOKEN   shared secret for the Platform API's /internal routes
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from typing import Any
+
+import httpx
+
+_ALIAS_CACHE: dict[str, Any] = {"at": 0.0, "items": []}
+_KEY_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_TTL = 30.0
+
+
+class LoomError(RuntimeError):
+    """A problem a builder can act on, phrased for them."""
+
+
+def gateway_url() -> str:
+    url = os.environ.get("LOOM_GATEWAY_URL", "").rstrip("/")
+    if not url:
+        raise LoomError("Loom isn't connected to the model gateway (LOOM_GATEWAY_URL is not set). Ask your admin.")
+    return url
+
+
+def _platform(path: str, method: str = "GET", json: Any = None, timeout: float = 15.0) -> Any:
+    base = os.environ.get("LOOM_PLATFORM_URL", "").rstrip("/")
+    token = os.environ.get("LOOM_INTERNAL_TOKEN", "")
+    if not base or not token:
+        raise LoomError("Loom Studio isn't connected to the Loom platform. Ask your admin.")
+    try:
+        r = httpx.request(method, f"{base}{path}", headers={"X-Loom-Internal-Token": token}, json=json, timeout=timeout)
+    except httpx.HTTPError as exc:
+        raise LoomError(f"The Loom platform didn't answer ({exc.__class__.__name__}). Try again in a minute.") from exc
+    if r.status_code >= 400:
+        try:
+            detail = r.json().get("detail") or r.text
+        except ValueError:
+            detail = r.text
+        raise LoomError(str(detail)[:500])
+    return r.json()
+
+
+def aliases(kind: str | None = None) -> list[dict[str, Any]]:
+    """Model aliases the gateway serves, optionally only 'chat' or 'embedding'."""
+    now = time.monotonic()
+    if now - _ALIAS_CACHE["at"] > _TTL or not _ALIAS_CACHE["items"]:
+        try:
+            _ALIAS_CACHE["items"] = _platform("/internal/aliases")
+            _ALIAS_CACHE["at"] = now
+        except LoomError:
+            if not _ALIAS_CACHE["items"]:
+                raise
+    items = _ALIAS_CACHE["items"]
+    return [a for a in items if kind is None or a.get("type") == kind]
+
+
+def alias_names(kind: str, fallback: list[str]) -> list[str]:
+    try:
+        names = [a["name"] for a in aliases(kind)]
+    except LoomError:
+        names = []
+    return names or fallback
+
+
+def flow_key(flow_id: str | None) -> dict[str, Any]:
+    """The gateway key this flow runs with (cached briefly)."""
+    fid = str(flow_id or "draft")
+    hit = _KEY_CACHE.get(fid)
+    if hit and time.monotonic() - hit[0] < _TTL:
+        return hit[1]
+    info = _platform(f"/internal/agents/{fid}/gateway")
+    if not info.get("key"):
+        raise LoomError("This agent has no gateway key yet. Ask your admin to check the gateway.")
+    _KEY_CACHE[fid] = (time.monotonic(), info)
+    return info
+
+
+def check_alias(info: dict[str, Any], alias: str) -> None:
+    allowed = info.get("models") or []
+    if info.get("published") and allowed and alias not in allowed:
+        raise LoomError(
+            f"This published agent may use {', '.join(allowed)}, not {alias}. "
+            "Pick one of those, or ask your admin to allow it."
+        )
+
+
+def run_agent(target_flow_id: str, text: str, caller_flow_id: str | None, session_id: str | None) -> str:
+    body = {"input": text, "caller_flow_id": str(caller_flow_id or ""), "session_id": session_id or ""}
+    out = _platform(f"/internal/agents/{target_flow_id}/run", method="POST", json=body, timeout=600.0)
+    return out.get("text", "")
+
+
+def published_agents() -> list[dict[str, Any]]:
+    return _platform("/internal/agents")
+
+
+def flow_id_of(component: Any) -> str | None:
+    graph = getattr(component, "graph", None)
+    fid = getattr(graph, "flow_id", None) if graph is not None else None
+    return str(fid) if fid else None
+
+
+def session_id_of(component: Any) -> str | None:
+    graph = getattr(component, "graph", None)
+    sid = getattr(graph, "session_id", None) if graph is not None else None
+    return str(sid) if sid else None

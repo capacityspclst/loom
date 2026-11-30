@@ -1,0 +1,245 @@
+"""Kubernetes adapter: vLLM model deployments and platform health.
+
+Uses the pod's service account directly over HTTPS (no client library). The
+chart grants it a Role limited to its own namespace: Deployments, Services and
+PVCs it labels as its own, plus read access to pods and node metrics.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
+MANAGED_LABEL = "loom.ai/managed-by"
+MANAGED_VALUE = "platform-api"
+MODEL_LABEL = "loom.ai/model-id"
+
+
+class KubeError(RuntimeError):
+    pass
+
+
+def slug(text: str, max_len: int = 40) -> str:
+    s = re.sub(r"[^a-z0-9-]+", "-", text.lower()).strip("-")
+    return (s[:max_len].rstrip("-")) or "model"
+
+
+class Kube:
+    def __init__(self, api: str, namespace: str, transport: httpx.AsyncBaseTransport | None = None):
+        token_file = SA_DIR / "token"
+        ca_file = SA_DIR / "ca.crt"
+        self.available = token_file.exists() or transport is not None
+        self.namespace = namespace
+        headers = {}
+        if token_file.exists():
+            headers["Authorization"] = f"Bearer {token_file.read_text().strip()}"
+        self._client = httpx.AsyncClient(
+            base_url=api,
+            headers=headers,
+            verify=str(ca_file) if ca_file.exists() else True,
+            timeout=20,
+            transport=transport,
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+    async def _call(self, method: str, path: str, **kw: Any) -> Any:
+        if not self.available:
+            raise KubeError("Not running in Kubernetes")
+        r = await self._client.request(method, path, **kw)
+        if r.status_code == 404 and method in {"GET", "DELETE"}:
+            return None
+        if r.status_code >= 400:
+            raise KubeError(f"Kubernetes refused {method} {path}: {r.status_code} {r.text[:300]}")
+        return r.json() if r.content else None
+
+    def _ns(self, kind_path: str) -> str:
+        return kind_path.format(ns=self.namespace)
+
+    # ---- generic
+    async def apply(self, obj: dict[str, Any]) -> None:
+        """Server-side apply."""
+        kind = obj["kind"]
+        name = obj["metadata"]["name"]
+        path = {
+            "Deployment": "/apis/apps/v1/namespaces/{ns}/deployments/",
+            "Service": "/api/v1/namespaces/{ns}/services/",
+            "PersistentVolumeClaim": "/api/v1/namespaces/{ns}/persistentvolumeclaims/",
+        }[kind]
+        await self._call(
+            "PATCH",
+            self._ns(path) + name,
+            params={"fieldManager": "loom-platform-api", "force": "true"},
+            json=obj,
+            headers={"Content-Type": "application/apply-patch+yaml"},
+        )
+
+    async def delete(self, kind: str, name: str) -> None:
+        path = {
+            "Deployment": "/apis/apps/v1/namespaces/{ns}/deployments/",
+            "Service": "/api/v1/namespaces/{ns}/services/",
+            "PersistentVolumeClaim": "/api/v1/namespaces/{ns}/persistentvolumeclaims/",
+        }[kind]
+        await self._call("DELETE", self._ns(path) + name, params={"propagationPolicy": "Background"})
+
+    async def get_deployment(self, name: str) -> dict[str, Any] | None:
+        return await self._call("GET", self._ns("/apis/apps/v1/namespaces/{ns}/deployments/") + name)
+
+    async def scale(self, name: str, replicas: int) -> None:
+        await self._call(
+            "PATCH",
+            self._ns("/apis/apps/v1/namespaces/{ns}/deployments/") + name + "/scale",
+            json={"spec": {"replicas": replicas}},
+            headers={"Content-Type": "application/merge-patch+json"},
+        )
+
+    async def pods(self, selector: str | None = None) -> list[dict[str, Any]]:
+        params = {"labelSelector": selector} if selector else None
+        data = await self._call("GET", self._ns("/api/v1/namespaces/{ns}/pods"), params=params)
+        return (data or {}).get("items") or []
+
+    async def events(self, name: str) -> list[dict[str, Any]]:
+        data = await self._call(
+            "GET",
+            self._ns("/api/v1/namespaces/{ns}/events"),
+            params={"fieldSelector": f"involvedObject.name={name}"},
+        )
+        return (data or {}).get("items") or []
+
+    async def deployments(self) -> list[dict[str, Any]]:
+        data = await self._call("GET", self._ns("/apis/apps/v1/namespaces/{ns}/deployments"))
+        return (data or {}).get("items") or []
+
+    async def statefulsets(self) -> list[dict[str, Any]]:
+        data = await self._call("GET", self._ns("/apis/apps/v1/namespaces/{ns}/statefulsets"))
+        return (data or {}).get("items") or []
+
+    async def nodes(self) -> list[dict[str, Any]]:
+        data = await self._call("GET", "/api/v1/nodes")
+        return (data or {}).get("items") or []
+
+    async def node_metrics(self) -> list[dict[str, Any]]:
+        try:
+            data = await self._call("GET", "/apis/metrics.k8s.io/v1beta1/nodes")
+        except KubeError:
+            return []
+        return (data or {}).get("items") or []
+
+    async def pod_metrics(self) -> list[dict[str, Any]]:
+        try:
+            data = await self._call("GET", self._ns("/apis/metrics.k8s.io/v1beta1/namespaces/{ns}/pods"))
+        except KubeError:
+            return []
+        return (data or {}).get("items") or []
+
+
+def vllm_manifests(
+    *,
+    release: str,
+    model_id: str,
+    source: str,
+    served_name: str,
+    image: str,
+    settings: dict[str, Any],
+    runtime_class: str = "",
+    storage_class: str = "",
+    cache_size: str = "100Gi",
+    gpu_resource: str = "nvidia.com/gpu",
+) -> list[dict[str, Any]]:
+    """Deployment, Service and cache PVC for one model on vLLM."""
+    name = f"{release}-vllm-{slug(served_name, 30)}-{model_id[:6]}"
+    labels = {
+        "app.kubernetes.io/name": "loom",
+        "app.kubernetes.io/instance": release,
+        "app.kubernetes.io/component": "vllm-model",
+        MANAGED_LABEL: MANAGED_VALUE,
+        MODEL_LABEL: model_id,
+    }
+    selector = {"app.kubernetes.io/component": "vllm-model", MODEL_LABEL: model_id}
+    args = ["--model", source, "--served-model-name", served_name, "--port", "8000"]
+    if settings.get("gpu_memory_utilization"):
+        args += ["--gpu-memory-utilization", str(settings["gpu_memory_utilization"])]
+    if settings.get("max_model_len"):
+        args += ["--max-model-len", str(int(settings["max_model_len"]))]
+    if settings.get("quantization"):
+        args += ["--quantization", str(settings["quantization"])]
+    if settings.get("tool_parser"):
+        args += ["--enable-auto-tool-choice", "--tool-call-parser", str(settings["tool_parser"])]
+    args += [str(a) for a in settings.get("extra_args") or []]
+    gpus = int(settings.get("gpus", 1))
+    memory_limit = settings.get("memory_limit") or "64Gi"
+    pvc = {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {"name": f"{release}-model-cache", "labels": {**labels, MODEL_LABEL: "shared"}},
+        "spec": {
+            "accessModes": ["ReadWriteOnce"],
+            "resources": {"requests": {"storage": cache_size}},
+            **({"storageClassName": storage_class} if storage_class else {}),
+        },
+    }
+    resources: dict[str, Any] = {"requests": {"cpu": "1", "memory": "8Gi"}, "limits": {"memory": memory_limit}}
+    if gpus > 0:
+        resources["limits"][gpu_resource] = gpus
+    pod_spec: dict[str, Any] = {
+        "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
+        "containers": [
+            {
+                "name": "vllm",
+                "image": image,
+                "args": args,
+                "env": [
+                    {"name": "HF_HOME", "value": "/models/hf"},
+                    {
+                        "name": "HF_TOKEN",
+                        "valueFrom": {
+                            "secretKeyRef": {"name": f"{release}-secrets", "key": "hf-token", "optional": True}
+                        },
+                    },
+                ],
+                "ports": [{"name": "http", "containerPort": 8000}],
+                "startupProbe": {
+                    "httpGet": {"path": "/health", "port": "http"},
+                    "periodSeconds": 10,
+                    "failureThreshold": 360,
+                },
+                "readinessProbe": {"httpGet": {"path": "/health", "port": "http"}, "periodSeconds": 10},
+                "resources": resources,
+                "securityContext": {"allowPrivilegeEscalation": False},
+                "volumeMounts": [{"name": "cache", "mountPath": "/models"}, {"name": "shm", "mountPath": "/dev/shm"}],
+            }
+        ],
+        "volumes": [
+            {"name": "cache", "persistentVolumeClaim": {"claimName": f"{release}-model-cache"}},
+            {"name": "shm", "emptyDir": {"medium": "Memory", "sizeLimit": "8Gi"}},
+        ],
+    }
+    if runtime_class:
+        pod_spec["runtimeClassName"] = runtime_class
+    deployment = {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": name, "labels": labels},
+        "spec": {
+            "replicas": 1,
+            "strategy": {"type": "Recreate"},
+            "selector": {"matchLabels": selector},
+            "template": {"metadata": {"labels": labels}, "spec": pod_spec},
+        },
+    }
+    service = {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {"name": name, "labels": labels},
+        "spec": {"selector": selector, "ports": [{"name": "http", "port": 8000, "targetPort": "http"}]},
+    }
+    return [pvc, deployment, service]
+
+
+def vllm_name(release: str, model_id: str, served_name: str) -> str:
+    return f"{release}-vllm-{slug(served_name, 30)}-{model_id[:6]}"

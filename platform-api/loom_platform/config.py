@@ -1,0 +1,82 @@
+"""Settings, read from the environment (set by the Helm chart)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LOOM_", extra="ignore")
+
+    # Storage
+    database_url: str = "sqlite+aiosqlite:///./loom-platform.db"
+    # Fernet key that encrypts agent gateway keys at rest.
+    encryption_key: str = ""
+
+    # Sign-in (Keycloak access token forwarded by oauth2-proxy)
+    oidc_issuer: str = ""
+    oidc_jwks_url: str = ""
+    oidc_audience: str = "loom-oauth2-proxy"
+    admin_role: str = "loom-platform-admin"
+    builder_role: str = "loom-builder"
+    # Development only: accept unsigned tokens. Never set in a cluster.
+    auth_insecure_dev: bool = False
+
+    # Shared secret for calls from Loom components inside Langflow.
+    internal_token: str = ""
+
+    # LiteLLM gateway
+    litellm_url: str = "http://loom-litellm:4000"
+    litellm_master_key: str = ""
+    # Shared builder key used by draft (unpublished) agents.
+    builder_gateway_key: str = ""
+
+    # Keycloak admin API (service account of the loom-platform-api client)
+    keycloak_url: str = "http://loom-keycloak:8080"
+    keycloak_realm: str = "loom"
+    keycloak_client_id: str = "loom-platform-api"
+    keycloak_client_secret: str = ""
+
+    # Langflow (Studio)
+    langflow_url: str = "http://loom-langflow:7860"
+    # Studio's break-glass superuser, used only for Studio's catalog policy.
+    langflow_superuser: str = ""
+    langflow_superuser_password: str = ""
+    # Approved Studio catalog (JSON): {"components": [...], "templates": [...],
+    # "providers": [...]}. Empty means the built-in default (catalog.py).
+    studio_catalog: str = ""
+    studio_public_url: str = "http://studio.loom.localtest.me"
+    gateway_public_url: str = "http://gateway.loom.localtest.me"
+
+    # Kubernetes (model deployments and health)
+    namespace: str = "loom"
+    release: str = "loom"
+    kube_api: str = "https://kubernetes.default.svc"
+    vllm_image: str = "docker.io/vllm/vllm-openai:v0.11.0"
+    vllm_runtime_class: str = ""
+    vllm_storage_class: str = ""
+    vllm_cache_size: str = "100Gi"
+    gpu_resource: str = "nvidia.com/gpu"
+
+    # Components probed by the health page: JSON list of {name, url, kind}
+    health_targets: str = "[]"
+    # Initial gateway setup from the chart values (JSON), applied once.
+    seed: str = "{}"
+
+    # Agent defaults on publish
+    agent_default_models: list[str] = Field(default_factory=lambda: ["agent-default", "agent-fast", "embed-default"])
+    # 0 = no budget. Tokens per budget period.
+    agent_default_token_budget: int = 0
+    agent_default_budget_duration: str = "30d"
+    agent_default_tpm: int = 0
+    agent_default_rpm: int = 0
+
+    console_dir: str = "/app/console"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
