@@ -25,11 +25,12 @@ auth annotations). Sign-in is always through Keycloak.
     "skipAuthRoutes" (list "^/health/liveliness$" "^/v1/" "^/chat/completions" "^/completions" "^/embeddings" "^/models")) }}
 {{- end }}
 {{- if include "loom.platformEnabled" . }}
+{{- /* Other gateways send OpenTelemetry usage to /ingest/usage/ with their own ingest token. */}}
 {{- $apps = append $apps (dict
     "host" "console"
     "upstreams" (list (printf "%s/" (include "loom.platformUrl" .)))
     "groups" (ternary (concat .Values.platform.adminGroups (list .Values.platform.discovery.group)) .Values.platform.adminGroups .Values.platform.discovery.enabled)
-    "skipAuthRoutes" (list "^/healthz$")) }}
+    "skipAuthRoutes" (list "^/healthz$" "POST=^/ingest/usage/[a-z0-9-]+/v1/traces$")) }}
 {{- end }}
 {{- if include "loom.otelMetricsStack" . }}
 {{- $apps = append $apps (dict

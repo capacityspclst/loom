@@ -465,6 +465,51 @@ class EstateScan(Base):
     by: Mapped[str] = mapped_column(String(200), default="")
 
 
+class UsageSource(Base):
+    """Somewhere AI use happens outside the Loom gateway, and how Loom reads it:
+    a provider's organisation usage API (pulled), another gateway or app
+    sending OpenTelemetry GenAI spans (pushed), or usage exports (imported)."""
+
+    __tablename__ = "usage_sources"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    # openai | anthropic | otlp | csv
+    kind: Mapped[str] = mapped_column(String(20))
+    config: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # Pull sources: the encrypted admin key. Push sources: the ingest token's sha256.
+    secret_encrypted: Mapped[str] = mapped_column(Text, default="")
+    token_sha256: Mapped[str] = mapped_column(String(64), default="", index=True)
+    secret_hint: Mapped[str] = mapped_column(String(40), default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ok | failed | "" (never)
+    last_outcome: Mapped[str] = mapped_column(String(20), default="")
+    last_message: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class UsageRow(Base):
+    """Daily AI use from one outside source, per provider, model and who used it."""
+
+    __tablename__ = "usage_rows"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(String(60), index=True)
+    # YYYY-MM-DD (UTC)
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    provider: Mapped[str] = mapped_column(String(100), default="")
+    model: Mapped[str] = mapped_column(String(300), default="")
+    # An API key id, project, workspace, user or service name, as the source reports it
+    principal: Mapped[str] = mapped_column(String(300), default="")
+    # usage (tokens) | cost (a billed amount without tokens, e.g. a provider's cost report line)
+    kind: Mapped[str] = mapped_column(String(10), default="usage")
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    cost_known: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 
