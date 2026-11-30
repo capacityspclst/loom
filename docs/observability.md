@@ -2,7 +2,7 @@
 
 **Status:** Proposal for review · **Date:** 2026-11-30 · **Decision record:** [ADR-0007](adr/0007-opentelemetry-observability.md)
 
-This document proposes how Loom gets end-to-end traceability on OpenTelemetry (OTel) standards, so that an AIOps team can run it: follow one request from the person to the model and the tools, see cost and tokens per agent, link what happened to the audit log, and alert on SLOs. It is planned to start once the connectors work (Activepieces and MCP tools) has landed, because tool calls are a large part of what must be traced.
+This document proposes how Loom gets end-to-end traceability on OpenTelemetry (OTel) standards, so that an AIOps team can run it: follow one request from the person to the model and the tools, see cost and tokens per agent, link what happened to the audit log, and alert on SLOs. It is planned to start once the connectors work (the Loom Connector Hub, served to agents as MCP tools) has landed, because tool calls are a large part of what must be traced. It also takes into account the parallel work adding cloud LLM providers (Anthropic, OpenAI, Databricks and others) and per-user gateway keys.
 
 Nothing here is built yet. Items marked **(verify)** depend on component behaviour that must be confirmed in the first spike against the versions we pin.
 
@@ -21,7 +21,8 @@ Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep 
 | End-to-end tracing | One trace id from the client call to every model call, tool call and connector action, including fallbacks and retries. |
 | Golden signals | Rate, errors and duration per service, per agent, per model alias and per connector. |
 | GenAI signals | Tokens in/out, time to first token, time per output token, queue depth and KV-cache use on the model servers, fallback rate, guardrail blocks, budget and rate-limit hits. |
-| Cost attribution | Tokens and cost per agent, workspace, user, model and connector, with an internal price for local GPU models. |
+| Cost attribution | Tokens and cost per agent, workspace, user, key, provider, model and connector: real prices for cloud providers, an internal price for local GPU models. |
+| Data egress visibility | Which requests (and which data classifications) went to a cloud provider or a SaaS system, and whether they were redacted first. |
 | SLOs and alerting | SLO definitions, burn-rate alerts, routing to Teams, PagerDuty, ServiceNow or the team's tool. |
 | Anomaly detection | Spikes in spend, latency, errors, guardrail hits or unusual tool use per agent. |
 | Correlation | Logs, metrics and traces share trace ids and resource attributes, and audit records point to traces. |
@@ -45,7 +46,7 @@ Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep 
   | Retrieval (Loom Knowledge) | `embeddings` + a retrieval span | collection id, documents returned (no content) |
 
   Metrics: `gen_ai.client.token.usage`, `gen_ai.client.operation.duration`, and on the model server side `gen_ai.server.request.duration`, `gen_ai.server.time_to_first_token`, `gen_ai.server.time_per_output_token`.
-- **MCP:** follow the emerging MCP semantic conventions (`mcp.method.name`, `mcp.session.id`, tool name) for tool spans, and carry trace context in MCP request `_meta` as well as HTTP headers **(verify** support in the MCP SDK and Activepieces versions we pin**)**.
+- **MCP:** follow the emerging MCP semantic conventions (`mcp.method.name`, `mcp.session.id`, tool name) for tool spans, and carry trace context in MCP request `_meta` as well as HTTP headers **(verify** support in the MCP SDK version we pin**)**. The Connector Hub is Loom code, so its MCP server spans are ours to define.
 - **Content capture:** prompt and response content (`gen_ai.input.messages`, `gen_ai.output.messages`) is **off by default** in OTel. It is turned on only for the content pipeline to Langfuse (§6).
 
 ### Loom attributes
@@ -59,11 +60,16 @@ A short, versioned contract, added as span attributes and propagated as baggage 
 | `loom.agent.stage` (`draft`, `published`) | yes | Loom components |
 | `loom.user.pseudo_id` | yes | HMAC of the Keycloak `sub`, never the email |
 | `loom.gateway.key_alias` | no | LiteLLM key alias (never the key) |
-| `loom.data.classification` | no | Knowledge collection or connector classification |
-| `loom.connector.id`, `loom.connection.id` | no | Loom Tool / Activepieces |
+| `loom.gateway.key_type` (`agent`, `user`, `workspace`) | no | Gateway key metadata, so per-user keys and agent keys are told apart |
+| `loom.gateway.key_owner` | no | Pseudonymous id of the key's owner (agent id, or `loom.user.pseudo_id` for a per-user key) |
+| `loom.egress` (`local`, `cloud`) | no | Gateway: whether the deployment that answered is outside the cluster |
+| `loom.guardrail.redacted` | no | Gateway: whether PII redaction changed the request before it left |
+| `loom.data.classification` | no | Knowledge collection or connection classification |
+| `loom.connector.id`, `loom.connection.id`, `loom.connector.action` | no | Loom Connector component and Connector Hub |
+| `loom.connector.access` (`read`, `write`) | no | Connector Hub action metadata |
 | `loom.audit.event_id` | no | Set on spans that caused an audit event |
 
-Baggage is removed at every egress to an outside system (frontier providers, SaaS APIs), so it never leaves the cluster.
+Baggage and `tracestate` are removed at every egress to an outside system (cloud LLM providers, SaaS APIs, external MCP servers), so they never leave the cluster. The gateway and the Connector Hub are the only egress points, which makes this enforceable in two places.
 
 ---
 
@@ -77,7 +83,7 @@ sequenceDiagram
     participant S as Studio (Langflow + Loom components)
     participant G as Gateway (LiteLLM, otel callback)
     participant M as Model (vLLM / Ollama)
-    participant T as MCP tool (Activepieces)
+    participant T as Connector Hub (MCP)
     participant X as SaaS system
     participant C as OTel Collector
 
@@ -87,6 +93,7 @@ sequenceDiagram
     S->>G: chat, traceparent + baggage
     G->>M: span chat (alias, real model, fallback attempts)
     M-->>G: tokens (vLLM: own spans and metrics)
+    Note over G: cloud provider instead: client span,<br/>no traceparent or baggage sent out
     S->>T: span execute_tool, traceparent in HTTP + MCP _meta
     T->>X: connector action (baggage stripped)
     S-->>U: answer + X-Loom-Trace-Id header
@@ -105,7 +112,9 @@ sequenceDiagram
 | Loom components | Our code: create the `invoke_agent`, `execute_tool` and retrieval spans with Loom attributes, inject `traceparent` and `baggage` on every call to the gateway, Platform API and MCP servers | Our code |
 | Studio → gateway | LiteLLM `otel` callback (open source) reads the incoming `traceparent`, so the gateway span is a child of the Studio span **(verify** on the pinned version**)**. Fallback attempts appear as sibling child spans | Values change |
 | Gateway → vLLM | vLLM `--otlp-traces-endpoint` continues the trace from the gateway's `traceparent` and adds server-side timings. Ollama has no tracing; the gateway span covers it | Values change |
-| Studio → MCP tool → connector | MCP over HTTP carries `traceparent`; Activepieces continues the trace into the flow run **(verify** its OTel support**)**; the SaaS call is a client span with baggage stripped | Depends on connectors work |
+| Gateway → cloud provider (Anthropic, OpenAI, Azure OpenAI, Databricks, ...) | The gateway span records `gen_ai.provider.name`, the real model, tokens, cost and `loom.egress=cloud`. No trace headers or baggage are sent to the provider; the provider's own request id is kept as a span attribute so a vendor support case can be matched **(verify** LiteLLM does not forward incoming headers to providers on the pinned version**)** | Values change |
+| Studio → Connector Hub → SaaS | The Loom Connector component calls the Hub's MCP server with `traceparent` in HTTP headers and MCP `_meta`. The Hub (Loom code, FastAPI like the Platform API) creates an `execute_tool` server span per action, a client span per SaaS call with baggage stripped, and its audit record carries the trace id. Token fetches (OAuth client credentials) are their own spans so slow identity providers show up | Our code, small |
+| Connector Hub → external MCP server | Client span with `mcp.*` attributes; trace context is not forwarded outside the organization unless the connection is marked internal | Our code |
 | Agent → agent (Loom Agent Call) | The called agent's run is a child span of the caller | Our code |
 | Platform API | FastAPI and SQLAlchemy instrumentation; audit events carry the current trace id | Our code |
 | Keycloak | Keycloak's built-in OTel tracing (optional; useful for sign-in latency) | Values change |
@@ -204,8 +213,8 @@ Langfuse's existing ClickHouse (4 GB limit) is not reused as a trace store for o
 
 **Metrics (Prometheus names in brackets where a component has its own):**
 
-- *Agents:* runs, errors and duration per agent and workspace (spanmetrics from `invoke_agent`), tool calls and errors per connector.
-- *Gateway:* request rate, errors by status (429 rate limits, 400 budget exceeded, 5xx), latency per alias and real model, fallbacks taken, guardrail blocks, tokens and cost. Derived from gateway spans with the spanmetrics connector, so we don't depend on LiteLLM's own Prometheus endpoint (which has been an enterprise feature in some versions; **verify** for the pinned version).
+- *Agents:* runs, errors and duration per agent and workspace (spanmetrics from `invoke_agent`), tool calls, errors and latency per connector, connection and action (from Connector Hub spans), OAuth token failures, and write actions per agent.
+- *Gateway:* request rate, errors by status (429 rate limits, 400 budget exceeded, 5xx), latency per alias, provider and real model, provider rate limits and outages, fallbacks taken (including cloud-to-local), requests by `loom.egress`, guardrail blocks, tokens and cost. Derived from gateway spans with the spanmetrics connector, so we don't depend on LiteLLM's own Prometheus endpoint (which has been an enterprise feature in some versions; **verify** for the pinned version).
 - *Model servers:* vLLM's native metrics (running and waiting requests, KV-cache use, time to first token, time per output token, prompt and generation tokens). GPU use and memory from DCGM exporter where supported, otherwise `nvidia-smi` based exporter on the Spark **(verify** GB10 support**)**.
 - *Platform:* kube-state-metrics, kubelet stats, PostgreSQL and Valkey exporters (enterprise or `standard` tier).
 
@@ -216,8 +225,10 @@ Langfuse's existing ClickHouse (4 GB limit) is not reused as a trace store for o
 ## 8. Cost and token attribution
 
 - **Source of truth for spend stays the gateway's spend log** (PostgreSQL), which already records key, alias, real model, tokens and cost. Budgets keep working from it.
-- **Telemetry carries the same numbers** on gateway spans (`gen_ai.usage.*`, plus a cost attribute) with `loom.workspace.id`, `loom.agent.id` and `loom.user.pseudo_id`, so dashboards can slice by agent, workspace, user, model and connector, and Langfuse shows cost per trace.
-- **Local models get an internal price.** Set `input_cost_per_token` and `output_cost_per_token` on each local deployment in LiteLLM from a GPU-hour chargeback rate, so local usage shows a cost and can be compared with frontier models later. The rate is a console setting.
+- **Telemetry carries the same numbers** on gateway spans (`gen_ai.usage.*`, plus a cost attribute) with `loom.workspace.id`, `loom.agent.id`, `loom.user.pseudo_id` and the key type and owner, so dashboards can slice by agent, workspace, user, key, provider, model and connector, and Langfuse shows cost per trace.
+- **Cloud providers use real prices.** LiteLLM's price map covers Anthropic, OpenAI and Azure OpenAI; providers it prices poorly (for example Databricks, which bills in DBUs, or negotiated enterprise rates) get explicit per-token prices on the deployment, set from the console. Cached-token and reasoning-token counts are recorded separately where the provider reports them, since they price differently.
+- **Per-user keys.** When a person calls the gateway with their own key (not through an agent), spend is attributed to the user and their workspace. An agent run started by a person stays attributed to the agent's key, with the person as `loom.user.pseudo_id`, so "who triggered it" and "who pays" are both answerable.
+- **Local models get an internal price.** Set `input_cost_per_token` and `output_cost_per_token` on each local deployment in LiteLLM from a GPU-hour chargeback rate, so local usage shows a cost and can be compared with cloud models. The rate is a console setting.
 - **Reconciliation:** a nightly Platform API job compares spend-log totals with telemetry totals per agent and flags drift above 2%, which catches lost telemetry.
 
 ---
@@ -240,7 +251,7 @@ Defence in layers:
 2. **Content stays in the cluster.** The content pipeline exports only to Langfuse, which sits behind Keycloak with project-level access. The ops pipeline drops all `gen_ai.*.messages`, tool arguments and results.
 3. **Collector redaction** on the ops pipeline: an allow-list of attributes (`redaction` processor), hashing of anything identity-like, removal of `Authorization`, cookies and URL query strings, and pattern masking (emails, card numbers, tokens) on log bodies with `transform`.
 4. **Pseudonymous users.** Telemetry carries `loom.user.pseudo_id` (HMAC of the Keycloak subject with a platform secret). The Platform API can resolve it back for an authorised investigation, and the mapping is audited.
-5. **Gateway guardrails** (Presidio) still redact before a frontier model sees the data; traces record that a redaction happened, not what was redacted.
+5. **Prompts sent to cloud providers are a separate control from telemetry.** Whether a request may go to a cloud model is decided by the gateway (data classification policy, Presidio redaction) in the cloud-providers work. Telemetry makes it visible: every gateway span records `loom.egress`, the provider, the classification and `loom.guardrail.redacted`, never the redacted text. An alert fires if a Confidential or Restricted request is ever answered by a cloud deployment (for example after a misconfigured fallback chain).
 6. **Retention** per backend set in values (for example 30 days for traces, 90 for metrics, audit per policy).
 
 ---
@@ -282,10 +293,10 @@ Starts after the connectors work. Rough sizes for one engineer.
 
 | Step | Scope | Size |
 |---|---|---|
-| T0 Spike | Verify the **(verify)** items on pinned versions: Langflow tracer to OTLP, LiteLLM `otel` callback and `traceparent`, Langfuse OTLP rendering and cost, vLLM tracing, Activepieces/MCP propagation, GPU metrics on the Spark | 3–4 days |
+| T0 Spike | Verify the **(verify)** items on pinned versions: Langflow tracer to OTLP, LiteLLM `otel` callback, incoming `traceparent` and no header forwarding to cloud providers, Langfuse OTLP rendering and cost (including cloud prices), vLLM tracing, MCP `_meta` propagation, GPU metrics on the Spark | 3–4 days |
 | T1 Traces | Collector (personal), Loom attribute contract, Loom components and Platform API instrumentation, gateway and vLLM tracing, Langfuse via the collector, `X-Loom-Trace-Id` | 1–1.5 weeks |
 | T2 Metrics, logs, SLOs | `minimal` and `standard` tiers, spanmetrics, dashboards, SLOs and alerts, JSON logs with trace ids | 1–1.5 weeks |
-| T3 Tools and audit | MCP and Activepieces propagation, audit `trace_id`, audit as OTel logs, redaction rules and tests | 1 week |
+| T3 Tools and audit | Connector Hub instrumentation and MCP propagation, egress attributes and the classification alert, audit `trace_id`, audit as OTel logs, redaction rules and tests | 1 week |
 | T4 Enterprise export | Agent DaemonSet + gateway topology, tail sampling, Azure Monitor / Splunk / Datadog exporters, console destinations wizard, cost reconciliation | 1.5–2 weeks |
 | T5 Later | LangGraph runtime instrumentation with span links, Langfuse evals tied to traces, anomaly rules tuned on real data | With Phase 5 |
 
@@ -296,7 +307,7 @@ Starts after the connectors work. Rough sizes for one engineer.
 ## 14. Questions for the AIOps owners
 
 1. Which platform does the AIOps team use today (Azure Monitor, Splunk, Datadog, Dynatrace, ServiceNow, other)? This decides the first exporter and whether the in-cluster stack is needed in enterprise.
-2. May prompts and responses ever leave the cluster for operations tooling, or only metadata?
+2. May prompts and responses ever leave the cluster for operations tooling, or only metadata? (Separate from whether they may go to a cloud model, which the gateway's policy decides.)
 3. Retention and data-residency rules for traces, logs and audit records.
 4. SLO targets and where alerts go (Teams, PagerDuty, ServiceNow).
 5. Any compliance driver for AI logging (for example the EU AI Act record-keeping duties, SOC 2, internal model risk policy) that sets what must be kept and for how long.

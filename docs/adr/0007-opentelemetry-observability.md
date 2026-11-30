@@ -6,7 +6,7 @@
 
 ## Context
 
-Loom needs end-to-end traceability that an AIOps team can operate: one trace from the client through Studio, the gateway, the model server and MCP tools and connectors; metrics and logs; cost per agent; links to the audit log; SLOs and alerts; and export to the organization's platform (often Azure Monitor, Splunk or Datadog). It must stay cloud-agnostic, run offline on a DGX Spark with about 11 GB of free memory, and use only open source features of LiteLLM.
+Loom needs end-to-end traceability that an AIOps team can operate: one trace from the client through Studio, the gateway, local or cloud models, and the Connector Hub's MCP tools; metrics and logs; cost per agent, user and provider (including cloud LLM providers and per-user keys); visibility of what leaves the cluster; links to the audit log; SLOs and alerts; and export to the organization's platform (often Azure Monitor, Splunk or Datadog). It must stay cloud-agnostic, run offline on a DGX Spark with about 11 GB of free memory, and use only open source features of LiteLLM.
 
 Today LiteLLM and Langflow send traces to Langfuse through their own callbacks. Langfuse is good for LLM traces, cost and evals, but has no metrics, logs or alerting, and does not see ingress, infrastructure or connector spans.
 
@@ -24,7 +24,7 @@ Today LiteLLM and Langflow send traces to Langfuse through their own callbacks. 
 - Choosing or changing the AIOps vendor is configuration, not code, and the Spark and AKS run the same pipeline.
 - One more always-on component (the collector, ~0.3 GB) and an optional ~1–2 GB stack in the personal profile.
 - GenAI conventions are still marked experimental upstream, so attribute names are pinned and may need a migration later.
-- Some propagation steps (Langflow's tracer, LiteLLM's `traceparent` handling, Activepieces) must be verified on pinned versions before relying on them. See [observability.md](../observability.md) §13.
+- Some propagation steps (Langflow's tracer, LiteLLM's `traceparent` handling and header forwarding, MCP `_meta`) must be verified on pinned versions before relying on them. See [observability.md](../observability.md) §13.
 
 ## Alternatives considered
 
