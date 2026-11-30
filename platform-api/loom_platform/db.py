@@ -201,6 +201,111 @@ class Setting(Base):
     number: Mapped[float] = mapped_column(Float, default=0.0)
 
 
+# ---------------------------------------------------------------------------
+# Legal discovery: the system of record for prompts and responses
+# ---------------------------------------------------------------------------
+
+
+class PromptRecord(Base):
+    """One model call through the gateway, as the gateway saw it.
+
+    Append-only and hash-chained: content_sha256 covers the record's identity
+    and content fields, and chain_sha256 = sha256(prev_chain_sha256 +
+    content_sha256), in id order. Retention blanks the content of expired,
+    unheld records (purged_at) but keeps the row and its hashes, so the chain
+    still verifies after a purge."""
+
+    __tablename__ = "prompt_records"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    record_id: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    request_id: Mapped[str] = mapped_column(String(200), default="", index=True)
+    call_type: Mapped[str] = mapped_column(String(60), default="")
+    # ok | failed
+    status: Mapped[str] = mapped_column(String(20), default="ok")
+    # Who: the person (Keycloak username) when known, and the key used
+    user: Mapped[str] = mapped_column(String(200), default="", index=True)
+    key_alias: Mapped[str] = mapped_column(String(200), default="", index=True)
+    key_hash: Mapped[str] = mapped_column(String(200), default="", index=True)
+    # Loom key record id: stays the same when a key is rotated
+    loom_key_id: Mapped[str] = mapped_column(String(100), default="", index=True)
+    key_owner_type: Mapped[str] = mapped_column(String(20), default="")
+    # What: agent (Studio flow) and workspace
+    agent_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    agent_name: Mapped[str] = mapped_column(String(300), default="")
+    workspace: Mapped[str] = mapped_column(String(200), default="", index=True)
+    session_id: Mapped[str] = mapped_column(String(200), default="")
+    model_alias: Mapped[str] = mapped_column(String(200), default="")
+    model: Mapped[str] = mapped_column(String(300), default="")
+    provider: Mapped[str] = mapped_column(String(100), default="")
+    prompt: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    response: Mapped[str] = mapped_column(Text, default="")
+    # Prompt and response flattened to text, for keyword search
+    search_text: Mapped[str] = mapped_column(Text, default="")
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    meta: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    content_sha256: Mapped[str] = mapped_column(String(64), default="")
+    prev_chain_sha256: Mapped[str] = mapped_column(String(64), default="")
+    chain_sha256: Mapped[str] = mapped_column(String(64), default="")
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
+class PromptEmbedding(Base):
+    """Topic search vector for a record. On PostgreSQL with pgvector the
+    vector lives in a 'vec' column added at startup and 'vector' stays empty;
+    elsewhere it is kept here as JSON and compared in Python."""
+
+    __tablename__ = "prompt_embeddings"
+    record_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    model: Mapped[str] = mapped_column(String(200), default="")
+    dims: Mapped[int] = mapped_column(Integer, default=0)
+    vector: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LegalHold(Base):
+    """Records matching the criteria (or listed by id) are never purged by
+    retention while the hold is active."""
+
+    __tablename__ = "legal_holds"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    matter: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Same filters as a search, minus topic (holds must be deterministic)
+    criteria: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    record_ids: Mapped[list[Any]] = mapped_column(default=list)
+    custodians: Mapped[list[Any]] = mapped_column(default=list)
+    # active | released
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    released_by: Mapped[str] = mapped_column(String(200), default="")
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    release_reason: Mapped[str] = mapped_column(Text, default="")
+
+
+class DiscoveryExport(Base):
+    """Every export produced, with the hashes it was produced with."""
+
+    __tablename__ = "discovery_exports"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    matter: Mapped[str] = mapped_column(String(200))
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    criteria: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    record_count: Mapped[int] = mapped_column(Integer, default=0)
+    manifest_sha256: Mapped[str] = mapped_column(String(64), default="")
+    archive_sha256: Mapped[str] = mapped_column(String(64), default="")
+    redacted: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 

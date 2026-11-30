@@ -178,6 +178,10 @@ spec:
             {{- include "loom.secretEnv" (dict "root" . "name" "PLATFORM_CLIENT_SECRET" "key" "platform-client-secret") | nindent 12 }}
             - name: CONSOLE_URL
               value: {{ include "loom.url" (dict "root" . "name" "console") | quote }}
+            - name: DISCOVERY_ROLE
+              value: {{ ternary $p.discovery.role "" $p.discovery.enabled | quote }}
+            - name: DISCOVERY_GROUP
+              value: {{ $p.discovery.group | quote }}
           resources:
             requests: { cpu: 20m, memory: 64Mi }
             limits: { memory: 256Mi }
@@ -255,6 +259,22 @@ spec:
               value: {{ $p.agentDefaults.tpm | quote }}
             - name: LOOM_AGENT_DEFAULT_RPM
               value: {{ $p.agentDefaults.rpm | quote }}
+            {{- with $p.discovery }}
+            - name: LOOM_DISCOVERY_ENABLED
+              value: {{ .enabled | quote }}
+            - name: LOOM_DISCOVERY_ROLES
+              value: {{ list .role | toJson | quote }}
+            - name: LOOM_DISCOVERY_RETENTION_DAYS
+              value: {{ .retentionDays | quote }}
+            - name: LOOM_DISCOVERY_RETENTION_INTERVAL_HOURS
+              value: {{ .retentionIntervalHours | quote }}
+            - name: LOOM_DISCOVERY_EMBEDDING_ALIAS
+              value: {{ .embeddingAlias | quote }}
+            - name: LOOM_DISCOVERY_EMBEDDING_DIMS
+              value: {{ .embeddingDims | quote }}
+            - name: LOOM_DISCOVERY_EXPORT_MAX_RECORDS
+              value: {{ .exportMaxRecords | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

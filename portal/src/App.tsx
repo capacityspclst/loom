@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { api, type Me } from "./api";
 import Activity from "./pages/Activity";
+import Discovery from "./pages/Discovery";
 import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
 import Models from "./pages/Models";
@@ -8,7 +9,7 @@ import Studio from "./pages/Studio";
 import Users from "./pages/Users";
 import { Alert } from "./ui";
 
-type PageId = "health" | "models" | "gateway" | "studio" | "users" | "activity";
+type PageId = "health" | "models" | "gateway" | "studio" | "users" | "activity" | "discovery";
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -23,7 +24,15 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "studio", label: "Studio", icon: icon("M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z") },
   { id: "users", label: "Users", icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8") },
   { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z") },
+  { id: "discovery", label: "Legal discovery", icon: icon("M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6l8-3zM10 11a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM13.5 12.5L16 15") },
 ];
+
+// Platform admins see everything except legal discovery; compliance officers
+// see legal discovery (and only that, unless they're also admins).
+function allowed(me: Me | null): PageId[] {
+  if (!me) return PAGES.filter((p) => p.id !== "discovery").map((p) => p.id);
+  return PAGES.filter((p) => (p.id === "discovery" ? me.is_compliance : me.is_admin)).map((p) => p.id);
+}
 
 function pageFromPath(): PageId {
   const p = window.location.pathname.replace(/^\/+/, "").split("/")[0];
@@ -60,7 +69,13 @@ export default function App() {
 
   const dark = document.documentElement.classList.contains("dark");
 
-  if (me && !me.is_admin) {
+  const pages = allowed(me);
+  useEffect(() => {
+    if (me && pages.length && !pages.includes(page)) setPage(pages[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
+
+  if (me && !me.is_admin && !me.is_compliance) {
     return (
       <main>
         <h1>Loom Admin</h1>
@@ -80,7 +95,7 @@ export default function App() {
           <span className="wordmark">loom</span>
           <span className="brand-sub">Admin</span>
         </div>
-        {PAGES.map((p) => (
+        {PAGES.filter((p) => pages.includes(p.id)).map((p) => (
           <button key={p.id} className={`nav-item ${page === p.id ? "active" : ""}`} onClick={() => go(p.id)} aria-current={page === p.id ? "page" : undefined}>
             {p.icon}
             {p.label}
@@ -101,12 +116,17 @@ export default function App() {
       </nav>
       <main>
         <Alert>{error}</Alert>
-        {page === "health" && <Health />}
-        {page === "models" && <Models />}
-        {page === "gateway" && <Gateway />}
-        {page === "studio" && <Studio />}
-        {page === "users" && <Users me={me} />}
-        {page === "activity" && <Activity />}
+        {pages.includes(page) && (
+          <>
+            {page === "health" && <Health />}
+            {page === "models" && <Models />}
+            {page === "gateway" && <Gateway />}
+            {page === "studio" && <Studio />}
+            {page === "users" && <Users me={me} />}
+            {page === "activity" && <Activity />}
+            {page === "discovery" && <Discovery />}
+          </>
+        )}
       </main>
     </div>
   );

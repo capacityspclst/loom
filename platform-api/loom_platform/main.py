@@ -17,7 +17,8 @@ from .config import get_settings
 from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
 from .gateway import reconcile, seed
-from .routers import agents, gateway, health, keys, misc, models, providers, studio, users
+from .records import prepare_store
+from .routers import agents, discovery, gateway, health, keys, misc, models, providers, studio, users
 
 log = logging.getLogger("loom")
 
@@ -49,6 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     init_engine(settings.database_url)
     await create_schema()
+    await prepare_store(settings.discovery_embedding_dims)
     set_adapters(Adapters.from_settings(settings))
     tasks = [
         asyncio.create_task(_startup_sync()),
@@ -56,6 +58,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(studio.startup_apply()),
         asyncio.create_task(keys.sweep_loop()),
     ]
+    if settings.discovery_enabled:
+        tasks += [asyncio.create_task(discovery.index_loop()), asyncio.create_task(discovery.retention_loop())]
     yield
     for t in tasks:
         t.cancel()
@@ -86,6 +90,7 @@ def create_app() -> FastAPI:
         misc.router,
         providers.router,
         keys.router,
+        discovery.router,
     ):
         app.include_router(r)
 
@@ -101,6 +106,9 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def studio_prefix(request: Request, call_next):  # type: ignore[no-untyped-def]
         path = request.scope["path"]
+        # Legal discovery is console-only: never reachable through Studio's host.
+        if path.startswith("/loom-api/discovery"):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
         if path.startswith("/loom-api/"):
             request.scope["path"] = "/api/" + path[len("/loom-api/") :]
         return await call_next(request)

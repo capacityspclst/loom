@@ -364,6 +364,7 @@ flowchart LR
 | Workspace owner | Manage members, submit agents for approval, see workspace cost. |
 | Reviewer | Approve or reject agents, tools and model access requests. |
 | Platform admin | Manage catalogs, gateway models, policies, custom components. |
+| Compliance officer | Legal discovery: search, review, hold and export prompt records ([legal-discovery.md](legal-discovery.md)). Not included in Platform admin. |
 
 - **Least privilege for agents.** Each published agent has its own gateway key, its own scoped tool connections, and only the knowledge collections it was approved for.
 
@@ -389,6 +390,7 @@ flowchart LR
 ### 5.5 Audit and monitoring
 
 - Every LLM call (who, which agent, which model, tokens, cost) in LiteLLM logs and Langfuse.
+- Every prompt and response in the Platform API's own hash-chained record store, with retention and legal holds, for legal discovery ([ADR-0009](adr/0009-legal-discovery-record-store.md)).
 - Every lifecycle and admin action in the platform audit log.
 - Every tool invocation traced in Langfuse.
 - Logs shipped to the organization's SIEM.

@@ -12,6 +12,7 @@
   (dict "name" "loom-workspace-owner" "description" "Manage workspace members, submit agents for approval, see cost")
   (dict "name" "loom-reviewer" "description" "Approve or reject agents, tools and model access")
   (dict "name" "loom-platform-admin" "description" "Manage catalogs, gateway models, policies and custom components")
+  (dict "name" .Values.platform.discovery.role "description" "Search, hold and export prompt records (legal discovery)")
 }}
 {{- $groups := list
   (dict "name" "loom-viewers" "path" "/loom-viewers" "realmRoles" (list "loom-viewer"))
@@ -19,6 +20,7 @@
   (dict "name" "loom-workspace-owners" "path" "/loom-workspace-owners" "realmRoles" (list "loom-viewer" "loom-builder" "loom-workspace-owner"))
   (dict "name" "loom-reviewers" "path" "/loom-reviewers" "realmRoles" (list "loom-viewer" "loom-reviewer"))
   (dict "name" "loom-platform-admins" "path" "/loom-platform-admins" "realmRoles" (list "loom-viewer" "loom-builder" "loom-workspace-owner" "loom-reviewer" "loom-platform-admin"))
+  (dict "name" .Values.platform.discovery.group "path" (printf "/%s" .Values.platform.discovery.group) "realmRoles" (list .Values.platform.discovery.role))
 }}
 {{- $groupsMapper := dict "name" "groups" "protocol" "openid-connect" "protocolMapper" "oidc-group-membership-mapper" "config" (dict "full.path" "false" "claim.name" "groups" "id.token.claim" "true" "access.token.claim" "true" "userinfo.token.claim" "true") }}
 {{- $rolesMapper := dict "name" "realm-roles" "protocol" "openid-connect" "protocolMapper" "oidc-usermodel-realm-role-mapper" "config" (dict "multivalued" "true" "claim.name" "roles" "id.token.claim" "true" "access.token.claim" "true" "userinfo.token.claim" "true" "jsonType.label" "String") }}

@@ -76,6 +76,22 @@ class Settings(BaseSettings):
     agent_default_tpm: int = 0
     agent_default_rpm: int = 0
 
+    # Legal discovery (prompt records, holds, export). Only people with one of
+    # discovery_roles can use it; platform admins don't get it automatically.
+    discovery_enabled: bool = True
+    discovery_roles: list[str] = Field(default_factory=lambda: ["loom-compliance"])
+    # Days a prompt record's content is kept. 0 = keep forever. Records under
+    # an active legal hold are never purged.
+    discovery_retention_days: int = 365
+    discovery_retention_interval_hours: float = 6.0
+    # Topic search: embedding alias on the gateway and its vector size (bge-m3: 1024).
+    discovery_embedding_alias: str = "embed-default"
+    discovery_embedding_dims: int = 1024
+    discovery_embedding_batch: int = 16
+    # Characters of a record embedded for topic search (bge-m3 reads ~8k tokens).
+    discovery_embedding_chars: int = 6000
+    discovery_export_max_records: int = 5000
+
     console_dir: str = "/app/console"
 
 
