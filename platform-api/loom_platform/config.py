@@ -130,6 +130,9 @@ class Settings(BaseSettings):
     langfuse_secret_key: str = ""
     # Calls each shadow test replays per minute at most
     shadow_calls_per_minute: int = 20
+    # AIOps copilot: the chat alias it asks by default (a local alias keeps
+    # Loom's operational data on site; the console can change it)
+    copilot_alias: str = "agent-default"
 
     # Policies: the OPA server (a sidecar) that runs them. Empty runs them
     # in-process on rego-cpp (development and tests).

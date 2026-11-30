@@ -973,3 +973,45 @@ export interface PackCheck {
   on_record: boolean;
   ok: boolean;
 }
+
+// ---------------------------------------------------------------- AIOps copilot
+export interface CopilotOverview {
+  settings: { alias: string; connection_id: string };
+  aliases: string[];
+  servicenow: { id: string; name: string; ready: boolean }[];
+  suggestions: string[];
+  traces_url: string;
+}
+
+export interface CopilotIncident {
+  short_description: string;
+  description: string;
+  urgency: "1" | "2" | "3";
+}
+
+export interface CopilotAnswer {
+  answer: string;
+  steps: { tool: string; args: Record<string, unknown>; summary: string }[];
+  incident: CopilotIncident | null;
+  alias: string;
+  trace_id: string;
+}
+
+// ---------------------------------------------------------------- My AI
+export interface MyAi {
+  username: string;
+  days: number;
+  usage: {
+    calls: number;
+    spend_usd: number;
+    tokens: number;
+    by_day: { day: string; calls: number; spend_usd: number }[];
+    by_model: { alias: string; provider: string; calls: number; spend_usd: number }[];
+    by_app: { name: string; kind: "agent" | "key" | "direct"; calls: number; spend_usd: number }[];
+  };
+  keys: { name: string; hint: string; status: string; models: string[]; budget_usd: number; budget_duration: string; spent_30d_usd: number; expires_at: string | null }[];
+  policies: { name: string; description: string; mode: "enforce" | "monitor"; points: string[] }[];
+  decisions: { at: string; policy: string; mode: string; action: "deny" | "redact"; reasons: string[]; model: string; target: string }[];
+  apps: { name: string; status: string; label: string; last_seen: string | null; note: string }[];
+  record: { enabled: boolean; retention_days: number };
+}

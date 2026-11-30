@@ -275,6 +275,97 @@ main {
   background: hsl(var(--primary) / 0.06);
 }
 
+/* ---------- Ask Loom (copilot) and My AI */
+.suggestion {
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.suggestion:hover {
+  border-color: hsl(var(--primary) / 0.6);
+}
+.copilot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.copilot-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bubble {
+  padding: 10px 14px;
+  border-radius: calc(var(--radius) * 1.5);
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+.bubble-user {
+  align-self: flex-end;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.bubble-answer {
+  align-self: flex-start;
+  background: hsl(var(--muted));
+}
+.copilot-input {
+  display: flex;
+  gap: 8px;
+}
+.copilot-input input {
+  flex: 1;
+  min-width: 0;
+}
+.linkish {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: hsl(var(--primary));
+  cursor: pointer;
+}
+.incident-draft {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.day-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 96px;
+}
+.day-bar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+.day-bar > div {
+  width: 100%;
+  background: hsl(var(--primary) / 0.75);
+  border-radius: 2px 2px 0 0;
+}
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* ---------- tables */
 .table-wrap {
   overflow-x: auto;
