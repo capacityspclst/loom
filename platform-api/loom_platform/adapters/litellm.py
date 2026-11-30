@@ -52,6 +52,12 @@ class LiteLLM:
             raise GatewayError(f"The gateway refused {method} {path}: {r.status_code} {r.text[:300]}")
         return r.json() if r.content else None
 
+    # ---- embeddings (legal discovery topic search)
+    async def embed(self, model: str, inputs: list[str]) -> list[list[float]]:
+        data = await self._call("POST", "/v1/embeddings", json={"model": model, "input": inputs})
+        items = sorted((data or {}).get("data") or [], key=lambda d: d.get("index", 0))
+        return [list(map(float, d["embedding"])) for d in items]
+
     # ---- health
     async def ready(self) -> dict[str, Any]:
         return await self._call("GET", "/health/readiness")

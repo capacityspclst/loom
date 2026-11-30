@@ -47,6 +47,7 @@ export interface Me {
   name: string;
   roles: string[];
   is_admin: boolean;
+  is_compliance: boolean;
   studio_url: string;
   gateway_url: string;
   version: string;

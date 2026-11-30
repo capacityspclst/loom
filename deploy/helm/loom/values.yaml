@@ -296,6 +296,27 @@ platform:
   # the console's Studio page; this only sets the starting point. Example:
   #   studioCatalog: {components: [ChatInput, ChatOutput, Agent], templates: [ask_your_documents]}
   studioCatalog: {}
+  # Legal discovery: search, review, hold and export every prompt and response
+  # that went through the gateway. The gateway copies each call into the
+  # Platform API's own PostgreSQL database (append-only, hash-chained); Langfuse
+  # is not the record. Only members of `group` (realm role `role`) can use it.
+  # Platform admins do NOT get it automatically: add named people to the group.
+  discovery:
+    enabled: true
+    role: loom-compliance
+    group: loom-compliance-officers
+    # Days a record's content is kept. 0 = forever. Records under an active
+    # legal hold are never purged; purged records keep their hashes.
+    retentionDays: 365
+    retentionIntervalHours: 6
+    # Topic search embeds records with this gateway alias. embeddingDims must
+    # match the model (bge-m3 and Qwen3-Embedding-0.6B: 1024).
+    embeddingAlias: embed-default
+    embeddingDims: 1024
+    # Record embedding calls too (document chunks being indexed). Off: high
+    # volume, little discovery value.
+    recordEmbeddingCalls: false
+    exportMaxRecords: 5000
   resources:
     requests: { cpu: 50m, memory: 192Mi }
     limits: { memory: 512Mi }
