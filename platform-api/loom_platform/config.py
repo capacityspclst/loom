@@ -61,8 +61,12 @@ class Settings(BaseSettings):
     vllm_cache_size: str = "100Gi"
     gpu_resource: str = "nvidia.com/gpu"
 
-    # Components probed by the health page: JSON list of {name, url, kind}
+    # Components probed by the health page: JSON list of {name, url, kind, component}
     health_targets: str = "[]"
+    # Health page service actions (restart). Admins only, always audited.
+    service_actions_enabled: bool = True
+    # Components (app.kubernetes.io/component) that can't be restarted from the console
+    service_restart_protected: list[str] = Field(default_factory=list)
     # Initial gateway setup from the chart values (JSON), applied once.
     seed: str = "{}"
 
