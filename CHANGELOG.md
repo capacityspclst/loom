@@ -1,0 +1,67 @@
+# Changelog
+
+Every Loom release, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). While Loom is below 1.0, a minor version (0.x.0) can change settings or APIs; the notes say when an upgrade needs a step from you.
+
+The Loom Admin Console shows this history on its **Releases** page, and the version you're running at the bottom of the sidebar. How to cut a release: [docs/runbooks/releasing.md](docs/runbooks/releasing.md).
+
+`(#n)` is the pull request that made the change.
+
+## Unreleased
+
+## 0.3.0 - 2026-11-30 · Observability and operations
+
+End-to-end tracing on OpenTelemetry with Grafana and AIOps destinations, a Health page to see and restart every service, and the fixes found running 0.2.0 on the DGX Spark.
+
+### Added
+
+- **OpenTelemetry tracing** across the gateway, Studio, the Platform API and the Connector Hub, through one OpenTelemetry Collector. Audit records carry a `trace_id`, and Platform API responses return `X-Loom-Trace-Id`. (#4)
+- **Grafana stack** in three tiers: `minimal` (Prometheus, Alertmanager, Grafana, the default), `standard` (adds Loki and Tempo) and `off`. Grafana signs in through Loom, and ships with overview, agents and connectors, and models and cost dashboards. (#4)
+- **SLOs and alerts**: recording rules, multi-window burn-rate alerts, and agent, model, connector, vLLM, budget and spend-spike alerts, with promtool tests. (#4)
+- **AIOps destinations** on the new **Observability** page: OTLP, Grafana Cloud, Azure Monitor, Splunk, Datadog and Dynatrace, plus alerts to ServiceNow Event Management, PagerDuty, Microsoft Teams or a webhook. Each is tested before it's saved. (#4)
+- **Redaction** in the operations pipeline: no prompt or response content, emails, card numbers, tokens and keys masked, and people shown only as a pseudonymous id. (#4)
+- **Health page**: one row per service with status, ready pods, health endpoint latency, version, memory and restarts, the pods and recent Kubernetes events behind each one, and an audited rolling **Restart** that asks for a reason. (#9)
+- **Tools** links in the console sidebar to Studio, the LiteLLM admin UI, Grafana, Langfuse and Keycloak, for the tools that are installed. (#9)
+- **Admin console** link in Studio's header for admins and compliance officers. (#9)
+- **Releases** page in the console and this changelog.
+
+### Fixed
+
+- Studio dropped the Loom Model to Agent link in starter templates. Templates now set the selected output, and CI fails on the problem. (#8)
+- The Keys page showed a gateway error and $0 spend, because LiteLLM v1.111 refuses large `/key/list` pages. (#8)
+- Prompt records stored tool calls as Python text instead of JSON. (#8)
+- A matter's audit trail in Legal discovery missed record views, holds and integrity checks. (#8)
+- `bootstrap.sh` didn't roll the Loom pods after rebuilding their image. (#8)
+
+### Upgrade notes
+
+- The Platform API image tag is now `0.3.0`. `make up` builds it for you; on other clusters, build and push it before upgrading the chart.
+- The observability stack is on by default at the `minimal` tier. Set `observability.tier: off` to keep only the collector.
+
+## 0.2.0 - 2026-11-30 · Cloud models, legal discovery and Connector Hub
+
+Frontier models from 12 cloud providers behind the same aliases, central key management in dollars, a tamper-evident record of every prompt for compliance officers, and governed connections to business systems.
+
+### Added
+
+- **Cloud LLM providers** (Models → Cloud providers): Anthropic, OpenAI, Azure OpenAI, AWS Bedrock, Google Vertex AI, Gemini API, Databricks, Groq, Mistral, xAI, OpenRouter and any OpenAI-compatible endpoint. Credentials are encrypted and write-only, connections are tested before use, and discovered models go behind new or existing aliases. (#5)
+- **Keys and budgets** (Gateway → Keys and budgets): issue keys scoped to aliases with dollar budgets per day, week or month, rate limits and expiry; block, rotate with a grace period, revoke, and see each key's activity. Workspace budgets too. (#5)
+- **Legal discovery** for compliance officers: a hash-chained record of every prompt and response, search by person, key, agent, model, date, words or topic, legal holds, retention, and a signed export with chain of custody. Every action is audited against a matter. (#6)
+- **`loom-compliance` role**. Platform admins don't get it automatically, and compliance-only users see only Legal discovery. (#6)
+- **Connector Hub** and the **Connections** page: Microsoft Entra ID, ServiceNow, Workday, Salesforce, any REST API and any external MCP server, with approved actions, an allow-changes switch, workspace scoping and rate limits. Every call is logged. (#7)
+- **Connections as MCP servers** for any MCP client, and the **Loom Connector** component that gives agents a connection's actions as tools. (#7)
+- **IT help desk** starter template that uses ServiceNow and Entra ID. (#7)
+
+## 0.1.0 - 2026-11-30 · Foundations and MVP
+
+The first runnable Loom: one Helm chart from a laptop to the DGX Spark, single sign-in into a themed, locked-down Studio, and the Loom Admin Console.
+
+### Added
+
+- **Architecture and phased plan**, the Loom name, and ADRs 0001 to 0005. (#1)
+- **One Helm chart** with `personal` (k3d), `dgx-spark` (k3s with NVIDIA GPUs, detected automatically) and `enterprise` (AKS or any cluster) profiles, and `make up` for a one-command install. (#2)
+- **Keycloak** sign-in with local accounts, five roles and groups, and Entra ID as an opt-in broker. (#2)
+- **LiteLLM gateway** with model aliases, and local models on Ollama and vLLM. (#2)
+- **Loom Studio** on Langflow with single sign-in, the Indigo Thread theme, Loom Model, Loom Knowledge and Loom Agent Call components, an approved component catalog, five starter templates and **Publish**. (#3)
+- **Platform API** with admin adapters for LiteLLM, Keycloak, Langflow, Ollama and Kubernetes, desired state, an audit log, and per-agent gateway keys. (#3)
+- **Loom Admin Console** with Health, Models, Gateway, Studio catalog, Users and workspaces, and Activity pages. (#3)
+- **CI**: chart lint and schema validation, Platform API tests, the console build, a template catalog check and a k3d smoke test. (#2, #3)

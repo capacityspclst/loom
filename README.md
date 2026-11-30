@@ -2,7 +2,7 @@
 
 A themed, low-code/no-code platform for building AI agents and multi-agent ecosystems, so citizen developers can create powerful agents inside secure, governed guardrails.
 
-> **Status:** planning. This repository currently contains the architecture and phased MVP plan. No code yet.
+> **Status:** 0.3.0, a working POC on k3d and the NVIDIA DGX Spark. See [CHANGELOG.md](CHANGELOG.md) for what's in each release.
 
 ## What it is
 
@@ -39,6 +39,8 @@ flowchart LR
 | [docs/architecture.md](docs/architecture.md) | Goals, technology choices, component diagram, components, security model, frontend strategy, deployment profiles (local and AKS), open questions |
 | [docs/mvp-plan.md](docs/mvp-plan.md) | Six delivery phases with scope and exit checks |
 | [docs/adr/](docs/adr/) | Architecture decision records |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes and version history, newest first (also on the admin console's **Releases** page) |
+| [docs/runbooks/releasing.md](docs/runbooks/releasing.md) | How to add release notes and cut a release |
 
 ## Roadmap
 
