@@ -139,6 +139,25 @@ table {
   flex: none;
 }
 
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 14px;
+}
+.nav-group-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground));
+  padding: 4px 10px;
+}
+.nav-link {
+  font-size: 0.9rem;
+  font-weight: 400;
+  justify-content: space-between;
+}
+
 .sidebar-foot {
   margin-top: auto;
   border-top: 1px solid hsl(var(--border));

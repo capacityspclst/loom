@@ -28,7 +28,51 @@ async def me(who: Principal = Depends(current_principal), settings: Settings = D
         "studio_url": settings.studio_public_url,
         "gateway_url": settings.gateway_public_url,
         "version": __version__,
+        # Admins get links to the underlying tools' own UIs
+        "tools": tools(settings) if who.has(settings.admin_role) else [],
     }
+
+
+def tools(settings: Settings) -> list[dict[str, str]]:
+    """The UIs of the components Loom is built from, for when an admin needs
+    more than the console offers. Only those installed (with a public URL)."""
+
+    def url(base: str, path: str = "") -> str:
+        return base.rstrip("/") + path if base else ""
+
+    out = [
+        {
+            "id": "studio",
+            "name": "Studio (Langflow)",
+            "description": "The visual agent builder.",
+            "url": url(settings.studio_public_url),
+        },
+        {
+            "id": "gateway",
+            "name": "Gateway (LiteLLM)",
+            "description": "LiteLLM's own admin UI: keys, spend logs and models. Sign in as admin with the master key.",
+            "url": url(settings.gateway_public_url, "/ui"),
+        },
+        {
+            "id": "grafana",
+            "name": "Dashboards (Grafana)",
+            "description": "Metrics, logs and traces for every service.",
+            "url": url(settings.grafana_public_url),
+        },
+        {
+            "id": "traces",
+            "name": "Traces (Langfuse)",
+            "description": "Agent runs, prompts and model calls.",
+            "url": url(settings.traces_public_url),
+        },
+        {
+            "id": "keycloak",
+            "name": "Sign-in admin (Keycloak)",
+            "description": "Keycloak's admin console for advanced identity settings. Sign in as kcadmin.",
+            "url": url(settings.auth_public_url, f"/admin/master/console/#/{settings.keycloak_realm}"),
+        },
+    ]
+    return [t for t in out if t["url"]]
 
 
 @router.get("/api/audit")

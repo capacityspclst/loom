@@ -49,6 +49,7 @@ export interface Me {
   is_admin: boolean;
   is_compliance: boolean;
   studio_url: string;
+  tools?: { id: string; name: string; description: string; url: string }[];
   gateway_url: string;
   version: string;
 }

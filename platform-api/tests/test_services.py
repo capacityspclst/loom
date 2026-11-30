@@ -351,3 +351,12 @@ async def test_events_for_a_service_and_its_pods(client):
     assert [e["reason"] for e in got] == ["ScalingReplicaSet", "BackOff"]
     assert (await client.get("/api/health/services/other-app/events", headers=ADMIN)).status_code == 404
     assert (await client.get("/api/health/services/loom-litellm/events", headers=BUILDER)).status_code == 403
+
+
+async def test_admins_get_links_to_installed_tools(client):
+    tools = (await client.get("/api/me", headers=ADMIN)).json()["tools"]
+    ids = [t["id"] for t in tools]
+    assert ids == ["studio", "gateway", "keycloak"]  # no Grafana or Langfuse URL configured
+    assert next(t for t in tools if t["id"] == "gateway")["url"].endswith("/ui")
+    assert "/admin/master/console/#/loom" in tools[-1]["url"]
+    assert (await client.get("/api/me", headers=BUILDER)).json()["tools"] == []
