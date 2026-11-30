@@ -8,6 +8,16 @@ The Loom Admin Console shows this history on its **Releases** page, and the vers
 
 ## Unreleased
 
+### Added
+
+- **AI estate** page: find every AI app people use, sanctioned or not, and decide what to do about each one. Loom scans an Entra ID connection (enterprise apps, consent grants and, with Entra ID P1 or P2, sign-ins) and imports proxy, firewall or DNS log exports. It recognises about 40 AI apps and flags unknown apps whose names look like AI. Each app gets a risk score with reasons, the people using it, and a decision: **move behind Loom** (issues a gateway key and shows the setup steps for the OpenAI and Anthropic SDKs, Claude Code and Cursor), **sanction**, **block** (optionally turning off its sign-in in Entra ID) or **ignore**. ([docs](docs/ai-estate.md), ADR-0011) (#13)
+- **Turn off an enterprise app's sign-in**, a new write action on the Microsoft Entra ID connector. (#13)
+- The mock SaaS tenant has AI apps, consent grants and a week of sign-ins to try the AI estate page. (#13)
+
+### Upgrade notes
+
+- To scan Entra ID, give the Entra ID connection's app registration `Application.Read.All` and `DelegatedPermissionGrant.Read.All`, and `AuditLog.Read.All` for sign-ins. To block from Loom, add `Application.ReadWrite.All` and approve the new action ([connector guide](docs/connectors/microsoft-graph.md)).
+
 ## 0.3.0 - 2026-11-30 · Observability and operations
 
 End-to-end tracing on OpenTelemetry with Grafana and AIOps destinations, a Health page to see and restart every service, and the fixes found running 0.2.0 on the DGX Spark.

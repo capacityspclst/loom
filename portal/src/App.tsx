@@ -3,6 +3,7 @@ import { api, type Me } from "./api";
 import Activity from "./pages/Activity";
 import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
+import Estate from "./pages/Estate";
 import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
 import Models from "./pages/Models";
@@ -12,7 +13,7 @@ import Studio from "./pages/Studio";
 import Users from "./pages/Users";
 import { Alert } from "./ui";
 
-type PageId = "health" | "models" | "gateway" | "studio" | "connections" | "observability" | "users" | "activity" | "discovery" | "releases";
+type PageId = "health" | "estate" | "models" | "gateway" | "studio" | "connections" | "observability" | "users" | "activity" | "discovery" | "releases";
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -22,6 +23,7 @@ const icon = (d: string) => (
 
 const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "health", label: "Health", icon: icon("M3 12h4l3-8 4 16 3-8h4") },
+  { id: "estate", label: "AI estate", icon: icon("M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17") },
   { id: "models", label: "Models", icon: icon("M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4") },
   { id: "gateway", label: "Gateway", icon: icon("M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3") },
   { id: "studio", label: "Studio", icon: icon("M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z") },
@@ -139,6 +141,7 @@ export default function App() {
         {pages.includes(page) && (
           <>
             {page === "health" && <Health />}
+            {page === "estate" && <Estate />}
             {page === "models" && <Models />}
             {page === "gateway" && <Gateway />}
             {page === "studio" && <Studio />}

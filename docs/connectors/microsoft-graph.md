@@ -9,6 +9,7 @@ People and groups for agents: "who is Sam's manager", "is Riley in the VPN group
 3. Under **API permissions**, add these Microsoft Graph **application** permissions, then grant admin consent:
    - Read actions: `User.Read.All` and `GroupMember.Read.All`.
    - Only if you'll allow changes: `GroupMember.ReadWrite.All`. Prefer limiting changes to a few groups with role-assignable groups or administrative units.
+   - For the [AI estate](../ai-estate.md) scan: `Application.Read.All` and `DelegatedPermissionGrant.Read.All`, plus `AuditLog.Read.All` for sign-in logs (needs Entra ID P1 or P2). To block an AI app's sign-in from Loom: `Application.ReadWrite.All`.
 4. Note the **Directory (tenant) ID** and the **Application (client) ID**.
 
 ## In Loom

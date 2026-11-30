@@ -70,8 +70,64 @@ def _graph_users() -> dict[str, dict[str, Any]]:
     return out
 
 
+# Enterprise apps in the tenant: a few AI apps (some unsanctioned) among ordinary SaaS.
+SERVICE_PRINCIPALS = [
+    # id, appId, name, publisher
+    ("sp-3001", "a-chatgpt", "ChatGPT", "OpenAI"),
+    ("sp-3002", "a-otter", "Otter.ai", "Otter.ai"),
+    ("sp-3003", "a-cursor", "Cursor", "Anysphere"),
+    ("sp-3004", "a-notetaker", "Acme Notetaker AI", "Acme Labs"),
+    ("sp-3005", "a-zoom", "Zoom", "Zoom Video Communications"),
+    ("sp-3006", "a-slack", "Slack", "Slack Technologies"),
+    ("sp-3007", "a-grammarly", "Grammarly", "Grammarly"),
+]
+# clientId, consentType, principal (user id), scope
+GRANTS = [
+    ("sp-3002", "Principal", "u-1004", "openid profile User.Read Calendars.Read OnlineMeetings.Read offline_access"),
+    ("sp-3002", "Principal", "u-1005", "openid profile User.Read Calendars.Read offline_access"),
+    ("sp-3001", "Principal", "u-1005", "openid profile email"),
+    ("sp-3003", "Principal", "u-1003", "openid profile email"),
+    ("sp-3004", "AllPrincipals", None, "openid profile Mail.Read Files.Read.All"),
+    ("sp-3005", "AllPrincipals", None, "openid profile User.Read"),
+]
+# Sign-ins over the last week: (appId, upn, days ago, count)
+SIGN_INS = [
+    ("a-chatgpt", "riley.novak", 1, 6),
+    ("a-chatgpt", "morgan.lee", 2, 3),
+    ("a-chatgpt", "casey.okafor", 4, 2),
+    ("a-otter", "morgan.lee", 1, 4),
+    ("a-otter", "riley.novak", 3, 2),
+    ("a-cursor", "sam.rivera", 0, 9),
+    ("a-zoom", "avery.chen", 1, 5),
+    ("a-slack", "jordan.patel", 0, 12),
+    ("a-grammarly", "casey.okafor", 2, 1),
+]
+
+
 def _initial() -> dict[str, Any]:
     return {
+        "service_principals": {
+            sid: {
+                "id": sid,
+                "appId": app,
+                "displayName": name,
+                "publisherName": pub,
+                "accountEnabled": True,
+                "servicePrincipalType": "Application",
+            }
+            for sid, app, name, pub in SERVICE_PRINCIPALS
+        },
+        "grants": [
+            {
+                "id": f"grant-{n}",
+                "clientId": c,
+                "consentType": t,
+                "principalId": p,
+                "resourceId": "sp-graph",
+                "scope": scope,
+            }
+            for n, (c, t, p, scope) in enumerate(GRANTS, 1)
+        ],
         "users": _graph_users(),
         "groups": {
             "g-2001": {
@@ -464,6 +520,75 @@ async def g_remove_member(gid: str, uid: str, authorization: str = Header(defaul
         raise HTTPException(404, "The member is not in the group.")
     g["_members"].remove(uid)
     return Response(status_code=204)
+
+
+def _paged(items: list[dict[str, Any]], request: Request, size: int) -> dict[str, Any]:
+    """Graph-style paging with an absolute @odata.nextLink (skiptoken = offset)."""
+    start = int(request.query_params.get("$skiptoken") or 0)
+    body: dict[str, Any] = {"value": items[start : start + size]}
+    if start + size < len(items):
+        params = {k: v for k, v in request.query_params.items() if k != "$skiptoken"}
+        params["$skiptoken"] = str(start + size)
+        body["@odata.nextLink"] = str(request.url.replace_query_params(**params))
+    return body
+
+
+@app.get("/graph/v1.0/servicePrincipals")
+async def g_service_principals(request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    items = [_public(sp, request.query_params.get("$select", "")) for sp in DB["service_principals"].values()]
+    return _paged(items, request, 4)  # small pages so paging is exercised
+
+
+@app.patch("/graph/v1.0/servicePrincipals/{sid}", status_code=204)
+async def g_update_service_principal(sid: str, request: Request, authorization: str = Header(default="")) -> Response:
+    _require("graph", authorization)
+    sp = DB["service_principals"].get(sid)
+    if sp is None:
+        raise HTTPException(404, f"Resource '{sid}' does not exist.")
+    body = await request.json()
+    if "accountEnabled" in body:
+        sp["accountEnabled"] = bool(body["accountEnabled"])
+    return Response(status_code=204)
+
+
+@app.get("/graph/v1.0/oauth2PermissionGrants")
+async def g_grants(request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    return _paged(list(DB["grants"]), request, 100)
+
+
+@app.get("/graph/v1.0/auditLogs/signIns")
+async def g_sign_ins(request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    if DB.get("deny_sign_ins"):  # tenants without Entra ID P1/P2 or AuditLog.Read.All
+        raise HTTPException(403, "Insufficient privileges to complete the operation.")
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    names = {sp["appId"]: sp["displayName"] for sp in DB["service_principals"].values()}
+    rows = []
+    for app_id, upn, days_ago, count in SIGN_INS:
+        for i in range(count):
+            at = now - timedelta(days=days_ago, hours=i)
+            rows.append(
+                {
+                    "id": f"si-{app_id}-{upn}-{i}",
+                    "createdDateTime": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "userPrincipalName": f"{upn}@{DOMAIN}",
+                    "userId": next(
+                        (u["id"] for u in DB["users"].values() if u["userPrincipalName"].startswith(upn)), ""
+                    ),
+                    "appId": app_id,
+                    "appDisplayName": names.get(app_id, app_id),
+                    "status": {"errorCode": 0},
+                }
+            )
+    m = re.search(r"createdDateTime ge (\S+)", request.query_params.get("$filter", ""))
+    if m:
+        rows = [r for r in rows if r["createdDateTime"] >= m.group(1)]
+    rows.sort(key=lambda r: r["createdDateTime"], reverse=True)
+    return _paged(rows, request, 20)
 
 
 # ------------------------------------------------------------- ServiceNow
