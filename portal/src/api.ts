@@ -599,3 +599,90 @@ export interface UsageOverview {
   sources: UsageSource[];
   kinds: Record<UsageKind, string>;
 }
+
+// ---------------------------------------------------------------- AI ledger
+export type LedgerCategory = "gateway" | "gpu" | "outside" | "seats";
+export type LedgerMatch = "workspace" | "user" | "key" | "agent" | "outside_principal" | "outside_source" | "seat_plan";
+
+export interface LedgerLine {
+  category: LedgerCategory;
+  service: string;
+  provider: string;
+  model: string;
+  who: string;
+  workspace?: string;
+  description?: string;
+  idle?: boolean;
+  quantity: number;
+  unit: "tokens" | "seats";
+  requests: number;
+  cost_usd: number;
+  cost_centre: string;
+}
+
+export interface LedgerCentreTotals {
+  id: string;
+  name: string;
+  code: string;
+  owner: string;
+  gateway: number;
+  gpu: number;
+  outside: number;
+  seats: number;
+  total_usd: number;
+}
+
+export interface SeatPlan {
+  id: string;
+  name: string;
+  vendor: string;
+  estate_app_id: string;
+  seats: number;
+  active_seats: number | null;
+  price_per_seat_usd: number;
+  cost_centre_id: string;
+  starts_on: string;
+  ends_on: string;
+  notes: string;
+}
+
+export interface Ledger {
+  month: string;
+  period: { from: string; to: string };
+  totals: {
+    total_usd: number;
+    gateway_usd: number;
+    gpu_usd: number;
+    outside_usd: number;
+    seats_usd: number;
+    unallocated_usd: number;
+    allocated_share: number | null;
+    idle_seats_usd: number;
+    idle_gpu_usd: number;
+  };
+  unit_costs: {
+    gateway_cloud_per_million_tokens: number | null;
+    local_per_million_tokens: number | null;
+    outside_per_million_tokens: number | null;
+  };
+  by_cost_centre: LedgerCentreTotals[];
+  gpu: { server_id: string; server: string; monthly_usd: number; accrued_usd: number; tokens: number; usd_per_million_tokens: number | null }[];
+  seats: (SeatPlan & { idle_seats: number | null; cost_usd: number; idle_cost_usd: number | null; cost_centre: string })[];
+  reconciliation: {
+    vendor: string;
+    invoices: { id: string; vendor: string; amount_usd: number; reference: string; notes: string }[];
+    invoiced_usd: number;
+    measured_usd: number;
+    difference_usd: number;
+    difference_pct: number | null;
+  }[];
+  lines: LedgerLine[];
+  line_count: number;
+  unallocated_top: { match: LedgerMatch; value: string; cost_usd: number }[];
+  cost_centres: { id: string; name: string; code: string; owner: string }[];
+  rules: { id: string; cost_centre_id: string; match: LedgerMatch; pattern: string; position: number }[];
+  matches: Record<LedgerMatch, string>;
+  seat_plans: SeatPlan[];
+  servers: { id: string; name: string; kind: string; monthly_usd: number; notes: string }[];
+  estate_apps: { id: string; name: string }[];
+}

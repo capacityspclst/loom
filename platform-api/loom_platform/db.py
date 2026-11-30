@@ -510,6 +510,80 @@ class UsageRow(Base):
     cost_known: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class CostCentre(Base):
+    """Who pays for AI use: a cost centre or department in the company's books."""
+
+    __tablename__ = "cost_centres"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    # The code finance uses (ERP or general ledger), shown in exports
+    code: Mapped[str] = mapped_column(String(100), default="")
+    owner: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CostRule(Base):
+    """Charge matching use to a cost centre. The first matching rule wins."""
+
+    __tablename__ = "cost_rules"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    cost_centre_id: Mapped[str] = mapped_column(String(60), index=True)
+    # workspace | user | key | agent | outside_principal | outside_source | seat_plan
+    match: Mapped[str] = mapped_column(String(30))
+    # Exact value or a wildcard pattern (sales-*), case-insensitive
+    pattern: Mapped[str] = mapped_column(String(300))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SeatPlan(Base):
+    """A per-seat AI subscription (ChatGPT Enterprise, Microsoft 365 Copilot, ...)."""
+
+    __tablename__ = "seat_plans"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    vendor: Mapped[str] = mapped_column(String(100), default="")
+    # The AI estate app it pays for, if any
+    estate_app_id: Mapped[str] = mapped_column(String(100), default="")
+    seats: Mapped[int] = mapped_column(Integer, default=0)
+    # People who used it in the last 30 days, when known (for idle seats)
+    active_seats: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    price_per_seat_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    # Empty: charged by cost rules on the plan's name, else unallocated
+    cost_centre_id: Mapped[str] = mapped_column(String(60), default="")
+    # YYYY-MM-DD; empty means open-ended
+    starts_on: Mapped[str] = mapped_column(String(10), default="")
+    ends_on: Mapped[str] = mapped_column(String(10), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LedgerInvoice(Base):
+    """What a vendor actually billed for a month, to reconcile with what Loom measured."""
+
+    __tablename__ = "ledger_invoices"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    vendor: Mapped[str] = mapped_column(String(100))
+    # YYYY-MM
+    month: Mapped[str] = mapped_column(String(7), index=True)
+    amount_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    reference: Mapped[str] = mapped_column(String(200), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class GpuCost(Base):
+    """What a model server costs per month: amortised hardware, power and hosting."""
+
+    __tablename__ = "gpu_costs"
+    server_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    monthly_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    updated_by: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 
