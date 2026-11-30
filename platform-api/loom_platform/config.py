@@ -123,6 +123,14 @@ class Settings(BaseSettings):
     # Public Keycloak URL, for the redirect URI shown in the Entra ID wizard
     auth_public_url: str = "http://auth.loom.localtest.me"
 
+    # Langfuse, for shadow-test scores (shown next to the gateway's traces).
+    # Empty: scores stay in Loom only.
+    langfuse_host: str = ""
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    # Calls each shadow test replays per minute at most
+    shadow_calls_per_minute: int = 20
+
     # Policies: the OPA server (a sidecar) that runs them. Empty runs them
     # in-process on rego-cpp (development and tests).
     opa_url: str = ""

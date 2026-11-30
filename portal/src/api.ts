@@ -864,3 +864,64 @@ export interface LeaverCheck {
   sources: string[];
   errors: string[];
 }
+
+// ---------------------------------------------------------------- Savings (shadow tests)
+export interface ShadowResults {
+  samples: number;
+  scored: number;
+  errors: number;
+  quality: number | null;
+  verdicts: { better_or_same: number; acceptable: number; worse: number };
+  avg_cost_current: number;
+  avg_cost_candidate: number;
+  cost_change: number | null;
+  p50_ms_current: number;
+  p50_ms_candidate: number;
+  monthly_calls: number;
+  projected_monthly_saving: number;
+  recommendation: "waiting" | "collecting" | "switch" | "no_saving" | "keep";
+  calls_since_applied: number;
+  estimated_saved_since_applied: number;
+}
+
+export interface ShadowTest {
+  id: string;
+  name: string;
+  source_alias: string;
+  candidate_alias: string;
+  judge_alias: string;
+  sample_rate: number;
+  max_samples: number;
+  workspaces: string[];
+  quality_bar: number;
+  status: "running" | "paused" | "done";
+  message: string;
+  last_run_at: string | null;
+  applied_at: string | null;
+  applied_by: string;
+  created_by: string;
+  created_at: string | null;
+  results: ShadowResults;
+}
+
+export interface ShadowSampleRow {
+  id: number;
+  record_id: string;
+  at: string;
+  workspace: string;
+  score: number | null;
+  verdict: "better_or_same" | "acceptable" | "worse" | "error";
+  reason: string;
+  error: string;
+  cost_current: number;
+  cost_candidate: number;
+  ms_current: number;
+  ms_candidate: number;
+  candidate_answer: string;
+}
+
+export interface SavingsOverview {
+  tests: ShadowTest[];
+  aliases: { name: string; location: "local" | "cloud" | ""; providers: string[]; calls_30d: number; cost_30d: number }[];
+  totals: { projected_monthly_saving: number; saved_since_applied: number; running: number; applied: number };
+}

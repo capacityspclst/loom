@@ -78,6 +78,10 @@ def normalize(kwargs: dict[str, Any], response_obj: Any, start_time: Any, end_ti
     params_meta = (kwargs.get("litellm_params") or {}).get("metadata") or {}
     key_meta = params_meta.get("user_api_key_metadata") or meta.get("user_api_key_metadata") or {}
     requester = meta.get("requester_metadata") or params_meta.get("requester_metadata") or {}
+    # Loom's own shadow-test replays and judge calls (docs/savings.md) are not usage.
+    tags = slo.get("request_tags") or params_meta.get("tags") or []
+    if requester.get("loom_shadow") or params_meta.get("loom_shadow") or "loom-shadow" in tags:
+        return None
     team = str(meta.get("user_api_key_team_id") or "")
     workspace = key_meta.get("loom_workspace") or key_meta.get("workspace") or meta.get("user_api_key_team_alias") or ""
     if not workspace and team.startswith("ws-"):

@@ -358,6 +358,13 @@ spec:
             {{- include "loom.otelEnv" (dict "root" $ "service" "loom-platform-api") | nindent 12 }}
             {{- end }}
             {{- end }}
+            {{- if .Values.langfuse.enabled }}
+            # Shadow-test scores go to Langfuse next to the gateway's traces (docs/savings.md).
+            - name: LOOM_LANGFUSE_HOST
+              value: {{ include "loom.langfuseInternalUrl" . | quote }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_LANGFUSE_PUBLIC_KEY" "key" "langfuse-public-key") | nindent 12 }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_LANGFUSE_SECRET_KEY" "key" "langfuse-secret-key") | nindent 12 }}
+            {{- end }}
             {{- if $p.policy.enabled }}
             # Policies run on the OPA sidecar below (docs/policies.md).
             - name: LOOM_OPA_URL

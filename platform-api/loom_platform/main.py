@@ -35,11 +35,13 @@ from .routers import (
     observability,
     policies,
     providers,
+    savings,
     studio,
     tool_sign_in,
     usage,
     users,
 )
+from .routing import shadow
 
 log = logging.getLogger("loom")
 
@@ -86,6 +88,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(keys.sweep_loop()),
         asyncio.create_task(usage.sync_loop()),
         asyncio.create_task(leaver_loop()),
+        asyncio.create_task(shadow.loop()),
     ]
     if settings.discovery_enabled:
         tasks += [asyncio.create_task(discovery.index_loop()), asyncio.create_task(discovery.retention_loop())]
@@ -124,6 +127,7 @@ def create_app() -> FastAPI:
         observability.router,
         policies.router,
         inventory.router,
+        savings.router,
         tool_sign_in.router,
     ):
         app.include_router(r)

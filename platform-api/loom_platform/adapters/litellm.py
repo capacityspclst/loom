@@ -132,6 +132,17 @@ class LiteLLM:
     async def update_team(self, body: dict[str, Any]) -> dict[str, Any]:
         return await self._call("POST", "/team/update", json=body)
 
+    async def chat(self, body: dict[str, Any], timeout: float = 120) -> tuple[dict[str, Any], dict[str, str]]:
+        """One chat completion through the gateway (shadow tests, judging).
+        Returns the body and the response headers (x-litellm-response-cost)."""
+        try:
+            r = await self._client.post("/v1/chat/completions", json=body, timeout=timeout)
+        except httpx.HTTPError as exc:
+            raise GatewayError(f"The gateway did not answer ({exc.__class__.__name__}).") from exc
+        if r.status_code >= 400:
+            raise GatewayError(f"The gateway refused the call: {r.status_code} {_short_error(r.text[:500])}")
+        return r.json(), dict(r.headers)
+
     async def team_info(self, team_id: str) -> dict[str, Any]:
         data = await self._call("GET", "/team/info", params={"team_id": team_id})
         return (data or {}).get("team_info") or {}
