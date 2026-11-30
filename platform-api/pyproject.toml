@@ -21,6 +21,8 @@ dependencies = [
   "opentelemetry-exporter-otlp-proto-http==1.45.2",
   "opentelemetry-instrumentation-fastapi==0.66b2",
   "opentelemetry-instrumentation-httpx==0.66b2",
+  # Decodes OTLP/HTTP protobuf trace exports from other gateways (AI usage)
+  "opentelemetry-proto==1.45.2",
 ]
 
 [project.optional-dependencies]

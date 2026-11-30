@@ -12,6 +12,7 @@ The Loom Admin Console shows this history on its **Releases** page, and the vers
 
 - **AI estate** page: find every AI app people use, sanctioned or not, and decide what to do about each one. Loom scans an Entra ID connection (enterprise apps, consent grants and, with Entra ID P1 or P2, sign-ins) and imports proxy, firewall or DNS log exports. It recognises about 40 AI apps and flags unknown apps whose names look like AI. Each app gets a risk score with reasons, the people using it, and a decision: **move behind Loom** (issues a gateway key and shows the setup steps for the OpenAI and Anthropic SDKs, Claude Code and Cursor), **sanction**, **block** (optionally turning off its sign-in in Entra ID) or **ignore**. ([docs](docs/ai-estate.md), ADR-0011) (#13)
 - **Turn off an enterprise app's sign-in**, a new write action on the Microsoft Entra ID connector. (#13)
+- **AI usage** page: all AI usage and spend across providers and gateways, next to Loom's own, with the share that goes through Loom by cost or tokens, daily, by provider and by the biggest keys, users and apps outside Loom. Sources: **OpenAI** and **Anthropic** organisation usage and cost reports (synced hourly with an admin key), **OpenTelemetry** GenAI spans pushed by another gateway or app to a per-source ingest URL and token, and **CSV** usage exports. When a provider organisation also holds Loom's key, Loom takes its own traffic back out so nothing is counted twice. ([docs](docs/ai-usage.md), ADR-0012) (#14)
 - The mock SaaS tenant has AI apps, consent grants and a week of sign-ins to try the AI estate page. (#13)
 
 ### Changed
@@ -20,6 +21,7 @@ The Loom Admin Console shows this history on its **Releases** page, and the vers
 
 ### Upgrade notes
 
+- The console's oauth2-proxy now lets `POST /ingest/usage/<source>/v1/traces` through without a Keycloak sign-in; the Platform API checks that source's ingest token instead. (#14)
 - To scan Entra ID, give the Entra ID connection's app registration `Application.Read.All` and `DelegatedPermissionGrant.Read.All`, and `AuditLog.Read.All` for sign-ins. To block from Loom, add `Application.ReadWrite.All` and approve the new action ([connector guide](docs/connectors/microsoft-graph.md)).
 - One Loom sign-in needs no step: the next `helm upgrade` (or `make up`) gives the `loom-platform-admins` group its Keycloak admin roles on existing installs.
 

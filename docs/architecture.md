@@ -410,6 +410,7 @@ flowchart LR
 - Every tool invocation traced in Langfuse.
 - End-to-end OpenTelemetry tracing, metrics, SLOs and export to AIOps platforms: proposed in [observability.md](observability.md) and [ADR-0010](adr/0010-opentelemetry-observability.md).
 - AI use outside the gateway (SaaS AI apps, direct model API keys) found through Entra ID and proxy logs on the **AI estate** page, then sanctioned, moved behind a Loom key or blocked ([ai-estate.md](ai-estate.md), [ADR-0011](adr/0011-ai-estate-discovery.md)).
+- AI usage and spend outside the gateway (OpenAI and Anthropic organisation reports, other gateways' OpenTelemetry GenAI spans, CSV exports) next to Loom's own, with the share that goes through Loom, on the **AI usage** page ([ai-usage.md](ai-usage.md), [ADR-0012](adr/0012-ai-usage-from-other-gateways.md)).
 - Logs shipped to the organization's SIEM.
 - Dependency and image scanning in CI (for example Trivy and Dependabot), with a fast path for upstream Langflow and LiteLLM security releases.
 

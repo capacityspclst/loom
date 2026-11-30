@@ -553,3 +553,49 @@ export interface EstateStep {
   text: string;
   code: string;
 }
+
+// ---------------------------------------------------------------- AI usage
+export type UsageKind = "openai" | "anthropic" | "otlp" | "csv";
+
+export interface UsageSource {
+  id: string;
+  name: string;
+  kind: UsageKind;
+  kind_name: string;
+  enabled: boolean;
+  provider: string;
+  base_url: string;
+  includes_loom: boolean;
+  secret_set: boolean;
+  secret_hint: string;
+  ingest_url: string;
+  last_sync_at: string | null;
+  last_outcome: string;
+  last_message: string;
+  created_by: string;
+  // only right after creating an OpenTelemetry source or rotating its token
+  ingest_token?: string;
+}
+
+export interface UsageAmount {
+  requests: number;
+  tokens: number;
+  cost_usd: number;
+}
+
+export interface UsageOverview {
+  period: { days: number; from: string };
+  totals: {
+    loom: UsageAmount;
+    outside: UsageAmount;
+    share_through_loom: { by_cost: number | null; by_tokens: number | null };
+  };
+  daily: { day: string; loom_tokens: number; loom_cost_usd: number; outside_tokens: number; outside_cost_usd: number }[];
+  by_source: (UsageAmount & { id: string; name: string; kind: UsageKind; cost_known: boolean; loom_removed?: { tokens: number; cost_usd: number } })[];
+  by_provider: { provider: string; loom_tokens: number; loom_cost_usd: number; outside_tokens: number; outside_cost_usd: number }[];
+  top_models: { provider: string; model: string; tokens: number; requests: number; cost_usd: number }[];
+  top_principals: { source: string; provider: string; principal: string; tokens: number; requests: number; cost_usd: number }[];
+  overlap_providers: string[];
+  sources: UsageSource[];
+  kinds: Record<UsageKind, string>;
+}

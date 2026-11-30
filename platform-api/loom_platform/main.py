@@ -33,6 +33,7 @@ from .routers import (
     providers,
     studio,
     tool_sign_in,
+    usage,
     users,
 )
 
@@ -79,6 +80,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(models.track_deployments()),
         asyncio.create_task(studio.startup_apply()),
         asyncio.create_task(keys.sweep_loop()),
+        asyncio.create_task(usage.sync_loop()),
     ]
     if settings.discovery_enabled:
         tasks += [asyncio.create_task(discovery.index_loop()), asyncio.create_task(discovery.retention_loop())]
@@ -112,6 +114,7 @@ def create_app() -> FastAPI:
         discovery.router,
         connections.router,
         estate.router,
+        usage.router,
         observability.router,
         tool_sign_in.router,
     ):
