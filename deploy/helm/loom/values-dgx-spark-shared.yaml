@@ -66,3 +66,8 @@ litellm:
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { memory: 4Gi }
+
+# The GPU belongs to the existing vLLM server, so the console doesn't offer to
+# deploy models on vLLM here. Ollama (CPU) can still pull models.
+platform:
+  managedVllm: false

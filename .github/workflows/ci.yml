@@ -41,10 +41,37 @@ jobs:
           docker run --rm -v "$PWD/build:/build:ro" docker.io/aquasec/trivy:0.76.2 \
             config --severity HIGH,CRITICAL --exit-code 0 /build
 
+  platform:
+    name: Platform API and console
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Platform API tests and lint
+        working-directory: platform-api
+        run: |
+          pip install -q -e ".[test]" ruff==0.14.6
+          ruff check . && ruff format --check .
+          pytest -q
+      - name: Studio components and scripts lint
+        run: |
+          ruff check --select E,F,I,UP,B --line-length 120 deploy/helm/loom/studio scripts
+          ruff format --check --line-length 120 deploy/helm/loom/studio scripts
+      - name: Console type check and build
+        working-directory: portal
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Starter templates use only approved components
+        run: python3 scripts/check_templates.py
+
   smoke:
     name: k3d smoke test (personal profile)
     runs-on: ubuntu-latest
-    needs: lint
+    needs: [lint, platform]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +102,18 @@ jobs:
           # Unauthenticated browser requests to the builder are sent to Keycloak.
           code=$(curl -s -o /dev/null -w '%{http_code}' http://studio.loom.localtest.me/)
           echo "studio -> $code"; [ "$code" = "302" ] || [ "$code" = "403" ]
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://console.loom.localtest.me/)
+          echo "console -> $code"; [ "$code" = "302" ] || [ "$code" = "403" ]
+      - name: Platform API seeded the gateway and applied the Studio catalog
+        run: |
+          for i in $(seq 1 30); do
+            logs=$(kubectl -n loom logs deploy/loom-platform-api)
+            if grep -q "gateway in sync" <<<"$logs" && grep -q "studio catalog applied" <<<"$logs"; then
+              echo "$logs" | grep -E "gateway in sync|studio catalog applied"; exit 0
+            fi
+            sleep 10
+          done
+          kubectl -n loom logs deploy/loom-platform-api --tail=50; exit 1
       - name: helm test (sign-in, builder, gateway, model call)
         run: helm test loom -n loom --logs --timeout 15m
       - name: Diagnostics

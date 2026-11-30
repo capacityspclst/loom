@@ -155,3 +155,48 @@ spec:
 {{ (.Files.Glob "theme/*.{css,js,svg}").AsConfig | sha256sum }}
 {{- end -}}
 {{- end -}}
+
+{{/* Platform API (admin console backend) */}}
+{{- define "loom.platformUrl" -}}
+http://{{ include "loom.name" (dict "root" . "component" "platform-api") }}:8080
+{{- end -}}
+
+{{- define "loom.platformEnabled" -}}
+{{- if and .Values.platform.enabled .Values.litellm.enabled .Values.keycloak.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Starter gateway setup for the Platform API, from .Values.models: one server per
+enabled provider, the aliases and their fallbacks. Applied once; after that
+the admin console owns the gateway's models.
+*/}}
+{{- define "loom.gatewaySeed" -}}
+{{- $m := .Values.models }}
+{{- $servers := list }}
+{{- $active := dict }}
+{{- if ne $m.ollama.mode "disabled" }}
+{{- $servers = append $servers (dict "id" "ollama" "name" (ternary "Ollama (in the cluster)" "Ollama (on this machine)" (eq $m.ollama.mode "cluster")) "kind" "ollama" "url" (include "loom.ollamaUrl" .)) }}
+{{- end }}
+{{- if ne $m.vllm.mode "disabled" }}
+{{- $servers = append $servers (dict "id" "vllm" "name" (ternary "vLLM (in the cluster)" "vLLM (on this machine)" (eq $m.vllm.mode "cluster")) "kind" "openai" "url" (include "loom.vllmUrl" .)) }}
+{{- end }}
+{{- if .Values.platform.managedVllm }}
+{{- $servers = append $servers (dict "id" "vllm-cluster" "name" "vLLM on this cluster" "kind" "vllm-managed" "url" "") }}
+{{- end }}
+{{- $aliases := list }}
+{{- range $a := $m.aliases }}
+{{- if ne (index $m $a.provider).mode "disabled" }}
+{{- $aliases = append $aliases (dict "name" $a.name "type" $a.type "server" $a.provider "model" $a.model "description" ($a.description | default "")) }}
+{{- $_ := set $active $a.name true }}
+{{- end }}
+{{- end }}
+{{- $fallbacks := list }}
+{{- range $f := $m.fallbacks }}
+{{- if hasKey $active $f.alias }}
+{{- $to := list }}
+{{- range $f.to }}{{- if hasKey $active . }}{{- $to = append $to . }}{{- end }}{{- end }}
+{{- $fallbacks = append $fallbacks (dict "alias" $f.alias "to" $to) }}
+{{- end }}
+{{- end }}
+{{- dict "servers" $servers "aliases" $aliases "fallbacks" $fallbacks | toJson }}
+{{- end -}}

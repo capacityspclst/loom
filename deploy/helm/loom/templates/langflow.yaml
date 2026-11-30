@@ -47,7 +47,7 @@ spec:
       annotations:
         # Restart on a new secret key or changed starter flows.
         checksum/flows: {{ (.Files.Glob "flows/*.json").AsConfig | sha256sum }}
-        checksum/studio: {{ (.Files.Glob "studio/*").AsConfig | sha256sum }}
+        checksum/studio: {{ printf "%s%s" ((.Files.Glob "studio/*.py").AsConfig) ((.Files.Glob "studio/components/*.py").AsConfig) | sha256sum }}
         checksum/theme: {{ include "loom.themeChecksum" . }}
     spec:
       {{- include "loom.podSecurity" . | nindent 6 }}
@@ -155,10 +155,15 @@ spec:
             # SSRF protection blocks private addresses; the gateway Service is one.
             - name: LANGFLOW_SSRF_ALLOWED_HOSTS
               value: {{ include "loom.name" (dict "root" . "component" "litellm") | quote }}
-            {{- if .Values.langflow.starterFlows }}
-            # Starter flows (deploy/helm/loom/flows), upserted for the superuser at startup.
-            - name: LANGFLOW_LOAD_FLOWS_PATH
-              value: /app/flows
+            # Loom components (studio/components): Loom Model, Loom Knowledge,
+            # Loom Agent Call. They ask the Platform API for the running
+            # agent's gateway key at run time.
+            - name: LANGFLOW_COMPONENTS_PATH
+              value: /opt/loom-components
+            {{- if include "loom.platformEnabled" . }}
+            - name: LOOM_PLATFORM_URL
+              value: {{ include "loom.platformUrl" . | quote }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_INTERNAL_TOKEN" "key" "platform-internal-token") | nindent 12 }}
             {{- end }}
             {{- if .Values.langfuse.enabled }}
             - name: LANGFUSE_HOST
@@ -191,10 +196,16 @@ spec:
             - name: frontend
               mountPath: /opt/loom-frontend
               readOnly: true
-            {{- if .Values.langflow.starterFlows }}
-            - name: flows
-              mountPath: /app/flows
+            - name: components
+              mountPath: /opt/loom-components/loom
               readOnly: true
+            {{- if .Values.langflow.starterFlows }}
+            {{- range $path, $_ := .Files.Glob "flows/*.json" }}
+            - name: flows
+              mountPath: {{ $.Values.langflow.starterProjectsPath }}/loom-{{ base $path }}
+              subPath: {{ base $path }}
+              readOnly: true
+            {{- end }}
             {{- end }}
       volumes:
         - name: data
@@ -206,6 +217,9 @@ spec:
         - name: theme
           configMap:
             name: {{ include "loom.themeConfigMap" . }}
+        - name: components
+          configMap:
+            name: {{ $name }}-components
         - name: frontend
           emptyDir:
             sizeLimit: 512Mi
@@ -228,9 +242,21 @@ data:
   {{ base $path }}: |-
     {{- $.Files.Get $path | nindent 4 }}
   {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-components
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "langflow") | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "studio/components/*.py" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
 {{- if .Values.langflow.starterFlows }}
 ---
-# Flows built against Langflow {{ .Values.langflow.image.tag }}; re-export them when
+# Starter templates built against Langflow {{ .Values.langflow.image.tag }}; re-export them when
 # upgrading Langflow.
 apiVersion: v1
 kind: ConfigMap

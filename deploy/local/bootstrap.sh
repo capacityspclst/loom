@@ -32,6 +32,8 @@
 #   K3D_HTTPS       1 to also publish port 443 (default: 1)
 #   K3D_NETWORK     existing Docker network to put the k3d node on, so pods
 #                   can reach containers there (dgx-spark-shared needs this)
+#   BUILD_IMAGES    1 to build the Loom images locally and load them into the
+#                   cluster (default: 1). Set 0 when they come from a registry.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -88,10 +90,10 @@ case "$CLUSTER_TYPE" in
 esac
 
 # Render the gateway config once to learn which Ollama models the profile uses.
-OLLAMA_MODELS="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+OLLAMA_MODELS="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" --set platform.enabled=false \
   --show-only templates/litellm.yaml 2>/dev/null \
   | sed -n 's#^ *model: ollama\(_chat\)\{0,1\}/\(.*\)$#\2#p' | sort -u || true)"
-OLLAMA_MODE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+OLLAMA_MODE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" --set platform.enabled=false \
   --show-only templates/litellm.yaml 2>/dev/null | grep -c 'host.k3d.internal:11434' || true)"
 
 # ---------------------------------------------------------------- Ollama on the host
@@ -157,6 +159,23 @@ kubectl -n kube-system rollout restart deployment coredns >/dev/null
 kubectl -n kube-system rollout status deployment coredns --timeout=120s >/dev/null
 info "DNS: *.$BASE_DOMAIN -> Traefik inside the cluster"
 
+# ---------------------------------------------------------------- Loom images
+# The Platform API image (with the admin console) is built from this checkout
+# and loaded straight into the cluster: no registry needed.
+PLATFORM_IMAGE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
+  --show-only templates/platform.yaml 2>/dev/null | sed -n 's#^ *image: "\{0,1\}\([^"]*platform-api[^"]*\)"\{0,1\}$#\1#p' | head -1)"
+if [[ "${BUILD_IMAGES:-1}" == "1" && -n "$PLATFORM_IMAGE" ]]; then
+  bold "Building $PLATFORM_IMAGE"
+  command -v docker >/dev/null 2>&1 || die "docker is needed to build the Loom images (or set BUILD_IMAGES=0 and use a registry)."
+  docker build -q -f "$ROOT/platform-api/Dockerfile" -t "$PLATFORM_IMAGE" "$ROOT" >/dev/null
+  if [[ "$CLUSTER_TYPE" == "k3d" ]]; then
+    k3d image import "$PLATFORM_IMAGE" -c "$CLUSTER_NAME" >/dev/null
+  else
+    docker save "$PLATFORM_IMAGE" | sudo k3s ctr images import - >/dev/null
+  fi
+  info "loaded into the cluster"
+fi
+
 # ---------------------------------------------------------------- install
 bold "Installing Loom (helm, timeout $HELM_TIMEOUT)"
 [[ "$PROFILE" == "dgx-spark" ]] && info "First install downloads the vLLM and Ollama models; follow with: kubectl -n $NAMESPACE logs -f deploy/loom-vllm"
@@ -182,14 +201,15 @@ fi
 # ---------------------------------------------------------------- summary
 secret() { kubectl -n "$NAMESPACE" get secret "$RELEASE-secrets" -o "jsonpath={.data.$1}" | base64 -d; }
 bold "Loom is up"
-info "Builder (Langflow):      http://studio.$BASE_DOMAIN"
-info "Gateway admin (LiteLLM): http://gateway.$BASE_DOMAIN/ui"
+info "Studio (builders):       http://studio.$BASE_DOMAIN"
+info "Admin console:           http://console.$BASE_DOMAIN"
+info "Gateway admin (LiteLLM): http://gateway.$BASE_DOMAIN/ui   (break-glass)"
 info "Traces (Langfuse):       http://traces.$BASE_DOMAIN"
 info "Sign-in (Keycloak):      http://auth.$BASE_DOMAIN/realms/loom/account"
 echo
 info "Loom sign-in     loom-admin / $(secret loom-admin-password)"
 info "                 builder    / $(secret loom-builder-password)"
-info "Langflow login   admin      / $(secret langflow-superuser-password)"
+info "Studio break-glass admin / $(secret langflow-superuser-password)   (everyone else signs in with Loom)"
 info "Gateway UI       admin      / (master key) kubectl -n $NAMESPACE get secret $RELEASE-secrets -o jsonpath='{.data.litellm-master-key}' | base64 -d"
 echo
 [[ "$CLUSTER_TYPE" == "k3s" ]] && info "kubectl access:  export KUBECONFIG=$KUBECONFIG"

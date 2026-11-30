@@ -85,3 +85,7 @@ litellm:
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { memory: 4Gi }
+
+# The console can deploy more models on vLLM in this cluster (the Spark's GPU).
+platform:
+  managedVllm: true
