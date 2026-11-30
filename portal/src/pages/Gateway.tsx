@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { type AgentKey, type AliasEntry, api, type ModelServer, type SpendRow } from "../api";
-import { Alert, Badge, Button, Card, Empty, Field, Meter, Modal, PageHeader, statusTone, tokens, useLoad, when } from "../ui";
+import { type AliasEntry, api, type ModelServer, type SpendRow } from "../api";
+import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, statusTone, usd, useLoad, when } from "../ui";
+import Keys from "./Keys";
 
 interface GatewayData {
   gateway: { reachable: boolean; error: string };
@@ -21,13 +22,13 @@ export default function Gateway() {
     <>
       <PageHeader
         title="Gateway"
-        lead="Agents only ask for an alias like agent-default. Here you decide which model answers, what happens when it fails, and how much each agent may use."
+        lead="Agents and people only ask for an alias like agent-default. Here you decide which model answers, what happens when it fails, and who may use how much."
       />
       <div className="tabs" role="tablist">
         {(
           [
             ["aliases", "Aliases and fallbacks"],
-            ["keys", "Agent keys and budgets"],
+            ["keys", "Keys and budgets"],
             ["calls", "Recent calls"],
           ] as const
         ).map(([id, label]) => (
@@ -314,148 +315,6 @@ function EditAlias({
   );
 }
 
-function Keys() {
-  const { data, error, reload } = useLoad(() => api.get<AgentKey[]>("/api/gateway/keys"), [], 20000);
-  const [editing, setEditing] = useState<AgentKey | null>(null);
-  const [message, setMessage] = useState("");
-  return (
-    <>
-      <Alert>{error}</Alert>
-      <Alert tone="ok">{message}</Alert>
-      <Card className="flush" title="Published agents">
-        {data && data.length === 0 && <Empty>No agents published yet. When a builder publishes an agent, it gets its own key here automatically.</Empty>}
-        {data && data.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Agent</th>
-                  <th>Owner</th>
-                  <th>Key</th>
-                  <th>Usage</th>
-                  <th>Limits</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((k) => (
-                  <tr key={k.flow_id}>
-                    <td>
-                      <strong>{k.agent}</strong>
-                      <div className="muted small">
-                        {k.workspace} · published {when(k.published_at)}
-                      </div>
-                    </td>
-                    <td>{k.owner}</td>
-                    <td>
-                      <span className="mono small">{k.key_alias}</span>
-                      <div>
-                        {k.status !== "published" ? <Badge tone="muted">{k.status}</Badge> : k.blocked ? <Badge tone="bad">Blocked</Badge> : <Badge tone="ok">Active</Badge>}
-                      </div>
-                    </td>
-                    <td>
-                      {k.token_budget ? (
-                        <Meter value={k.tokens_used} max={k.token_budget} label={`${tokens(k.tokens_used)} of ${tokens(k.token_budget)} tokens`} />
-                      ) : (
-                        <span className="num">{tokens(k.tokens_used)} tokens</span>
-                      )}
-                      {k.token_budget > 0 && <div className="muted small">per {k.budget_duration}</div>}
-                    </td>
-                    <td className="small">
-                      {k.rpm_limit ? `${k.rpm_limit} requests/min` : "No request limit"}
-                      <br />
-                      {k.tpm_limit ? `${tokens(k.tpm_limit)} tokens/min` : "No token rate limit"}
-                    </td>
-                    <td className="actions-cell">
-                      {k.status === "published" && (
-                        <Button variant="ghost" onClick={() => setEditing(k)}>
-                          Limits
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-      {editing && (
-        <EditKey
-          k={editing}
-          onClose={() => setEditing(null)}
-          onDone={(t) => {
-            setEditing(null);
-            setMessage(t);
-            reload();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function EditKey({ k, onClose, onDone }: { k: AgentKey; onClose: () => void; onDone: (t: string) => void }) {
-  const [budget, setBudget] = useState(String(k.token_budget || ""));
-  const [duration, setDuration] = useState(k.budget_duration || "30d");
-  const [rpm, setRpm] = useState(String(k.rpm_limit || ""));
-  const [tpm, setTpm] = useState(String(k.tpm_limit || ""));
-  const [blocked, setBlocked] = useState(k.blocked);
-  const [error, setError] = useState("");
-  const save = async () => {
-    try {
-      await api.patch(`/api/gateway/keys/${k.flow_id}`, {
-        token_budget: Number(budget || 0),
-        budget_duration: duration,
-        rpm_limit: Number(rpm || 0),
-        tpm_limit: Number(tpm || 0),
-        blocked,
-      });
-      onDone(`Limits for ${k.agent} updated.`);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  return (
-    <Modal
-      title={`Limits for ${k.agent}`}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <Alert>{error}</Alert>
-      <div className="form-grid">
-        <Field label="Token budget" hint="Leave empty for no budget.">
-          <input type="number" min="0" step="10000" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="1000000" />
-        </Field>
-        <Field label="Budget period">
-          <select value={duration} onChange={(e) => setDuration(e.target.value)}>
-            <option value="1d">Daily</option>
-            <option value="7d">Weekly</option>
-            <option value="30d">Monthly</option>
-          </select>
-        </Field>
-        <Field label="Requests per minute">
-          <input type="number" min="0" value={rpm} onChange={(e) => setRpm(e.target.value)} placeholder="No limit" />
-        </Field>
-        <Field label="Tokens per minute">
-          <input type="number" min="0" step="1000" value={tpm} onChange={(e) => setTpm(e.target.value)} placeholder="No limit" />
-        </Field>
-        <label className="row full">
-          <input type="checkbox" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} />
-          Block this agent's key (its requests are refused until you unblock it)
-        </label>
-      </div>
-    </Modal>
-  );
-}
-
 function Calls() {
   const { data, error, reload } = useLoad(() => api.get<SpendRow[]>("/api/gateway/spend"), [], 15000);
   return (
@@ -469,10 +328,11 @@ function Calls() {
               <thead>
                 <tr>
                   <th>When</th>
-                  <th>Agent key</th>
+                  <th>Key</th>
                   <th>Alias</th>
                   <th>Answered by</th>
                   <th>Tokens</th>
+                  <th>Cost</th>
                   <th>Result</th>
                 </tr>
               </thead>
@@ -486,6 +346,7 @@ function Calls() {
                     </td>
                     <td className="mono small">{r.model}</td>
                     <td className="num">{r.tokens}</td>
+                    <td className="num">{usd(r.spend_usd)}</td>
                     <td>
                       <Badge tone={r.status === "success" ? "ok" : "bad"}>{r.status === "success" ? "OK" : "Failed"}</Badge>
                     </td>

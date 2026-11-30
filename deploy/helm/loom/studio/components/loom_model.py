@@ -88,7 +88,7 @@ class LoomModelComponent(LCModelComponent):
     def _get_exception_message(self, e: Exception) -> str:
         text = str(e)
         if "budget" in text.lower():
-            return "This agent has used its token budget for now. Ask your admin to raise it."
+            return "This agent has used its budget for now. Ask your admin to raise it."
         if "not allowed" in text.lower() or "key not allowed" in text.lower():
             return "This agent isn't allowed to use that model. Pick another one, or ask your admin."
         return text

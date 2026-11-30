@@ -48,8 +48,8 @@ The six checks from the MVP plan, step by step, on one machine. Allow about 45 m
    - a curl example,
    - the embed code.
 3. Run the curl example from a terminal. You get the same kind of answer as in the Playground.
-4. In the console, go to **Gateway → Agent keys and budgets**.
-   - The agent has its own key, its allowed models and a token budget. Set a budget here if you like.
+4. In the console, go to **Gateway → Keys and budgets**.
+   - The agent has its own key, its allowed aliases and a dollar budget. Set a budget here if you like.
 
 ## 4. The admin deploys a new model and switches `agent-default`
 
@@ -73,7 +73,7 @@ Do this from the console only.
 
 ## 6. Usage and traces per key
 
-1. In the console, open **Gateway → Agent keys and budgets**. The agent's tokens used have gone up.
+1. In the console, open **Gateway → Keys and budgets**. The agent's spend has gone up.
 2. Open **Gateway → Recent calls** to see each call with its key, alias and model.
 3. Open **Traces** (Langfuse). Calls from the agent are listed with the agent's key alias in their metadata.
 

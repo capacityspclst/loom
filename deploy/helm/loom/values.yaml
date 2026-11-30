@@ -285,8 +285,13 @@ platform:
   # Read nodes and node metrics for the Health page (a small read-only ClusterRole).
   nodeAccess: true
   # Defaults for a newly published agent's gateway key. 0 = no limit.
+  # Budgets are in US dollars per budgetDuration. Local models are priced at a
+  # set rate per million tokens (default $1, changed on the console's Gateway
+  # page); cloud models use the gateway's real price list.
   agentDefaults:
     models: [agent-default, agent-fast, agent-reasoning, embed-default]
+    budgetUsd: 0
+    # Deprecated: token budget at the old nominal $1 per million tokens.
     tokenBudget: 0
     budgetDuration: 30d
     tpm: 0

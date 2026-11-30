@@ -76,7 +76,7 @@ export interface ModelEntry {
 export interface ModelServer {
   id: string;
   name: string;
-  kind: "ollama" | "openai" | "vllm-managed";
+  kind: "ollama" | "openai" | "vllm-managed" | "cloud";
   url: string;
   reachable: boolean;
   error: string;
@@ -94,30 +94,13 @@ export interface AliasEntry {
   live_deployments: number;
 }
 
-export interface AgentKey {
-  flow_id: string;
-  agent: string;
-  owner: string;
-  workspace: string;
-  status: string;
-  key_alias: string;
-  models: string[];
-  tokens_used: number;
-  token_budget: number;
-  budget_duration: string;
-  budget_resets_at: string | null;
-  tpm_limit: number;
-  rpm_limit: number;
-  blocked: boolean;
-  published_at: string;
-}
-
 export interface SpendRow {
   at: string;
   alias: string;
   model: string;
   key_alias: string | null;
   tokens: number;
+  spend_usd?: number | null;
   status: string;
   api_base: string;
 }
@@ -169,4 +152,118 @@ export interface AuditEntry {
   target: string;
   outcome: string;
   detail: Record<string, unknown>;
+}
+
+// ---- cloud providers
+export interface ProviderField {
+  name: string;
+  label: string;
+  kind: "text" | "secret" | "textarea-secret" | "select" | "url";
+  required: boolean;
+  placeholder: string;
+  help: string;
+  default: string;
+  options: string[];
+  secret: boolean;
+}
+
+export interface ProviderCatalogEntry {
+  id: string;
+  name: string;
+  description: string;
+  fields: ProviderField[];
+  can_discover: boolean;
+  suggested: { id: string; type: "chat" | "embedding"; label: string }[];
+  docs_url: string;
+  model_hint: string;
+  tags: string[];
+}
+
+export interface ProviderAccount {
+  id: string;
+  name: string;
+  provider: string;
+  provider_name: string;
+  config: Record<string, string>;
+  secrets: Record<string, { set: boolean; hint: string }>;
+  last_test: { ok: boolean | null; at: string | null; message: string };
+  models: {
+    id: string;
+    model: string;
+    type: "chat" | "embedding";
+    used_by: string[];
+    pricing: { input_cost_per_mtok?: number; output_cost_per_mtok?: number; base_model?: string };
+  }[];
+  updated_at: string;
+  created_by: string;
+}
+
+export interface ProviderTest {
+  ok: boolean;
+  message: string;
+  models_found: number;
+  steps: { step: string; ok: boolean; message: string }[];
+}
+
+export interface DiscoveredModel {
+  id: string;
+  type: "chat" | "embedding";
+  label: string;
+  added: boolean;
+  alias: string;
+}
+
+// ---- central key management
+export type KeyKind = "user" | "workspace" | "service" | "agent";
+
+export interface KeyEntry {
+  id: string;
+  kind: KeyKind;
+  owner: string;
+  name: string;
+  description: string;
+  workspace: string;
+  key_alias: string;
+  key_hint: string;
+  models: string[];
+  budget_usd: number;
+  budget_duration: string;
+  spend_usd: number;
+  budget_resets_at: string | null;
+  tpm_limit: number;
+  rpm_limit: number;
+  expires_at: string | null;
+  status: "active" | "blocked" | "expired" | "retiring" | "revoked";
+  revoke_at: string | null;
+  replaced_by: string;
+  rotated_from: string;
+  created_by: string;
+  created_at: string;
+  can_revoke: boolean;
+  flow_id?: string;
+  last_rotated_at?: string | null;
+}
+
+export interface IssuedKey extends KeyEntry {
+  key: string;
+  message?: string;
+}
+
+export interface TeamEntry {
+  workspace: string;
+  team_id: string;
+  models: string[];
+  budget_usd: number;
+  budget_duration: string;
+  tpm_limit: number;
+  rpm_limit: number;
+  spend_usd: number;
+  budget_resets_at: string | null;
+  updated_by: string;
+}
+
+export interface KeyActivity {
+  calls: { at: string; alias: string; model: string; tokens: number; spend_usd: number | null; status: string }[];
+  history: { at: string; actor: string; action: string; outcome: string; detail: Record<string, unknown> }[];
+  error: string;
 }

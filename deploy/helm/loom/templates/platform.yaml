@@ -245,6 +245,8 @@ spec:
               value: {{ include "loom.gatewaySeed" . | quote }}
             - name: LOOM_AGENT_DEFAULT_MODELS
               value: {{ toJson $p.agentDefaults.models | quote }}
+            - name: LOOM_AGENT_DEFAULT_BUDGET_USD
+              value: {{ $p.agentDefaults.budgetUsd | default 0 | quote }}
             - name: LOOM_AGENT_DEFAULT_TOKEN_BUDGET
               value: {{ $p.agentDefaults.tokenBudget | quote }}
             - name: LOOM_AGENT_DEFAULT_BUDGET_DURATION

@@ -17,7 +17,7 @@ from .config import get_settings
 from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
 from .gateway import reconcile, seed
-from .routers import agents, gateway, health, misc, models, studio, users
+from .routers import agents, gateway, health, keys, misc, models, providers, studio, users
 
 log = logging.getLogger("loom")
 
@@ -29,6 +29,8 @@ async def _startup_sync() -> None:
     async with sessions()() as s:
         if await seed(s, settings.seed):
             log.info("loaded the starter model aliases from the chart")
+        if n := await keys.migrate_budgets(s):
+            log.info("converted %s agent token budget(s) to dollars", n)
     delay = 3
     while True:
         try:
@@ -52,6 +54,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(_startup_sync()),
         asyncio.create_task(models.track_deployments()),
         asyncio.create_task(studio.startup_apply()),
+        asyncio.create_task(keys.sweep_loop()),
     ]
     yield
     for t in tasks:
@@ -73,7 +76,17 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    for r in (gateway.router, models.router, users.router, health.router, agents.router, studio.router, misc.router):
+    for r in (
+        gateway.router,
+        models.router,
+        users.router,
+        health.router,
+        agents.router,
+        studio.router,
+        misc.router,
+        providers.router,
+        keys.router,
+    ):
         app.include_router(r)
 
     @app.get("/healthz", include_in_schema=False)
