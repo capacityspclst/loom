@@ -1,0 +1,107 @@
+"""Loom Platform API: the backend of the Loom Admin Console and of publishing."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import __version__
+from .config import get_settings
+from .db import create_schema, init_engine, sessions
+from .deps import Adapters, adapters, set_adapters
+from .gateway import reconcile, seed
+from .routers import agents, gateway, health, misc, models, users
+
+log = logging.getLogger("loom")
+
+
+async def _startup_sync() -> None:
+    """Seed the chart's starter aliases once, then keep retrying until the
+    gateway has taken the desired state (LiteLLM may still be starting)."""
+    settings = get_settings()
+    async with sessions()() as s:
+        if await seed(s, settings.seed):
+            log.info("loaded the starter model aliases from the chart")
+    delay = 3
+    while True:
+        try:
+            async with sessions()() as s:
+                result = await reconcile(s, adapters().gateway)
+            log.info("gateway in sync: %s", result)
+            return
+        except Exception as exc:  # noqa: BLE001
+            log.warning("gateway not in sync yet (%s); retrying in %ss", exc, delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    init_engine(settings.database_url)
+    await create_schema()
+    set_adapters(Adapters.from_settings(settings))
+    tasks = [asyncio.create_task(_startup_sync()), asyncio.create_task(models.track_deployments())]
+    yield
+    for t in tasks:
+        t.cancel()
+    await adapters().close()
+
+
+def create_app() -> FastAPI:
+    root = logging.getLogger("loom")
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        root.addHandler(handler)
+        root.setLevel(logging.INFO)
+    app = FastAPI(
+        title="Loom Platform API",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+    )
+    for r in (gateway.router, models.router, users.router, health.router, agents.router, misc.router):
+        app.include_router(r)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+
+    # Studio reaches the API under /loom-api (same sign-in as Studio).
+    @app.middleware("http")
+    async def studio_prefix(request: Request, call_next):  # type: ignore[no-untyped-def]
+        path = request.scope["path"]
+        if path.startswith("/loom-api/"):
+            request.scope["path"] = "/api/" + path[len("/loom-api/") :]
+        return await call_next(request)
+
+    console = Path(get_settings().console_dir)
+    if (console / "index.html").exists():
+        app.mount("/assets", StaticFiles(directory=console / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        async def spa(path: str) -> FileResponse:
+            if path.startswith(("api/", "internal/")):
+                raise HTTPException(404)
+            target = (console / path).resolve()
+            if path and target.is_file() and console.resolve() in target.parents:
+                return FileResponse(target)
+            return FileResponse(console / "index.html", headers={"Cache-Control": "no-cache"})
+
+    return app
+
+
+app = create_app()
