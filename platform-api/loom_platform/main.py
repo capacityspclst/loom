@@ -22,6 +22,7 @@ from .routers import (
     agents,
     connections,
     discovery,
+    estate,
     gateway,
     health,
     hub,
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
         keys.router,
         discovery.router,
         connections.router,
+        estate.router,
         observability.router,
         tool_sign_in.router,
     ):
