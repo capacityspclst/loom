@@ -17,6 +17,8 @@ SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 MANAGED_LABEL = "loom.ai/managed-by"
 MANAGED_VALUE = "platform-api"
 MODEL_LABEL = "loom.ai/model-id"
+# Pod template annotation set by a rolling restart (same as kubectl's)
+RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"
 
 
 class KubeError(RuntimeError):
@@ -101,6 +103,21 @@ class Kube:
             headers={"Content-Type": "application/strategic-merge-patch+json"},
         )
 
+    async def rollout_restart(self, kind: str, name: str, at: str) -> None:
+        """Rolling restart of a Deployment or StatefulSet, as `kubectl rollout
+        restart` does: a new pod template annotation makes the controller
+        replace every pod in its usual order."""
+        path = {
+            "Deployment": "/apis/apps/v1/namespaces/{ns}/deployments/",
+            "StatefulSet": "/apis/apps/v1/namespaces/{ns}/statefulsets/",
+        }[kind]
+        await self._call(
+            "PATCH",
+            self._ns(path) + name,
+            json={"spec": {"template": {"metadata": {"annotations": {RESTARTED_AT: at}}}}},
+            headers={"Content-Type": "application/strategic-merge-patch+json"},
+        )
+
     async def scale(self, name: str, replicas: int) -> None:
         await self._call(
             "PATCH",
@@ -120,6 +137,10 @@ class Kube:
             self._ns("/api/v1/namespaces/{ns}/events"),
             params={"fieldSelector": f"involvedObject.name={name}"},
         )
+        return (data or {}).get("items") or []
+
+    async def namespace_events(self) -> list[dict[str, Any]]:
+        data = await self._call("GET", self._ns("/api/v1/namespaces/{ns}/events"))
         return (data or {}).get("items") or []
 
     async def deployments(self) -> list[dict[str, Any]]:

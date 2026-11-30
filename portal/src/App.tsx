@@ -105,6 +105,17 @@ export default function App() {
             {p.label}
           </button>
         ))}
+        {me?.tools && me.tools.length > 0 && (
+          <div className="nav-group" aria-label="Tools">
+            <div className="nav-group-label">Tools</div>
+            {me.tools.map((t) => (
+              <a key={t.id} className="nav-item nav-link" href={t.url} target="_blank" rel="noreferrer" title={t.description}>
+                <span className="nav-link-name">{t.name}</span>
+                <span aria-hidden="true" className="muted">↗</span>
+              </a>
+            ))}
+          </div>
+        )}
         <div className="sidebar-foot">
           {me && (
             <>

@@ -8,26 +8,26 @@ console is served by the same pod behind oauth2-proxy on the console host.
 {{- $name := include "loom.name" (dict "root" . "component" "platform-api") }}
 {{- $p := .Values.platform }}
 {{- $targets := list }}
-{{- $targets = append $targets (dict "name" "Gateway (LiteLLM)" "url" (printf "%s/health/liveliness" (include "loom.litellmUrl" .)) "kind" "litellm") }}
+{{- $targets = append $targets (dict "name" "Gateway (LiteLLM)" "url" (printf "%s/health/liveliness" (include "loom.litellmUrl" .)) "kind" "litellm" "component" "litellm") }}
 {{- if .Values.langflow.enabled }}
-{{- $targets = append $targets (dict "name" "Studio (Langflow)" "url" (printf "http://%s:7860/health" (include "loom.name" (dict "root" . "component" "langflow"))) "kind" "langflow") }}
+{{- $targets = append $targets (dict "name" "Studio (Langflow)" "url" (printf "http://%s:7860/health" (include "loom.name" (dict "root" . "component" "langflow"))) "kind" "langflow" "component" "langflow") }}
 {{- end }}
-{{- $targets = append $targets (dict "name" "Sign-in (Keycloak)" "url" (printf "http://%s:8080/realms/%s" (include "loom.name" (dict "root" . "component" "keycloak")) .Values.keycloak.realm) "kind" "keycloak") }}
+{{- $targets = append $targets (dict "name" "Sign-in (Keycloak)" "url" (printf "http://%s:8080/realms/%s" (include "loom.name" (dict "root" . "component" "keycloak")) .Values.keycloak.realm) "kind" "keycloak" "component" "keycloak") }}
 {{- if .Values.langfuse.enabled }}
-{{- $targets = append $targets (dict "name" "Traces (Langfuse)" "url" (printf "%s/api/public/health" (include "loom.langfuseInternalUrl" .)) "kind" "langfuse") }}
+{{- $targets = append $targets (dict "name" "Traces (Langfuse)" "url" (printf "%s/api/public/health" (include "loom.langfuseInternalUrl" .)) "kind" "langfuse" "component" "langfuse-web") }}
 {{- end }}
 {{- if eq .Values.models.ollama.mode "cluster" }}
-{{- $targets = append $targets (dict "name" "Ollama" "url" (printf "%s/api/version" (include "loom.ollamaUrl" .)) "kind" "ollama") }}
+{{- $targets = append $targets (dict "name" "Ollama" "url" (printf "%s/api/version" (include "loom.ollamaUrl" .)) "kind" "ollama" "component" "ollama") }}
 {{- end }}
 {{- if .Values.observability.enabled }}
-{{- $targets = append $targets (dict "name" "Telemetry (OpenTelemetry Collector)" "url" (printf "http://%s:13133/" (include "loom.otelCollector" .)) "kind" "http") }}
+{{- $targets = append $targets (dict "name" "Telemetry (OpenTelemetry Collector)" "url" (printf "http://%s:13133/" (include "loom.otelCollector" .)) "kind" "http" "component" "otel-collector") }}
 {{- end }}
 {{- if include "loom.otelMetricsStack" . }}
-{{- $targets = append $targets (dict "name" "Metrics (Prometheus)" "url" (printf "http://%s:9090/-/ready" (include "loom.name" (dict "root" . "component" "prometheus"))) "kind" "http") }}
-{{- $targets = append $targets (dict "name" "Dashboards (Grafana)" "url" (printf "http://%s:3000/api/health" (include "loom.name" (dict "root" . "component" "grafana"))) "kind" "http") }}
+{{- $targets = append $targets (dict "name" "Metrics (Prometheus)" "url" (printf "http://%s:9090/-/ready" (include "loom.name" (dict "root" . "component" "prometheus"))) "kind" "http" "component" "prometheus") }}
+{{- $targets = append $targets (dict "name" "Dashboards (Grafana)" "url" (printf "http://%s:3000/api/health" (include "loom.name" (dict "root" . "component" "grafana"))) "kind" "http" "component" "grafana") }}
 {{- end }}
 {{- if ne .Values.models.vllm.mode "disabled" }}
-{{- $targets = append $targets (dict "name" "vLLM" "url" (printf "%s/models" (include "loom.vllmUrl" .)) "kind" "vllm") }}
+{{- $targets = append $targets (dict "name" "vLLM" "url" (printf "%s/models" (include "loom.vllmUrl" .)) "kind" "vllm" "component" "vllm") }}
 {{- end }}
 apiVersion: v1
 kind: ServiceAccount
@@ -37,7 +37,8 @@ metadata:
     {{- include "loom.labels" (dict "root" . "component" "platform-api") | nindent 4 }}
 ---
 # Namespace-scoped: deploy and remove managed vLLM models, read workloads for
-# the Health page.
+# the Health page and restart them from it (rolling restart: a pod template
+# annotation, as `kubectl rollout restart` does).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -53,7 +54,7 @@ rules:
     verbs: ["get", "patch", "update"]
   - apiGroups: ["apps"]
     resources: ["statefulsets"]
-    verbs: ["get", "list"]
+    verbs: ["get", "list"{{ if $p.serviceActions.enabled }}, "patch"{{ end }}]
   - apiGroups: [""]
     resources: ["services", "persistentvolumeclaims"]
     verbs: ["get", "list", "create", "patch", "update", "delete"]
@@ -257,6 +258,8 @@ spec:
               value: {{ include "loom.url" (dict "root" . "name" "studio") | quote }}
             - name: LOOM_GATEWAY_PUBLIC_URL
               value: {{ include "loom.url" (dict "root" . "name" "gateway") | quote }}
+            - name: LOOM_CONSOLE_PUBLIC_URL
+              value: {{ include "loom.url" (dict "root" . "name" "console") | quote }}
             - name: LOOM_NAMESPACE
               valueFrom:
                 fieldRef:
@@ -273,6 +276,10 @@ spec:
               value: {{ $p.modelCacheSize | quote }}
             - name: LOOM_HEALTH_TARGETS
               value: {{ toJson $targets | quote }}
+            - name: LOOM_SERVICE_ACTIONS_ENABLED
+              value: {{ $p.serviceActions.enabled | quote }}
+            - name: LOOM_SERVICE_RESTART_PROTECTED
+              value: {{ toJson ($p.serviceActions.protected | default list) | quote }}
             - name: LOOM_SEED
               value: {{ include "loom.gatewaySeed" . | quote }}
             - name: LOOM_AGENT_DEFAULT_MODELS

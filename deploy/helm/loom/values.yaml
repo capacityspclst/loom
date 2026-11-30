@@ -289,6 +289,13 @@ platform:
   modelCacheSize: 100Gi
   # Read nodes and node metrics for the Health page (a small read-only ClusterRole).
   nodeAccess: true
+  # Health page service actions: platform admins can restart a service (a
+  # rolling restart of its Deployment or StatefulSet). Every restart, and every
+  # refused one, is in the audit log. List components (app.kubernetes.io/component,
+  # e.g. postgres) under `protected` to keep them out of reach of the console.
+  serviceActions:
+    enabled: true
+    protected: []
   # Defaults for a newly published agent's gateway key. 0 = no limit.
   # Budgets are in US dollars per budgetDuration. Local models are priced at a
   # set rate per million tokens (default $1, changed on the console's Gateway

@@ -49,6 +49,7 @@ export interface Me {
   is_admin: boolean;
   is_compliance: boolean;
   studio_url: string;
+  tools?: { id: string; name: string; description: string; url: string }[];
   gateway_url: string;
   version: string;
 }
@@ -118,7 +119,68 @@ export interface UserEntry {
   workspaces: string[];
 }
 
+export interface HealthPod {
+  name: string;
+  component: string;
+  phase: string;
+  ready: boolean;
+  restarts: number;
+  reason: string;
+  memory_bytes: number | null;
+  started?: string | null;
+}
+
+export type ServiceStatus = "healthy" | "degraded" | "down" | "restarting" | "stopped";
+
+export interface ServiceEntry {
+  id: string;
+  component: string;
+  name: string;
+  role: string;
+  impact: string;
+  kind: "Deployment" | "StatefulSet" | "External";
+  status: ServiceStatus;
+  ready: number | null;
+  desired: number | null;
+  image: string;
+  version: string;
+  probe: { status: string; latency_ms: number | null; detail: string } | null;
+  pods: HealthPod[];
+  restarts: number;
+  memory_bytes: number | null;
+  reason: string;
+  restarted_at: string;
+  model_id: string;
+  actions: { restart: { allowed: boolean; why: string } };
+}
+
+export interface ServiceAction {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target: string;
+  outcome: "ok" | "failed" | "denied";
+  reason: string;
+  service: string;
+  error: string;
+  trace_id: string;
+}
+
+export interface ServiceEvent {
+  at: string;
+  type: string;
+  reason: string;
+  message: string;
+  object: string;
+  count: number;
+}
+
 export interface HealthData {
+  services: ServiceEntry[];
+  recent_actions: ServiceAction[];
+  service_actions: { enabled: boolean; protected: string[] };
+  links: { grafana: string; traces: string };
   components: { name: string; kind: string; status: string; detail: string; latency_ms: number | null }[];
   workloads: { component: string; name: string; ready: number; desired: number; image: string; version: string }[];
   nodes: {
@@ -133,15 +195,7 @@ export interface HealthData {
     memory_used_bytes: number | null;
     gpus: number;
   }[];
-  pods: {
-    name: string;
-    component: string;
-    phase: string;
-    ready: boolean;
-    restarts: number;
-    reason: string;
-    memory_bytes: number | null;
-  }[];
+  pods: HealthPod[];
   kubernetes: { available: boolean; error: string; namespace: string };
 }
 

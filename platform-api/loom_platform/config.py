@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # "providers": [...]}. Empty means the built-in default (catalog.py).
     studio_catalog: str = ""
     studio_public_url: str = "http://studio.loom.localtest.me"
+    # This console, linked from Studio's header for admins
+    console_public_url: str = "http://console.loom.localtest.me"
     gateway_public_url: str = "http://gateway.loom.localtest.me"
 
     # Kubernetes (model deployments and health)
@@ -61,8 +63,12 @@ class Settings(BaseSettings):
     vllm_cache_size: str = "100Gi"
     gpu_resource: str = "nvidia.com/gpu"
 
-    # Components probed by the health page: JSON list of {name, url, kind}
+    # Components probed by the health page: JSON list of {name, url, kind, component}
     health_targets: str = "[]"
+    # Health page service actions (restart). Admins only, always audited.
+    service_actions_enabled: bool = True
+    # Components (app.kubernetes.io/component) that can't be restarted from the console
+    service_restart_protected: list[str] = Field(default_factory=list)
     # Initial gateway setup from the chart values (JSON), applied once.
     seed: str = "{}"
 
