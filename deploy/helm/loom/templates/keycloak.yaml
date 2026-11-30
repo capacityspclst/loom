@@ -5,6 +5,11 @@
 {{- $gatewayUrl := include "loom.url" (dict "root" . "name" "gateway") }}
 {{- $tracesUrl := include "loom.url" (dict "root" . "name" "traces") }}
 {{- $consoleUrl := include "loom.url" (dict "root" . "name" "console") }}
+{{- $proxyUrls := list $studioUrl $gatewayUrl $consoleUrl }}
+{{- if include "loom.otelMetricsStack" . }}{{- $proxyUrls = append $proxyUrls (include "loom.url" (dict "root" . "name" "grafana")) }}{{- end }}
+{{- $proxyRedirects := list }}
+{{- range $proxyUrls }}{{- $proxyRedirects = append $proxyRedirects (printf "%s/oauth2/callback" .) }}{{- end }}
+{{- if include "loom.otelMetricsStack" . }}{{- $proxyRedirects = append $proxyRedirects (printf "%s/login/generic_oauth" (include "loom.url" (dict "root" . "name" "grafana"))) }}{{- end }}
 {{- /* ---------- Realm definition (imported on first start only) ---------- */}}
 {{- $roles := list
   (dict "name" "loom-viewer" "description" "Use published agents they are granted")
@@ -37,8 +42,8 @@
     "standardFlowEnabled" true
     "directAccessGrantsEnabled" false
     "serviceAccountsEnabled" false
-    "redirectUris" (list (printf "%s/oauth2/callback" $studioUrl) (printf "%s/oauth2/callback" $gatewayUrl) (printf "%s/oauth2/callback" $consoleUrl))
-    "webOrigins" (list $studioUrl $gatewayUrl $consoleUrl)
+    "redirectUris" $proxyRedirects
+    "webOrigins" $proxyUrls
     "attributes" (dict "pkce.code.challenge.method" "S256" "post.logout.redirect.uris" "+")
     "defaultClientScopes" (list "basic" "profile" "email" "roles" "web-origins")
     "protocolMappers" (list $groupsMapper $rolesMapper $audMapper))

@@ -356,3 +356,69 @@ export interface KeyActivity {
   history: { at: string; actor: string; action: string; outcome: string; detail: Record<string, unknown> }[];
   error: string;
 }
+
+// ---- observability (AIOps destinations)
+export type Signal = "traces" | "metrics" | "logs" | "alerts";
+
+export interface DestinationField {
+  name: string;
+  label: string;
+  help: string;
+  secret: boolean;
+  required: boolean;
+  default: string;
+  placeholder: string;
+  kind: "text" | "url" | "select" | "textarea";
+  options: string[];
+}
+
+export interface DestinationType {
+  type: string;
+  name: string;
+  vendor: string;
+  description: string;
+  signals: Signal[];
+  fields: DestinationField[];
+  docs: string;
+}
+
+export interface DestinationEntry {
+  id: string;
+  name: string;
+  type: string;
+  type_name: string;
+  settings: Record<string, string>;
+  secrets_set: Record<string, boolean>;
+  signals: Signal[];
+  enabled: boolean;
+  created_by: string;
+  updated_at: string | null;
+  last_test: { at: string; ok: boolean; message: string } | null;
+  stats?: { sent: number; failed: number; queue: number };
+}
+
+export interface ApplyResult {
+  applied: boolean;
+  message: string;
+  hash?: string;
+}
+
+export interface ObservabilityStatus {
+  enabled: boolean;
+  collector?: { ok: boolean; message: string };
+  applied_hash?: string;
+  links?: { grafana: string; traces: string };
+  destinations: DestinationEntry[];
+  catalog: DestinationType[];
+}
+
+export interface AlertEntry {
+  id: number;
+  at: string;
+  name: string;
+  status: "firing" | "resolved" | string;
+  severity: string;
+  summary: string;
+  labels: Record<string, string>;
+  delivered: Record<string, string>;
+}

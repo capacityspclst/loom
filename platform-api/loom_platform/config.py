@@ -111,6 +111,30 @@ class Settings(BaseSettings):
     # Public Keycloak URL, for the redirect URI shown in the Entra ID wizard
     auth_public_url: str = "http://auth.loom.localtest.me"
 
+    # Observability (docs/observability.md). The chart turns it on together
+    # with the OpenTelemetry Collector; tracing itself is configured by the
+    # standard OTEL_* environment variables.
+    observability_enabled: bool = False
+    # Secret for loom.user.pseudo_id (HMAC of a person's name in telemetry)
+    telemetry_salt: str = ""
+    # Collector objects the Platform API manages (AIOps destinations)
+    otel_collector_deployment: str = "loom-otel-collector"
+    otel_destinations_configmap: str = "loom-otel-collector-destinations"
+    otel_destinations_secret: str = "loom-otel-destinations"
+    # Whether the collector has a persistent queue (file_storage extension)
+    otel_persistent_queue: bool = False
+    # Collector's own endpoints, for the Observability page
+    otel_collector_health_url: str = "http://loom-otel-collector:13133/"
+    otel_collector_metrics_url: str = "http://loom-otel-collector:8888/metrics"
+    # Links shown on the console
+    grafana_public_url: str = ""
+    traces_public_url: str = ""
+    # AIOps destinations created once on first start (JSON list, same shape as
+    # POST /api/observability/destinations)
+    observability_seed: str = "[]"
+    # Seconds between gateway spend snapshots exported as metrics
+    spend_metrics_interval: int = 60
+
 
 @lru_cache
 def get_settings() -> Settings:

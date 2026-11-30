@@ -187,18 +187,20 @@ def ensure_keycloak() -> None:
             kc.call("POST", f"/users/{sa['id']}/role-mappings/clients/{rm['id']}", json=missing)
             print("granted", ", ".join(r["name"] for r in missing))
 
-    # 2. Sign-in proxy: console callback and the 'basic' scope
-    console_url = env("CONSOLE_URL").rstrip("/")
+    # 2. Sign-in proxy: console (and Grafana) callbacks and the 'basic' scope
+    app_urls = [u.rstrip("/") for u in (env("CONSOLE_URL"), os.environ.get("GRAFANA_URL", "")) if u]
     proxy = kc.client("loom-oauth2-proxy")
     if proxy:
         redirects = set(proxy.get("redirectUris") or [])
         origins = set(proxy.get("webOrigins") or [])
-        want_redirect = f"{console_url}/oauth2/callback"
-        if want_redirect not in redirects or console_url not in origins:
-            proxy["redirectUris"] = sorted(redirects | {want_redirect})
-            proxy["webOrigins"] = sorted(origins | {console_url})
+        want_redirects = {f"{u}/oauth2/callback" for u in app_urls}
+        if grafana_url := os.environ.get("GRAFANA_URL", "").rstrip("/"):
+            want_redirects.add(f"{grafana_url}/login/generic_oauth")  # Grafana's own Keycloak sign-in
+        if not want_redirects <= redirects or not set(app_urls) <= origins:
+            proxy["redirectUris"] = sorted(redirects | want_redirects)
+            proxy["webOrigins"] = sorted(origins | set(app_urls))
             kc.call("PUT", f"/clients/{proxy['id']}", json=proxy)
-            print("added the console sign-in callback")
+            print("added sign-in callbacks for", ", ".join(app_urls))
     for client_id in ("loom-oauth2-proxy", "loom-langfuse"):
         c = kc.client(client_id)
         if c and "basic" in scopes:

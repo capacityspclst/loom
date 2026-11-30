@@ -230,3 +230,44 @@ Demo credentials only; they are documented in platform-api/loom_platform/mock_sa
 []
 {{- end -}}
 {{- end -}}
+
+{{/* Observability (templates/observability.yaml) */}}
+{{- define "loom.otelEnabled" -}}
+{{- if .Values.observability.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{- define "loom.otelCollector" -}}
+{{ include "loom.name" (dict "root" . "component" "otel-collector") }}
+{{- end -}}
+
+{{- define "loom.otelEndpoint" -}}
+http://{{ include "loom.otelCollector" . }}:4318
+{{- end -}}
+
+{{/* tier >= minimal: Prometheus, Alertmanager, Grafana */}}
+{{- define "loom.otelMetricsStack" -}}
+{{- if and .Values.observability.enabled (has .Values.observability.tier (list "minimal" "standard")) -}}true{{- end -}}
+{{- end -}}
+
+{{/* tier standard: + Loki and Tempo */}}
+{{- define "loom.otelFullStack" -}}
+{{- if and .Values.observability.enabled (eq .Values.observability.tier "standard") -}}true{{- end -}}
+{{- end -}}
+
+{{/* Standard OTel SDK environment for a Loom service: (dict "root" $ "service" "loom-x" ["semconv" "http"]) */}}
+{{- define "loom.otelEnv" -}}
+{{- if .root.Values.observability.enabled }}
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: {{ include "loom.otelEndpoint" .root | quote }}
+- name: OTEL_EXPORTER_OTLP_PROTOCOL
+  value: http/protobuf
+- name: OTEL_SERVICE_NAME
+  value: {{ .service | quote }}
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: {{ printf "service.namespace=loom,deployment.environment.name=%s" .root.Values.observability.environment | quote }}
+- name: OTEL_PROPAGATORS
+  value: tracecontext,baggage
+- name: OTEL_SEMCONV_STABILITY_OPT_IN
+  value: {{ .semconv | default "http,gen_ai_latest_experimental" | quote }}
+{{- end }}
+{{- end -}}

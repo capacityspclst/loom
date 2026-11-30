@@ -36,6 +36,13 @@ jobs:
         run: make lint
       - name: Render every profile and validate against Kubernetes schemas
         run: make validate KUBE_VER=${KUBE_VERSION}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Validate the observability configuration with the pinned collector, promtool and amtool
+        run: |
+          pip install -q -e platform-api pyyaml
+          make observability KUBE_VER=${KUBE_VERSION}
       - name: Scan rendered manifests for misconfigurations (report only)
         run: |
           docker run --rm -v "$PWD/build:/build:ro" docker.io/aquasec/trivy:0.76.2 \
@@ -132,6 +139,21 @@ jobs:
           echo "mcp -> $code"; [ "$code" = "401" ]
       - name: helm test (sign-in, builder, gateway, model call)
         run: helm test loom -n loom --logs --timeout 15m
+      - name: Telemetry reaches the collector and Prometheus
+        run: |
+          kubectl -n loom rollout status deploy/loom-otel-collector --timeout=120s
+          # The model call in helm test above must show up as a gateway span
+          # (span metrics flush every 30s, then the batch and Prometheus).
+          q='count%20by%20(service_name,span_name,litellm_model_group)(traces_span_metrics_calls_total)'
+          for i in $(seq 1 24); do
+            out=$(kubectl -n loom exec statefulset/loom-prometheus -- wget -qO- "http://localhost:9090/api/v1/query?query=$q" || true)
+            echo "$out" | grep -q '"loom-gateway"' && echo "$out" | grep -q '"loom-platform-api"' && break
+            sleep 10
+          done
+          echo "$out"
+          echo "$out" | grep -q '"loom-platform-api"' || { echo "no Platform API spans in Prometheus"; exit 1; }
+          echo "$out" | grep -q '"span_name":"litellm_request"' || { echo "no gateway litellm_request spans in Prometheus"; kubectl -n loom logs deploy/loom-litellm --tail=100 | grep -i -E "otel|opentelemetry" || true; exit 1; }
+          echo "$out" | grep -q '"litellm_model_group":"agent-fast"' || { echo "gateway spans have no alias (litellm.model_group)"; exit 1; }
       - name: Diagnostics
         if: failure()
         run: |
