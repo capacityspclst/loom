@@ -1,0 +1,555 @@
+// Policies: Rego policies checked by the gateway before every model call.
+// Write one, try it on a sample, replay it on past calls, then publish it to
+// monitor (log only) or enforce.
+import { useEffect, useState } from "react";
+import { api, type PoliciesOverview, type PolicyFull, type PolicyMode, type PolicyReplay, type PolicyTry } from "../api";
+import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, when } from "../ui";
+
+const MODE_LABEL: Record<PolicyMode, string> = { draft: "Draft", monitor: "Monitoring", enforce: "Enforcing", off: "Off" };
+const MODE_TONE: Record<PolicyMode, "ok" | "warn" | "info" | "muted"> = { draft: "muted", monitor: "info", enforce: "ok", off: "muted" };
+
+function weekText(w: Record<string, number> | undefined) {
+  if (!w) return "";
+  const parts = [
+    w.deny && `${w.deny} blocked`,
+    w.redact && `${w.redact} redacted`,
+    w.would_deny && `${w.would_deny} would block`,
+    w.would_redact && `${w.would_redact} would redact`,
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
+export default function Policies() {
+  const data = useLoad(() => api.get<PoliciesOverview>("/api/policies"), [], 30000);
+  const [open, setOpen] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const d = data.data;
+
+  if (open && d) {
+    return (
+      <Editor
+        id={open}
+        overview={d}
+        onBack={() => {
+          setOpen(null);
+          data.reload();
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="stack">
+      <PageHeader
+        title="Policies"
+        lead="Rules the gateway checks before every model call: block it, take out personal data or secrets, or just log. Try each one on past calls before it goes live."
+        actions={
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            New policy
+          </Button>
+        }
+      />
+      <Alert>{data.error}</Alert>
+      {d?.engine === "rego-cpp" && <Alert tone="info">Policies run in-process here (development). In a cluster they run on the Open Policy Agent sidecar.</Alert>}
+
+      {d && (
+        <Card className="flush" title="Policies">
+          {d.policies.length === 0 ? (
+            <Empty>
+              No policies yet. Start from a template: block secrets, keep personal data away from cloud models, block jailbreak attempts, or limit models per workspace.
+            </Empty>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Policy</th>
+                    <th>Status</th>
+                    <th>Last 7 days</th>
+                    <th>Last replay</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.policies.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <strong>{p.name}</strong>
+                        <div className="muted small">{p.description}</div>
+                      </td>
+                      <td>
+                        <Badge tone={MODE_TONE[p.mode]}>{MODE_LABEL[p.mode]}</Badge>
+                        {p.version > 0 && <span className="muted small"> v{p.version}</span>}
+                        {p.unpublished_changes && p.version > 0 && <div className="muted small">Unpublished changes</div>}
+                      </td>
+                      <td className="small">{weekText(p.last_7_days) || <span className="muted">Nothing</span>}</td>
+                      <td className="small">
+                        <ReplayLine r={p.last_replay} stale={p.replay_stale} />
+                      </td>
+                      <td className="actions-cell">
+                        <Button variant="ghost" onClick={() => setOpen(p.id)}>
+                          Open
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {d && d.decisions.length > 0 && (
+        <Card className="flush" title="Recent decisions">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Policy</th>
+                  <th>What</th>
+                  <th>Who</th>
+                  <th>Model</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.decisions.map((x, i) => (
+                  <tr key={i}>
+                    <td className="small">{when(x.at)}</td>
+                    <td>{d.policies.find((p) => p.id === x.policy_id)?.name ?? x.policy_id}</td>
+                    <td>
+                      <Badge tone={x.mode === "monitor" ? "info" : x.action === "deny" ? "bad" : "warn"}>
+                        {x.mode === "monitor" ? `would ${x.action === "deny" ? "block" : "redact"}` : x.action === "deny" ? "blocked" : "redacted"}
+                      </Badge>{" "}
+                      <span className="small">{x.reasons.join(", ")}</span>
+                    </td>
+                    <td className="small">{[x.workspace, x.user || x.key, x.agent].filter(Boolean).join(" / ")}</td>
+                    <td className="small mono">{x.model}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {creating && d && (
+        <NewPolicy
+          templates={d.templates}
+          onClose={() => setCreating(false)}
+          onDone={(id) => {
+            setCreating(false);
+            setOpen(id);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ReplayLine({ r, stale }: { r: PolicyReplay; stale: boolean }) {
+  if (!r.status) return <span className="muted">Not replayed</span>;
+  if (r.status === "running") return <Badge tone="info">Replaying…</Badge>;
+  if (r.status === "failed") return <Badge tone="bad">Replay failed</Badge>;
+  return (
+    <span>
+      {r.denied ?? 0} blocked, {r.redacted ?? 0} redacted of {r.evaluated ?? 0} calls ({r.days} days)
+      {stale && <div className="muted">For an earlier version</div>}
+    </span>
+  );
+}
+
+function NewPolicy({ templates, onClose, onDone }: { templates: PoliciesOverview["templates"]; onClose: () => void; onDone: (id: string) => void }) {
+  const [template, setTemplate] = useState(templates[0]?.id ?? "blank");
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const tpl = templates.find((t) => t.id === template);
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const p = await api.post<PolicyFull>("/api/policies", { name: name || tpl?.name || "Policy", template });
+      onDone(p.id);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="New policy"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={busy} onClick={save}>
+            {busy ? "Creating…" : "Create draft"}
+          </Button>
+        </>
+      }
+    >
+      <Alert>{error}</Alert>
+      <Field label="Start from" hint={tpl?.description}>
+        <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+          {templates.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Name">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={tpl?.name} />
+      </Field>
+      <p className="muted small">It starts as a draft. Nothing is checked until you publish it.</p>
+    </Modal>
+  );
+}
+
+function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOverview; onBack: () => void }) {
+  const data = useLoad(() => api.get<PolicyFull>(`/api/policies/${id}`), [id]);
+  const p = data.data;
+  const [draft, setDraft] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [busy, setBusy] = useState("");
+  const [days, setDays] = useState(30);
+  const [withoutReplay, setWithoutReplay] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const text = draft ?? p?.draft ?? "";
+  const dirty = p != null && draft != null && draft !== p.draft;
+  const running = p?.last_replay.status === "running";
+
+  // Follow a replay while it runs.
+  useEffect(() => {
+    if (!running) return;
+    const t = window.setInterval(() => data.reload(), 2000);
+    return () => window.clearInterval(t);
+  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const act = async (key: string, fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(key);
+    setMessage(null);
+    try {
+      await fn();
+      if (ok) setMessage({ tone: "ok", text: ok });
+    } catch (e) {
+      setMessage({ tone: "bad", text: (e as Error).message });
+    }
+    setBusy("");
+    data.reload();
+  };
+  const save = () =>
+    act(
+      "save",
+      async () => {
+        await api.put(`/api/policies/${id}`, { draft: text });
+        setDraft(null);
+      },
+      "Draft saved.",
+    );
+  const replayFresh = p?.last_replay.status === "done" && !p.replay_stale && !dirty;
+
+  return (
+    <div className="stack">
+      <PageHeader
+        title={p?.name ?? "Policy"}
+        lead={p?.description}
+        actions={
+          <>
+            <Button onClick={onBack}>Back to policies</Button>
+          </>
+        }
+      />
+      <Alert>{data.error}</Alert>
+      {message && <Alert tone={message.tone}>{message.text}</Alert>}
+
+      {p && (
+        <Card
+          title="Status"
+          actions={
+            p.version > 0 && (
+              <span className="row" style={{ gap: 6 }}>
+                {(["monitor", "enforce", "off"] as const).map((m) => (
+                  <Button
+                    key={m}
+                    variant={p.mode === m ? "primary" : "secondary"}
+                    disabled={busy !== "" || p.mode === m}
+                    onClick={() => act("mode", () => api.post(`/api/policies/${id}/mode`, { mode: m }), `Now ${MODE_LABEL[m].toLowerCase()}.`)}
+                  >
+                    {m === "monitor" ? "Monitor" : m === "enforce" ? "Enforce" : "Turn off"}
+                  </Button>
+                ))}
+              </span>
+            )
+          }
+        >
+          <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+            <Badge tone={MODE_TONE[p.mode]}>{MODE_LABEL[p.mode]}</Badge>
+            <span className="small">
+              {p.version > 0 ? `Version ${p.version}, published ${when(p.published_at)} by ${p.published_by}.` : "Never published."}
+              {p.unpublished_changes && p.version > 0 && " The draft below has changes that aren't live yet."}
+            </span>
+          </div>
+          <p className="muted small">Monitoring logs what the policy would do and lets every call through. Enforcing blocks or redacts.</p>
+        </Card>
+      )}
+
+      {p && (
+        <Card
+          title="Policy (Rego)"
+          actions={
+            <Button disabled={!dirty || busy !== ""} onClick={save}>
+              {busy === "save" ? "Saving…" : "Save draft"}
+            </Button>
+          }
+        >
+          <div className="mono small muted">package loom.policies.{id.replace(/[^a-z0-9_]/g, "_")} · import rego.v1</div>
+          <textarea
+            className="mono"
+            value={text}
+            onChange={(e) => setDraft(e.target.value)}
+            spellCheck={false}
+            rows={Math.min(30, Math.max(10, text.split("\n").length + 2))}
+            style={{ width: "100%", fontSize: 13, marginTop: 8 }}
+            aria-label="Policy source"
+          />
+          <p className="muted small">
+            Define <code>deny contains reason if {"{ … }"}</code> to block a call, and <code>redact contains "EMAIL_ADDRESS" if {"{ … }"}</code> to replace detected types. The
+            input has the caller, model, where it runs (<code>model_location</code>), the text, and <code>detections</code> (counts of personal data, secrets and a jailbreak
+            score).
+          </p>
+        </Card>
+      )}
+
+      {p && <TryIt id={id} draft={text} example={overview.input_example} />}
+
+      {p && (
+        <Card
+          title="Replay on past calls"
+          actions={
+            <span className="row" style={{ gap: 6 }}>
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: "auto" }} aria-label="Days to replay">
+                {[1, 7, 30].map((n) => (
+                  <option key={n} value={n}>
+                    Last {n} {n === 1 ? "day" : "days"}
+                  </option>
+                ))}
+              </select>
+              <Button disabled={dirty || running || busy !== ""} onClick={() => act("replay", () => api.post(`/api/policies/${id}/replay`, { days }))}>
+                {running ? "Replaying…" : "Replay"}
+              </Button>
+            </span>
+          }
+        >
+          {dirty && <Alert tone="info">Save the draft to replay it.</Alert>}
+          <ReplayResult r={p.last_replay} stale={p.replay_stale} />
+        </Card>
+      )}
+
+      {p && (
+        <Card title="Publish">
+          <p className="small">
+            {replayFresh
+              ? "This draft was replayed. Publish it to monitor first, or enforce it straight away."
+              : "Replay this draft on past calls before publishing it, so you know what it will do."}
+          </p>
+          {!replayFresh && (
+            <label className="checks small" style={{ flexWrap: "nowrap", alignItems: "center" }}>
+              <input type="checkbox" checked={withoutReplay} onChange={(e) => setWithoutReplay(e.target.checked)} />
+              Publish without a replay (recorded in the audit log)
+            </label>
+          )}
+          <div className="row" style={{ gap: 8, marginTop: 10 }}>
+            {(["monitor", "enforce"] as const).map((m) => (
+              <Button
+                key={m}
+                variant={m === "enforce" ? "primary" : "secondary"}
+                disabled={dirty || busy !== "" || (!replayFresh && !withoutReplay)}
+                onClick={() =>
+                  act(
+                    "publish",
+                    () => api.post(`/api/policies/${id}/publish`, { mode: m, without_replay: !replayFresh && withoutReplay }),
+                    m === "monitor" ? "Published. It logs what it would do." : "Published and enforcing.",
+                  )
+                }
+              >
+                {m === "monitor" ? "Publish to monitor" : "Publish and enforce"}
+              </Button>
+            ))}
+            <span style={{ flex: 1 }} />
+            {confirmDelete ? (
+              <Button variant="danger" onClick={() => act("delete", () => api.del(`/api/policies/${id}`)).then(onBack)}>
+                Delete this policy
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
+                Delete…
+              </Button>
+            )}
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function TryIt({ id, draft, example }: { id: string; draft: string; example: Record<string, unknown> }) {
+  const [text, setText] = useState(String(example.text ?? ""));
+  const [where, setWhere] = useState(String(example.model_location ?? "cloud"));
+  const [workspace, setWorkspace] = useState(String(example.workspace ?? ""));
+  const [model, setModel] = useState(String(example.model ?? ""));
+  const [result, setResult] = useState<PolicyTry | null>(null);
+  const [error, setError] = useState("");
+  const run = async () => {
+    setError("");
+    try {
+      setResult(await api.post<PolicyTry>(`/api/policies/${id}/try`, { draft, input: { text, model_location: where, workspace, model } }));
+    } catch (e) {
+      setError((e as Error).message);
+      setResult(null);
+    }
+  };
+  const det = result?.input.detections;
+  const found = det ? [...Object.entries(det.pii), ...Object.entries(det.secrets)].map(([k, v]) => `${k} ×${v}`) : [];
+  return (
+    <Card title="Try it" actions={<Button onClick={run}>Run</Button>}>
+      <Alert>{error}</Alert>
+      <Field label="Prompt">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} style={{ width: "100%" }} />
+      </Field>
+      <div className="form-grid">
+        <Field label="Model alias">
+          <input value={model} onChange={(e) => setModel(e.target.value)} />
+        </Field>
+        <Field label="Runs on">
+          <select value={where} onChange={(e) => setWhere(e.target.value)}>
+            <option value="cloud">A cloud model</option>
+            <option value="local">A local model</option>
+          </select>
+        </Field>
+        <Field label="Workspace">
+          <input value={workspace} onChange={(e) => setWorkspace(e.target.value)} />
+        </Field>
+      </div>
+      {result && (
+        <div className="stack" style={{ gap: 6, marginTop: 8 }}>
+          <div>
+            {result.deny.length > 0 ? (
+              <Badge tone="bad">Blocked: {result.deny.join("; ")}</Badge>
+            ) : result.redact.length > 0 ? (
+              <Badge tone="warn">Redacts {result.redact.join(", ")}</Badge>
+            ) : (
+              <Badge tone="ok">Allowed</Badge>
+            )}
+          </div>
+          <div className="small muted">
+            Found: {found.length ? found.join(", ") : "no personal data or secrets"}
+            {det && det.jailbreak.score > 0 && ` · jailbreak score ${det.jailbreak.score} (${det.jailbreak.signals.join(", ")})`}
+          </div>
+          {result.redacted_text && (
+            <pre className="mono small" style={{ whiteSpace: "pre-wrap" }}>
+              {result.redacted_text}
+            </pre>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ReplayResult({ r, stale }: { r: PolicyReplay; stale: boolean }) {
+  if (!r.status)
+    return <Empty>Not replayed yet. A replay runs this draft on the calls in the legal record and shows what it would have blocked or redacted. Nothing is changed.</Empty>;
+  if (r.status === "running") return <p className="small">Replaying the last {r.days} days…</p>;
+  if (r.status === "failed") return <Alert>{`Replay failed: ${r.message ?? ""}`}</Alert>;
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      {stale && <Alert tone="info">This replay was for an earlier version of the draft. Replay again.</Alert>}
+      <div className="grid grid-4">
+        <div className="kpi">
+          <div className="kpi-label">Calls checked</div>
+          <div className="kpi-value num">{r.evaluated}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-label">Would block</div>
+          <div className="kpi-value num">{r.denied}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-label">Would redact</div>
+          <div className="kpi-value num">{r.redacted}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-label">Content purged</div>
+          <div className="kpi-value num">{r.purged}</div>
+        </div>
+      </div>
+      <p className="muted small">
+        {r.records} calls since {r.from ? new Date(r.from).toLocaleDateString() : "?"}, replayed {when(r.finished_at)} by {r.by}.
+        {r.capped && " Only the newest calls up to the replay limit were checked."}
+      </p>
+      {r.reasons?.length || r.entities?.length ? (
+        <div className="grid grid-2">
+          <div>
+            <h3>Why</h3>
+            <ul className="small">
+              {r.reasons?.map((x) => (
+                <li key={x.reason}>
+                  {x.reason}: {x.count}
+                </li>
+              ))}
+              {r.entities?.map((x) => (
+                <li key={x.entity}>
+                  redact {x.entity}: {x.count}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3>Who it would affect</h3>
+            <ul className="small">
+              {r.by_workspace?.map((x) => (
+                <li key={`w-${x.name}`}>
+                  Workspace {x.name}: {x.count}
+                </li>
+              ))}
+              {r.by_user?.map((x) => (
+                <li key={`u-${x.name}`}>
+                  {x.name}: {x.count}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+      {r.examples && r.examples.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Call</th>
+                <th>When</th>
+                <th>Who</th>
+                <th>Model</th>
+                <th>Would</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.examples.slice(0, 50).map((e) => (
+                <tr key={e.record_id}>
+                  <td className="mono small">{e.record_id}</td>
+                  <td className="small">{when(e.at)}</td>
+                  <td className="small">{[e.workspace, e.user || e.key, e.agent].filter(Boolean).join(" / ")}</td>
+                  <td className="small mono">{e.model}</td>
+                  <td className="small">{e.deny.length ? `block: ${e.deny.join("; ")}` : `redact ${e.redact.join(", ")}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">Compliance officers can hold or export these calls by id in Legal discovery. This page never shows prompt text.</p>
+        </div>
+      )}
+    </div>
+  );
+}

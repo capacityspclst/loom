@@ -358,6 +358,11 @@ spec:
             {{- include "loom.otelEnv" (dict "root" $ "service" "loom-platform-api") | nindent 12 }}
             {{- end }}
             {{- end }}
+            {{- if $p.policy.enabled }}
+            # Policies run on the OPA sidecar below (docs/policies.md).
+            - name: LOOM_OPA_URL
+              value: http://127.0.0.1:8181
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -379,6 +384,21 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+        {{- if $p.policy.enabled }}
+        # Open Policy Agent: evaluates the Rego policies the Platform API pushes
+        # to it. Listens on localhost only; nothing else in the cluster reaches it.
+        - name: opa
+          image: {{ include "loom.image" $p.policy.opa.image }}
+          imagePullPolicy: {{ $p.policy.opa.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+            readOnlyRootFilesystem: true
+          args: ["run", "--server", "--addr=127.0.0.1:8181", "--disable-telemetry", "--log-level=error"]
+          # No kubelet probe: it can't reach localhost. The Platform API reports
+          # an unreachable OPA on the Policies page and retries every few seconds.
+          resources:
+            {{- toYaml $p.policy.opa.resources | nindent 12 }}
+        {{- end }}
       volumes:
         - name: theme
           configMap:

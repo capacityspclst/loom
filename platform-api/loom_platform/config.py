@@ -103,6 +103,11 @@ class Settings(BaseSettings):
     # Connector Hub. Empty URL: the Platform API runs connector actions itself
     # (development and tests). In the cluster the Hub is its own Deployment and
     # the only Loom service allowed to reach business systems.
+    # Policies: the OPA server (a sidecar) that runs them. Empty runs them
+    # in-process on rego-cpp (development and tests).
+    opa_url: str = ""
+    # Most past calls one replay looks at (the newest first).
+    policy_replay_max_records: int = 20000
     connector_hub_url: str = ""
     # Mounted Secret with values that connections reference as ${secret:name}
     connector_secret_dir: str = "/var/run/loom/connector-secrets"

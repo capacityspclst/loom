@@ -584,6 +584,54 @@ class GpuCost(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
+class Policy(Base):
+    """A Rego policy, enforced at Loom's control points (the gateway first).
+
+    Edits go to `draft`; publishing copies the draft to `rego`, the version
+    that runs. A policy is tried against past calls (replay) before it goes live."""
+
+    __tablename__ = "policies"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    draft: Mapped[str] = mapped_column(Text, default="")
+    rego: Mapped[str] = mapped_column(Text, default="")
+    # draft (never published) | monitor (log only) | enforce | off
+    mode: Mapped[str] = mapped_column(String(20), default="draft")
+    # Where it applies: gateway (connector, mcp and agent follow)
+    points: Mapped[list[Any]] = mapped_column(default=lambda: ["gateway"])
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    published_by: Mapped[str] = mapped_column(String(200), default="")
+    # The last replay of the draft: status, counts and examples (never content)
+    last_replay: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    updated_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class PolicyDecision(Base):
+    """A call a live policy blocked or redacted, or would have (monitor mode)."""
+
+    __tablename__ = "policy_decisions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    point: Mapped[str] = mapped_column(String(20), default="gateway")
+    policy_id: Mapped[str] = mapped_column(String(60), index=True)
+    policy_version: Mapped[int] = mapped_column(Integer, default=0)
+    # enforce | monitor
+    mode: Mapped[str] = mapped_column(String(20))
+    # deny | redact
+    action: Mapped[str] = mapped_column(String(20))
+    reasons: Mapped[list[Any]] = mapped_column(default=list)
+    user: Mapped[str] = mapped_column(String(200), default="")
+    key: Mapped[str] = mapped_column(String(200), default="")
+    workspace: Mapped[str] = mapped_column(String(200), default="")
+    agent: Mapped[str] = mapped_column(String(300), default="")
+    model: Mapped[str] = mapped_column(String(300), default="")
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 

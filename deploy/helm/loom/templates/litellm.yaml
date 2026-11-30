@@ -43,6 +43,9 @@ only lets /config/update change fallbacks that are not in the config file. */}}
 {{- $recordPrompts := and $managed .Values.platform.discovery.enabled }}
 {{- $extraCallbacks := list }}
 {{- if $recordPrompts }}{{- $extraCallbacks = append $extraCallbacks "loom_prompt_record.proxy_handler_instance" }}{{- end }}
+{{- /* Policies: ask the Platform API before every chat call (docs/policies.md). */}}
+{{- $checkPolicies := and $managed .Values.platform.policy.enabled }}
+{{- if $checkPolicies }}{{- $extraCallbacks = append $extraCallbacks "loom_policy.proxy_handler_instance" }}{{- end }}
 {{- /* OpenTelemetry: one litellm_request span per call, to the collector (docs/observability.md §7). */}}
 {{- if .Values.observability.enabled }}{{- $extraCallbacks = append $extraCallbacks "otel" }}{{- end }}
 {{- $config := dict
@@ -83,6 +86,10 @@ data:
   # Loaded by LiteLLM from next to config.yaml (callbacks above).
   loom_prompt_record.py: |
     {{- .Files.Get "litellm/loom_prompt_record.py" | nindent 4 }}
+  {{- end }}
+  {{- if $checkPolicies }}
+  loom_policy.py: |
+    {{- .Files.Get "litellm/loom_policy.py" | nindent 4 }}
   {{- end }}
 ---
 apiVersion: v1
@@ -153,12 +160,20 @@ spec:
               value: INFO
             - name: LITELLM_TELEMETRY
               value: "False"
-            {{- if $recordPrompts }}
+            {{- if or $recordPrompts $checkPolicies }}
             - name: LOOM_PLATFORM_URL
               value: {{ include "loom.platformUrl" . | quote }}
             {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_INTERNAL_TOKEN" "key" "platform-internal-token") | nindent 12 }}
+            {{- end }}
+            {{- if $recordPrompts }}
             - name: LOOM_RECORD_EMBEDDINGS
               value: {{ .Values.platform.discovery.recordEmbeddingCalls | quote }}
+            {{- end }}
+            {{- if $checkPolicies }}
+            - name: LOOM_POLICY_FAIL_OPEN
+              value: {{ .Values.platform.policy.failOpen | quote }}
+            - name: LOOM_POLICY_TIMEOUT
+              value: {{ .Values.platform.policy.timeoutSeconds | quote }}
             {{- end }}
             - name: PROXY_BASE_URL
               value: {{ include "loom.url" (dict "root" . "name" "gateway") | quote }}
