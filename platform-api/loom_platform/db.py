@@ -744,6 +744,27 @@ class ShadowSample(Base):
     error: Mapped[str] = mapped_column(Text, default="")
 
 
+class CompliancePack(Base):
+    """A compliance evidence pack: one framework's controls, each with the
+    runtime evidence Loom found for a period, frozen at the time it was made
+    and signed (compliance/). Holds counts and names, never prompt content."""
+
+    __tablename__ = "compliance_packs"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    # eu-ai-act | iso-42001 | nist-ai-rmf
+    framework: Mapped[str] = mapped_column(String(40), index=True)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # Control counts by status: {met, partial, gap, manual, attested}
+    summary: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # The pack itself (canonical JSON is what is hashed and signed)
+    content: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    sha256: Mapped[str] = mapped_column(String(64), default="")
+    signature: Mapped[str] = mapped_column(String(64), default="")
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 
