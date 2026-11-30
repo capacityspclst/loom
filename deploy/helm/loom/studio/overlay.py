@@ -14,6 +14,7 @@ and, optionally, studio.js. They are served under /loom/.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import re
 import shutil
@@ -55,6 +56,13 @@ def main() -> None:
         if f.is_file():
             shutil.copyfile(f, loom / f.name)
 
+    def url(name: str) -> str:
+        # A content hash in the URL: index.html is never cached, so browsers
+        # fetch a brand file again as soon as it changes (they otherwise keep
+        # an old studio.js for hours, since Langflow sends no Cache-Control).
+        digest = hashlib.sha256((loom / name).read_bytes()).hexdigest()[:12]
+        return f"./loom/{name}?v={digest}"
+
     index = out / "index.html"
     page = index.read_text()
     page = re.sub(r"<title>.*?</title>", f"<title>{html.escape(product)}</title>", page, flags=re.S)
@@ -63,11 +71,11 @@ def main() -> None:
     # Langflow's own font import is replaced by the theme's (loaded in loom-theme.css).
     page = re.sub(r'<link\s+href="https://fonts.googleapis.com/css2\?family=Chivo[^>]*>', "", page, flags=re.S)
     extra = [
-        '<link rel="stylesheet" href="./loom/loom-theme.css">',
-        '<link rel="stylesheet" href="./loom/studio.css">',
+        f'<link rel="stylesheet" href="{url("loom-theme.css")}">',
+        f'<link rel="stylesheet" href="{url("studio.css")}">',
     ]
     if (loom / "studio.js").exists():
-        extra.append('<script defer src="./loom/studio.js"></script>')
+        extra.append(f'<script defer src="{url("studio.js")}"></script>')
     # After Langflow's stylesheet, so the Loom tokens win.
     page = page.replace("</head>", "    " + "\n    ".join(extra) + "\n  </head>", 1)
     index.write_text(page)
