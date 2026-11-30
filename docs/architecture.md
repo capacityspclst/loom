@@ -409,6 +409,7 @@ flowchart LR
 - Every lifecycle and admin action in the platform audit log.
 - Every tool invocation traced in Langfuse.
 - End-to-end OpenTelemetry tracing, metrics, SLOs and export to AIOps platforms: proposed in [observability.md](observability.md) and [ADR-0010](adr/0010-opentelemetry-observability.md).
+- AI use outside the gateway (SaaS AI apps, direct model API keys) found through Entra ID and proxy logs on the **AI estate** page, then sanctioned, moved behind a Loom key or blocked ([ai-estate.md](ai-estate.md), [ADR-0011](adr/0011-ai-estate-discovery.md)).
 - Logs shipped to the organization's SIEM.
 - Dependency and image scanning in CI (for example Trivy and Dependabot), with a fast path for upstream Langflow and LiteLLM security releases.
 

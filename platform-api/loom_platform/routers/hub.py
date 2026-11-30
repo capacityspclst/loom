@@ -168,6 +168,29 @@ async def hub_invoke(
     return {"result": result}
 
 
+class EstateScanIn(BaseModel):
+    days: int = Field(default=30, ge=1, le=30)
+    caller: CallerIn = Field(default_factory=CallerIn)
+
+
+@router.post("/internal/hub/connections/{conn_id}/ai-estate-scan", dependencies=[Depends(require_internal)])
+async def hub_estate_scan(
+    conn_id: str,
+    body: EstateScanIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    conn = await _connection(session, conn_id)
+    caller = hub.Caller(via="console", name=body.caller.name, admin=True, trace=hub.trace_headers(request.headers))
+    try:
+        return await hub.scan_estate(
+            session, conn, body.days, caller, settings.encryption_key, settings.connector_secret_dir
+        )
+    except ConnectorError as exc:
+        raise HTTPException(_status(exc), str(exc)) from exc
+
+
 # ------------------------------------------------------------ MCP
 async def _mcp(
     request: Request, session: AsyncSession, settings: Settings, who: Principal, conn_id: str | None

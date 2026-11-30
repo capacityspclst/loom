@@ -317,3 +317,43 @@ async def test(conn: Connection, key: str, secret_dir: str) -> tuple[bool, str, 
         return False, str(exc), None
     except Exception as exc:  # noqa: BLE001
         return False, f"Unexpected error: {exc.__class__.__name__}: {exc}"[:500], None
+
+
+async def scan_estate(
+    session: AsyncSession, conn: Connection, days: int, caller: Caller, key: str, secret_dir: str
+) -> dict[str, Any]:
+    """Read AI apps, consent grants and sign-ins from an Entra ID connection
+    for the AI estate page. Runs here because the Hub is the only service that
+    reaches business systems; recorded like any other call (never the data)."""
+    from . import msgraph
+
+    if conn.type != "microsoft-graph":
+        raise Denied("AI estate scans read Microsoft Entra ID connections only.", 400)
+    if not conn.enabled:
+        raise Denied(f"The {conn.name} connection is switched off.", 403)
+    started = time.monotonic()
+    record = ConnectorCall(
+        connection_id=conn.id,
+        action="ai_estate_scan",
+        write=False,
+        via=caller.via,
+        caller=caller.name[:200],
+        trace_id=telemetry.current_trace_id() or caller.trace_id,
+    )
+    attrs = {"loom.connection.id": conn.id, "loom.connector.action": "ai_estate_scan", "loom.connector.via": caller.via}
+    with telemetry.span(f"ai_estate_scan {conn.id}", attrs, carrier=caller.trace) as span:
+        try:
+            result = await msgraph.collect_ai_signals(context(conn, key, secret_dir, caller.trace), days)
+            failed = [s for s in result["steps"] if not s["ok"]]
+            record.outcome = "ok" if not failed or len(failed) < len(result["steps"]) else "failed"
+            if failed:
+                record.error = "; ".join(f"{s['step']}: {s['message']}" for s in failed)[:500]
+            return result
+        except ConnectorError as exc:
+            record.outcome, record.status_code, record.error = "failed", exc.status, str(exc)[:500]
+            telemetry.set_error(span, f"failed ({exc.status})")
+            raise
+        finally:
+            record.duration_ms = int((time.monotonic() - started) * 1000)
+            session.add(record)
+            await session.commit()

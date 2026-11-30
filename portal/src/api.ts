@@ -490,3 +490,66 @@ export interface ReleaseHistory {
   repository: string;
   releases: Release[];
 }
+
+// ---- AI estate (shadow AI discovery)
+export type EstateStatus = "discovered" | "sanctioned" | "onboarded" | "blocked" | "ignored";
+
+export interface EstateApp {
+  id: string;
+  name: string;
+  vendor: string;
+  category: string;
+  category_name: string;
+  status: EstateStatus;
+  owner: string;
+  notes: string;
+  decided_by: string;
+  decided_at: string | null;
+  first_seen: string | null;
+  last_seen: string | null;
+  people: number;
+  events: number;
+  bytes: number;
+  sources: string[];
+  entra_apps: { id: string; app_id: string; name: string; enabled: boolean }[];
+  scopes: string[];
+  org_consent: boolean;
+  onboard: "gateway" | "sanction";
+  setup: string;
+  note: string;
+  domains: string[];
+  key_id: string;
+  risk: { score: number; level: "low" | "medium" | "high"; reasons: string[] };
+}
+
+export interface EstateAppDetail extends EstateApp {
+  people_detail: { user: string; sources: string[]; events: number; bytes: number; first_seen: string | null; last_seen: string | null }[];
+  history: { at: string; actor: string; action: string; outcome: string; detail: Record<string, unknown> }[];
+}
+
+export interface EstateScan {
+  id: string;
+  kind: "entra" | "log";
+  source: string;
+  started_at: string;
+  finished_at: string | null;
+  outcome: "ok" | "partial" | "failed";
+  message: string;
+  steps: { step: string; ok: boolean; count: number; message: string }[];
+  apps_found: number;
+  new_apps: number;
+  by: string;
+}
+
+export interface EstateOverview {
+  summary: { apps: number; people: number; undecided_high_risk: number; onboardable: number; by_status: Record<EstateStatus, number> };
+  apps: EstateApp[];
+  scans: EstateScan[];
+  entra_connections: { id: string; name: string; enabled: boolean; can_block: boolean }[];
+}
+
+export interface EstateStep {
+  title: string;
+  text: string;
+  code: string;
+}

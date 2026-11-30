@@ -405,6 +405,66 @@ class DiscoveryExport(Base):
     redacted: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class EstateApp(Base):
+    """An AI app found in use (AI estate), and the admin's decision on it."""
+
+    __tablename__ = "estate_apps"
+    # Catalog id (chatgpt, cursor, ...) or entra-<appId> for an unknown AI app
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(40), default="unknown")
+    # discovered | sanctioned | onboarded | blocked | ignored
+    status: Mapped[str] = mapped_column(String(20), default="discovered")
+    owner: Mapped[str] = mapped_column(String(200), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    decided_by: Mapped[str] = mapped_column(String(200), default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # Entra ID enterprise apps (service principals) for this app: [{id, app_id, name, enabled}]
+    entra_apps: Mapped[list[Any]] = mapped_column(default=list)
+    # Delegated scopes people granted it, across all grants
+    scopes: Mapped[list[Any]] = mapped_column(default=list)
+    org_consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Loom key issued when it was onboarded
+    key_id: Mapped[str] = mapped_column(String(40), default="")
+
+
+class EstateUse(Base):
+    """Who uses an AI app, per source (one row per app, person and source)."""
+
+    __tablename__ = "estate_uses"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    app_id: Mapped[str] = mapped_column(String(100), index=True)
+    # Sign-in name or the user field from a log ("" = organisation-wide, e.g. admin consent)
+    user: Mapped[str] = mapped_column(String(300), default="")
+    # entra-signin | entra-consent | log:<name>
+    source: Mapped[str] = mapped_column(String(120))
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    events: Mapped[int] = mapped_column(Integer, default=0)
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class EstateScan(Base):
+    """Each scan or log import, with what it found."""
+
+    __tablename__ = "estate_scans"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    # entra | log
+    kind: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(200), default="")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ok | partial | failed
+    outcome: Mapped[str] = mapped_column(String(20), default="ok")
+    message: Mapped[str] = mapped_column(Text, default="")
+    steps: Mapped[list[Any]] = mapped_column(default=list)
+    apps_found: Mapped[int] = mapped_column(Integer, default=0)
+    new_apps: Mapped[int] = mapped_column(Integer, default=0)
+    by: Mapped[str] = mapped_column(String(200), default="")
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 
