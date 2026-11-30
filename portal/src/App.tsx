@@ -10,6 +10,8 @@ import Policies from "./pages/Policies";
 import Inventory, { MyAgents } from "./pages/Inventory";
 import Savings from "./pages/Savings";
 import Compliance from "./pages/Compliance";
+import Copilot from "./pages/Copilot";
+import MyAi, { MyAiPanel } from "./pages/MyAi";
 import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
 import Models from "./pages/Models";
@@ -28,6 +30,8 @@ type PageId =
   | "inventory"
   | "savings"
   | "compliance"
+  | "copilot"
+  | "my-ai"
   | "models"
   | "gateway"
   | "studio"
@@ -46,6 +50,7 @@ const icon = (d: string) => (
 
 const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "health", label: "Health", icon: icon("M3 12h4l3-8 4 16 3-8h4") },
+  { id: "copilot", label: "Ask Loom", icon: icon("M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM9 11h.01M12 11h.01M15 11h.01") },
   { id: "estate", label: "AI estate", icon: icon("M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17") },
   { id: "usage", label: "AI usage", icon: icon("M4 20V10M10 20V4M16 20v-7M22 20H2") },
   { id: "ledger", label: "AI ledger", icon: icon("M4 4h16v16H4zM4 9h16M9 9v11") },
@@ -65,6 +70,7 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "users", label: "Users", icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8") },
   { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z") },
   { id: "discovery", label: "Legal discovery", icon: icon("M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6l8-3zM10 11a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM13.5 12.5L16 15") },
+  { id: "my-ai", label: "My AI", icon: icon("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0") },
   {
     id: "releases",
     label: "Releases",
@@ -77,9 +83,9 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
 // who can open the console sees Releases.
 function allowed(me: Me | null): PageId[] {
   if (!me) return PAGES.filter((p) => p.id !== "discovery").map((p) => p.id);
-  return PAGES.filter((p) => (p.id === "releases" ? true : p.id === "discovery" ? me.is_compliance : p.id === "compliance" ? me.is_admin || me.is_compliance : me.is_admin)).map(
-    (p) => p.id,
-  );
+  return PAGES.filter((p) =>
+    p.id === "releases" || p.id === "my-ai" ? true : p.id === "discovery" ? me.is_compliance : p.id === "compliance" ? me.is_admin || me.is_compliance : me.is_admin,
+  ).map((p) => p.id);
 }
 
 function pageFromPath(): PageId {
@@ -133,6 +139,8 @@ export default function App() {
         <p className="lead">
           This console is for platform admins. You're signed in as {me.username}. To build agents, open <a href={me.studio_url}>Loom Studio</a>.
         </p>
+        <h2>My AI</h2>
+        <MyAiPanel />
         <MyAgents />
       </main>
     );
@@ -192,6 +200,8 @@ export default function App() {
             {page === "inventory" && <Inventory />}
             {page === "savings" && <Savings />}
             {page === "compliance" && <Compliance />}
+            {page === "copilot" && <Copilot />}
+            {page === "my-ai" && <MyAi />}
             {page === "models" && <Models />}
             {page === "gateway" && <Gateway />}
             {page === "studio" && <Studio />}

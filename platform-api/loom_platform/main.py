@@ -23,6 +23,7 @@ from .routers import (
     agents,
     compliance,
     connections,
+    copilot,
     discovery,
     estate,
     gateway,
@@ -33,6 +34,7 @@ from .routers import (
     ledger,
     misc,
     models,
+    my_ai,
     observability,
     policies,
     providers,
@@ -130,6 +132,8 @@ def create_app() -> FastAPI:
         inventory.router,
         savings.router,
         compliance.router,
+        copilot.router,
+        my_ai.router,
         tool_sign_in.router,
     ):
         app.include_router(r)
