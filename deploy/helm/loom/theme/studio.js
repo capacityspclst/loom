@@ -4,7 +4,9 @@
  *  - the Loom mark and wordmark in the header,
  *  - Loom's voice for the words a builder sees most (theme README),
  *  - no links to Langflow's GitHub and Discord,
- *  - "Sign out" ends the Loom session (oauth2-proxy), not only Langflow's.
+ *  - "Sign out" ends the Loom session (oauth2-proxy), not only Langflow's,
+ *  - a Publish button that publishes the open agent through the Loom
+ *    platform (its own gateway key, endpoint and embed code).
  * No colors here: styling lives in loom-theme.css and studio.css.
  */
 (function () {
@@ -28,7 +30,9 @@
     '[data-testid="menu_twitter_button"]',
   ];
   // Clickable items hidden by their visible text (upstream community links).
-  var HIDE_TEXT = ["Star repo for updates", "Join the community"];
+  var HIDE_TEXT = ["Star repo for updates", "Join the community", "New Custom Component"];
+  // Same-origin path to the Loom Platform API (routed by the Studio proxy).
+  var API = "/loom-api";
 
   function markUrl() {
     return document.body.classList.contains("dark") ? "./loom/loom-mark-dark.svg" : "./loom/loom-mark.svg";
@@ -74,7 +78,8 @@
     var node;
     while ((node = walker.nextNode())) {
       var parent = node.parentElement;
-      if (!parent || parent.closest("textarea, input, [contenteditable], .react-flow__node, pre, code")) continue;
+      if (!parent || parent.closest("textarea, input, [contenteditable], .react-flow__node, pre, code, .loom-dialog"))
+        continue;
       var text = node.nodeValue;
       var next = text;
       for (var i = 0; i < COPY.length; i++) {
@@ -97,12 +102,186 @@
     });
   }
 
+  // ------------------------------------------------------------ publish
+  function flowId() {
+    var m = window.location.pathname.match(/\/flow\/([0-9a-fA-F-]{36})/);
+    return m ? m[1] : null;
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function request(method, path, body) {
+    return fetch(API + path, {
+      method: method,
+      credentials: "include",
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) {
+      return r
+        .json()
+        .catch(function () {
+          return {};
+        })
+        .then(function (data) {
+          if (!r.ok) throw new Error(data.detail || "Something went wrong (" + r.status + ").");
+          return data;
+        });
+    });
+  }
+
+  function closeDialog() {
+    var d = document.querySelector(".loom-dialog-backdrop");
+    if (d) d.remove();
+  }
+
+  function copyRow(label, value) {
+    var row = el("div", "loom-field");
+    row.appendChild(el("div", "loom-field-label", label));
+    var box = el("div", "loom-copy");
+    var pre = el("pre", "loom-secret", value);
+    var btn = el("button", "loom-btn loom-btn-ghost", "Copy");
+    btn.type = "button";
+    btn.onclick = function () {
+      navigator.clipboard.writeText(value).then(function () {
+        btn.textContent = "Copied";
+        setTimeout(function () {
+          btn.textContent = "Copy";
+        }, 1500);
+      });
+    };
+    box.appendChild(pre);
+    box.appendChild(btn);
+    row.appendChild(box);
+    return row;
+  }
+
+  function dialog(title, build) {
+    closeDialog();
+    var backdrop = el("div", "loom-dialog-backdrop");
+    var box = el("div", "loom-dialog");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", title);
+    box.appendChild(el("h2", "loom-dialog-title", title));
+    var body = el("div", "loom-dialog-body");
+    box.appendChild(body);
+    var foot = el("div", "loom-dialog-foot");
+    box.appendChild(foot);
+    backdrop.appendChild(box);
+    backdrop.addEventListener("click", function (e) {
+      if (e.target === backdrop) closeDialog();
+    });
+    document.body.appendChild(backdrop);
+    build(body, foot);
+  }
+
+  function showPublished(data) {
+    dialog(data.name + " is live", function (body, foot) {
+      body.appendChild(
+        el(
+          "p",
+          null,
+          "It has its own gateway key, so its usage and budget are tracked on their own. " +
+            "Anyone with the API key below can call it. Keep the key private: it is shown only once."
+        )
+      );
+      body.appendChild(copyRow("Endpoint", data.endpoint));
+      if (data.api_key) body.appendChild(copyRow("API key", data.api_key));
+      body.appendChild(copyRow("Try it from a terminal", data.curl));
+      body.appendChild(copyRow("Add it to a web page", data.embed));
+      var models = (data.models || []).join(", ");
+      if (models) body.appendChild(el("p", "loom-muted", "Models it may use: " + models + "."));
+      var done = el("button", "loom-btn loom-btn-primary", "Done");
+      done.type = "button";
+      done.onclick = closeDialog;
+      foot.appendChild(done);
+    });
+  }
+
+  function publish(button) {
+    var id = flowId();
+    if (!id) return;
+    dialog("Publish this agent?", function (body, foot) {
+      body.appendChild(
+        el(
+          "p",
+          null,
+          "Publishing gives the agent its own gateway key and an endpoint your team can call. " +
+            "Its model usage then counts against its own budget. Changes you make later go live when you save."
+        )
+      );
+      var error = el("p", "loom-error");
+      body.appendChild(error);
+      var cancel = el("button", "loom-btn loom-btn-ghost", "Cancel");
+      cancel.type = "button";
+      cancel.onclick = closeDialog;
+      var go = el("button", "loom-btn loom-btn-primary", "Publish");
+      go.type = "button";
+      go.onclick = function () {
+        go.disabled = true;
+        go.textContent = "Publishing…";
+        error.textContent = "";
+        request("POST", "/agents/" + id + "/publish", { create_api_key: true })
+          .then(function (data) {
+            button.dataset.state = "published";
+            showPublished(data);
+          })
+          .catch(function (e) {
+            go.disabled = false;
+            go.textContent = "Publish";
+            error.textContent = e.message;
+          });
+      };
+      foot.appendChild(cancel);
+      foot.appendChild(go);
+    });
+  }
+
+  var statusFor = null;
+  function publishButton() {
+    var share = document.querySelector('[data-testid="publish-button"]');
+    var existing = document.querySelector(".loom-publish");
+    var id = flowId();
+    if (!share || !id) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing && existing.dataset.flow === id) return;
+    if (existing) existing.remove();
+    var btn = el("button", "loom-btn loom-btn-primary loom-publish", "Publish");
+    btn.type = "button";
+    btn.dataset.flow = id;
+    btn.onclick = function () {
+      publish(btn);
+    };
+    share.parentElement.insertBefore(btn, share);
+    if (statusFor !== id) {
+      statusFor = id;
+      request("GET", "/agents/" + id)
+        .then(function (a) {
+          if (a.status === "published") {
+            btn.textContent = "Republish";
+            btn.title = "Published. Republish to show the endpoint and a new API key.";
+          }
+        })
+        .catch(function () {
+          /* Loom platform not reachable: keep the plain button */
+        });
+    }
+  }
+
   var queued = false;
   function apply() {
     queued = false;
     if (document.title !== PRODUCT) document.title = PRODUCT;
     brandHeader();
     hideLinks();
+    publishButton();
     if (document.body) rewriteText(document.body);
   }
   function schedule() {

@@ -42,6 +42,12 @@ class Settings(BaseSettings):
 
     # Langflow (Studio)
     langflow_url: str = "http://loom-langflow:7860"
+    # Studio's break-glass superuser, used only for Studio's catalog policy.
+    langflow_superuser: str = ""
+    langflow_superuser_password: str = ""
+    # Approved Studio catalog (JSON): {"components": [...], "templates": [...],
+    # "providers": [...]}. Empty means the built-in default (catalog.py).
+    studio_catalog: str = ""
     studio_public_url: str = "http://studio.loom.localtest.me"
     gateway_public_url: str = "http://gateway.loom.localtest.me"
 

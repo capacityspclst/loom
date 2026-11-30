@@ -24,7 +24,9 @@ class Adapters:
             gateway=LiteLLM(s.litellm_url, s.litellm_master_key),
             identity=Keycloak(s.keycloak_url, s.keycloak_realm, s.keycloak_client_id, s.keycloak_client_secret),
             kube=Kube(s.kube_api, s.namespace),
-            builder=Langflow(s.langflow_url),
+            builder=Langflow(
+                s.langflow_url, superuser=s.langflow_superuser, superuser_password=s.langflow_superuser_password
+            ),
         )
 
     async def close(self) -> None:

@@ -58,7 +58,8 @@ def main() -> None:
     index = out / "index.html"
     page = index.read_text()
     page = re.sub(r"<title>.*?</title>", f"<title>{html.escape(product)}</title>", page, flags=re.S)
-    page = re.sub(r'<link rel="icon"[^>]*>', '<link rel="icon" type="image/svg+xml" href="./loom/loom-mark.svg" />', page)
+    icon = '<link rel="icon" type="image/svg+xml" href="./loom/loom-mark.svg" />'
+    page = re.sub(r'<link rel="icon"[^>]*>', icon, page)
     # Langflow's own font import is replaced by the theme's (loaded in loom-theme.css).
     page = re.sub(r'<link\s+href="https://fonts.googleapis.com/css2\?family=Chivo[^>]*>', "", page, flags=re.S)
     extra = [

@@ -9,6 +9,7 @@ const AREAS: [string, string][] = [
   ["agents", "Agents"],
   ["users", "Users"],
   ["workspaces", "Workspaces"],
+  ["studio", "Studio"],
 ];
 
 function describe(e: AuditEntry): string {
@@ -37,6 +38,7 @@ function describe(e: AuditEntry): string {
     "users.reset_password": "reset the password of",
     "workspaces.create": "created the workspace",
     "workspaces.delete": "deleted the workspace",
+    "studio.catalog": "changed the approved components in",
   };
   return `${e.actor} ${verbs[e.action] ?? e.action} ${e.target}`.trim();
 }

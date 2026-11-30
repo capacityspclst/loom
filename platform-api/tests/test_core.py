@@ -173,3 +173,23 @@ def test_vllm_manifests():
     assert "--gpu-memory-utilization" in args and "0.3" in args and "--enable-auto-tool-choice" in args
     assert dep["spec"]["template"]["spec"]["containers"][0]["resources"]["limits"]["nvidia.com/gpu"] == 1
     assert dep["metadata"]["name"] == "loom-vllm-qwen3-8b-abcdef"
+
+
+def test_chat_text_reads_first_chat_message():
+    from loom_platform.adapters.langflow import chat_text
+
+    result = {"outputs": [{"outputs": [{"results": {"message": {"text": "Hello from the agent"}}}]}]}
+    assert chat_text(result) == "Hello from the agent"
+    assert chat_text({"outputs": []}) == ""
+
+
+def test_catalog_defaults_keep_raw_providers_out():
+    from loom_platform.config import Settings
+    from loom_platform.routers.studio import configured
+
+    cat = configured(Settings(studio_catalog=""))
+    assert "LanguageModelComponent" not in cat["components"]
+    assert "CustomComponent" not in cat["components"]
+    assert cat["providers"] == ["openai-compatible"]
+    custom = configured(Settings(studio_catalog='{"components": ["ChatInput"]}'))
+    assert custom["components"] == ["ChatInput"] and custom["templates"]

@@ -134,10 +134,15 @@ async def publish(
     await session.commit()
 
     api_key = ""
-    if body.create_api_key:
+    if body.create_api_key or not agent.endpoint_key_encrypted:
         try:
             api_key = await adapters().builder.create_api_key(who.token, f"{agent.key_alias} endpoint")
         except BuilderError:
+            api_key = ""
+        if api_key:
+            agent.endpoint_key_encrypted = encrypt(settings.encryption_key, api_key)
+            await session.commit()
+        if not body.create_api_key:
             api_key = ""
     await audit.record(
         who.username,
@@ -176,6 +181,7 @@ async def retire(
     except GatewayError as exc:
         raise HTTPException(502, str(exc)) from exc
     agent.status, agent.key_token, agent.key_encrypted = "retired", "", ""
+    agent.endpoint_key_encrypted = ""
     await session.commit()
     await audit.record(who.username, "agents.retire", agent.name, {"flow_id": flow_id})
     return {"retired": flow_id}
@@ -237,3 +243,40 @@ async def internal_aliases(session: AsyncSession = Depends(get_session)) -> list
         for a in (await session.scalars(select(Alias).order_by(Alias.name))).all()
         if a.model_ids
     ]
+
+
+@router.get("/internal/agents", dependencies=[Depends(require_internal)])
+async def internal_agents(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
+    """Published agents another agent may call (Loom Agent Call)."""
+    rows = (await session.scalars(select(Agent).where(Agent.status == "published").order_by(Agent.name))).all()
+    return [{"flow_id": a.flow_id, "name": a.name, "workspace": a.workspace} for a in rows if a.endpoint_key_encrypted]
+
+
+class RunIn(BaseModel):
+    input: str = Field(min_length=1, max_length=50_000)
+    caller_flow_id: str = ""
+    session_id: str = Field(default="", max_length=200)
+
+
+@router.post("/internal/agents/{flow_id}/run", dependencies=[Depends(require_internal)])
+async def internal_run(
+    flow_id: str,
+    body: RunIn,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    agent = await session.get(Agent, flow_id) if UUID_RE.match(flow_id) else None
+    if agent is None or agent.status != "published" or not agent.endpoint_key_encrypted:
+        raise HTTPException(404, "That agent is not published.")
+    if body.caller_flow_id and body.caller_flow_id == flow_id:
+        raise HTTPException(400, "An agent can't call itself.")
+    try:
+        text = await adapters().builder.run(
+            decrypt(settings.encryption_key, agent.endpoint_key_encrypted),
+            flow_id,
+            body.input,
+            f"loom-call-{body.session_id}"[:200] if body.session_id else "",
+        )
+    except BuilderError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return {"text": text, "agent": agent.name}

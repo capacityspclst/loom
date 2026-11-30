@@ -115,3 +115,120 @@ h3 {
   letter-spacing: -0.02em;
   color: hsl(var(--foreground));
 }
+
+/* Publish button and dialog (added by studio.js). Tokens only. */
+.loom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0 0.85rem;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.loom-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.loom-btn:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.loom-btn-primary {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.loom-btn-primary:hover:not(:disabled) {
+  background: hsl(var(--primary) / 0.9);
+}
+.loom-btn-ghost {
+  background: transparent;
+  color: hsl(var(--foreground));
+  border-color: hsl(var(--border));
+}
+.loom-btn-ghost:hover {
+  background: hsl(var(--muted));
+}
+.loom-publish {
+  margin-right: 0.5rem;
+}
+.loom-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: hsl(var(--foreground) / 0.35);
+}
+.loom-dialog {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) * 1.5);
+  box-shadow: 0 20px 50px hsl(var(--foreground) / 0.2);
+}
+.loom-dialog-title {
+  margin: 0;
+  padding: 1.1rem 1.25rem 0.25rem;
+  font-size: 1.15rem;
+}
+.loom-dialog-body {
+  padding: 0.5rem 1.25rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.loom-dialog-body p {
+  margin: 0.5rem 0;
+}
+.loom-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem 1.1rem;
+}
+.loom-field {
+  margin: 0.75rem 0;
+}
+.loom-field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+  margin-bottom: 0.25rem;
+}
+.loom-copy {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.loom-secret {
+  flex: 1;
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  max-height: 7rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  background: hsl(var(--muted));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+}
+.loom-muted {
+  color: hsl(var(--muted-foreground));
+}
+.loom-error {
+  color: hsl(var(--destructive));
+}
+.loom-error:empty {
+  display: none;
+}

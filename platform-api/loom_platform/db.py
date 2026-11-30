@@ -89,6 +89,8 @@ class Agent(Base):
     key_token: Mapped[str] = mapped_column(String(200), default="")
     # The key itself, encrypted (the Loom Model component needs it at run time)
     key_encrypted: Mapped[str] = mapped_column(Text, default="")
+    # A Studio API key for the agent's endpoint, encrypted (Loom Agent Call uses it)
+    endpoint_key_encrypted: Mapped[str] = mapped_column(Text, default="")
     models: Mapped[list[Any]] = mapped_column(default=list)
     token_budget: Mapped[int] = mapped_column(Integer, default=0)
     budget_duration: Mapped[str] = mapped_column(String(20), default="30d")

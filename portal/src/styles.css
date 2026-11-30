@@ -435,6 +435,10 @@ input[type="checkbox"] {
   align-items: center;
   gap: 6px;
 }
+.checks.catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
 
 /* ---------- alerts, empty states */
 .alert {

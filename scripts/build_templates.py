@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Build the Loom Studio starter templates (deploy/helm/loom/flows/*.json).
+
+Templates are generated from a running Loom Studio so that every node carries
+the exact component code of the Langflow version in use. Re-run after
+upgrading Langflow or changing a Loom component:
+
+    STUDIO_URL=http://localhost:7860 STUDIO_TOKEN=<Keycloak access token> \
+        python scripts/build_templates.py
+
+The token is a builder's access token (Studio accepts it in the
+X-Forwarded-Access-Token header, as behind oauth2-proxy).
+
+Every template uses only approved components and the Loom Model, so it runs
+with the agent's own gateway key once published. Prompts are short and
+explicit because the default models are small.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import sys
+import urllib.request
+import uuid
+from pathlib import Path
+
+OUT = Path(__file__).resolve().parent.parent / "deploy" / "helm" / "loom" / "flows"
+URL = os.environ.get("STUDIO_URL", "http://localhost:7860").rstrip("/")
+TOKEN = os.environ.get("STUDIO_TOKEN", "")
+
+LOOM_MODEL = "ext:loom:LoomModelComponent@extra"
+LOOM_KNOWLEDGE = "ext:loom:LoomKnowledgeComponent@extra"
+LOOM_AGENT_CALL = "ext:loom:LoomAgentCallComponent@extra"
+
+
+def call(path: str, body: dict | None = None) -> dict:
+    req = urllib.request.Request(
+        URL + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"X-Forwarded-Access-Token": TOKEN, "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+CATALOG: dict[str, dict] = {}
+
+
+def component(key: str) -> dict:
+    for comps in CATALOG.values():
+        if isinstance(comps, dict) and key in comps:
+            return copy.deepcopy(comps[key])
+    raise SystemExit(f"Component {key} is not in this Studio. Is the Loom catalog loaded?")
+
+
+def handle(d: dict) -> str:
+    return json.dumps(d, separators=(", ", ": ")).replace('"', "œ")
+
+
+class Flow:
+    def __init__(self, name: str, description: str, icon: str, tags: list[str]):
+        self.name, self.description, self.icon, self.tags = name, description, icon, tags
+        self.nodes: list[dict] = []
+        self.edges: list[dict] = []
+
+    def node(self, key: str, x: float, y: float, values: dict | None = None, tool: bool = False) -> str:
+        spec = component(key)
+        for field, value in (values or {}).items():
+            spec["template"][field]["value"] = value
+        if tool:
+            spec = call(
+                "/api/v1/custom_component/update",
+                {
+                    "code": spec["template"]["code"]["value"],
+                    "template": spec["template"],
+                    "field": "tool_mode",
+                    "field_value": True,
+                    "tool_mode": True,
+                },
+            ) | {"key": spec.get("key", key)}
+        short = key.split(":")[-2] if key.startswith("ext:") else key.replace(" ", "")
+        nid = f"{short}-{uuid.uuid4().hex[:5]}"
+        self.nodes.append(
+            {
+                "id": nid,
+                "type": "genericNode",
+                "position": {"x": x, "y": y},
+                "data": {"id": nid, "type": key, "node": spec, "showNode": True},
+                "selected": False,
+                "dragging": False,
+            }
+        )
+        return nid
+
+    def prompt(self, x: float, y: float, template: str) -> str:
+        """A Prompt Template; Studio turns each {variable} into an input to connect."""
+        nid = self.node("Prompt Template", x, y, {"template": template})
+        node = self._node(nid)["data"]["node"]
+        res = call(
+            "/api/v1/validate/prompt",
+            {"name": "template", "template": template, "frontend_node": node},
+        )
+        self._node(nid)["data"]["node"] = res["frontend_node"]
+        return nid
+
+    def note(self, text: str, x: float, y: float, width: int = 380, height: int = 260) -> None:
+        nid = f"note-{uuid.uuid4().hex[:5]}"
+        self.nodes.append(
+            {
+                "id": nid,
+                "type": "noteNode",
+                "position": {"x": x, "y": y},
+                "data": {
+                    "id": nid,
+                    "type": "note",
+                    "node": {
+                        "description": text,
+                        "display_name": "",
+                        "documentation": "",
+                        "template": {"backgroundColor": "neutral"},
+                    },
+                },
+                "width": width,
+                "height": height,
+            }
+        )
+
+    def _node(self, nid: str) -> dict:
+        return next(n for n in self.nodes if n["id"] == nid)
+
+    def link(self, src: str, output: str, dst: str, field: str) -> None:
+        s, t = self._node(src), self._node(dst)
+        out = next(o for o in s["data"]["node"]["outputs"] if o["name"] == output)
+        tf = t["data"]["node"]["template"][field]
+        sh = {"dataType": s["data"]["type"], "id": src, "name": output, "output_types": out["types"]}
+        th = {"fieldName": field, "id": dst, "inputTypes": tf.get("input_types") or [], "type": tf.get("type", "str")}
+        sid, tid = handle(sh), handle(th)
+        self.edges.append(
+            {
+                "id": f"reactflow__edge-{src}{sid.replace(' ', '')}-{dst}{tid.replace(' ', '')}",
+                "source": src,
+                "target": dst,
+                "sourceHandle": sid,
+                "targetHandle": tid,
+                "data": {"sourceHandle": sh, "targetHandle": th},
+                "animated": False,
+                "className": "",
+                "selected": False,
+            }
+        )
+
+    def dump(self, filename: str) -> None:
+        doc = {
+            "name": self.name,
+            "description": self.description,
+            "icon": self.icon,
+            "is_component": False,
+            "tags": self.tags,
+            "endpoint_name": None,
+            "data": {"nodes": self.nodes, "edges": self.edges, "viewport": {"x": 40, "y": 60, "zoom": 0.7}},
+        }
+        (OUT / filename).write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")
+        print(f"wrote {filename}: {len(self.nodes)} nodes, {len(self.edges)} links")
+
+
+# ---------------------------------------------------------------- templates
+def ask_your_documents() -> None:
+    f = Flow(
+        "Ask your documents",
+        "Upload files and ask questions about them. Answers quote the passages they come from.",
+        "FileText",
+        ["q-a", "rag", "loom"],
+    )
+    chat = f.node("ChatInput", 0, 320)
+    files = f.node("File", 0, -40)
+    kb = f.node(LOOM_KNOWLEDGE, 420, 0, {"collection": "my-documents", "top_k": 4})
+    prompt = f.prompt(
+        840,
+        120,
+        (
+            "Answer the question using only the passages below. "
+            "If the passages don't contain the answer, say you don't know. "
+            "Mention the passage numbers you used, like [1].\n\n"
+            "Passages:\n{passages}\n\nQuestion: {question}\n\nAnswer:"
+        ),
+    )
+    model = f.node(LOOM_MODEL, 1260, 120, {"temperature": 0.1})
+    out = f.node("ChatOutput", 1680, 160)
+    f.link(files, "message", kb, "documents")
+    f.link(chat, "message", kb, "query")
+    f.link(kb, "passages", prompt, "passages")
+    f.link(chat, "message", prompt, "question")
+    f.link(prompt, "prompt", model, "input_value")
+    f.link(model, "text_output", out, "input_value")
+    f.note(
+        "## Ask your documents\n\n1. In **Read File**, upload your PDFs, Word files or text.\n"
+        "2. Open the **Playground** and ask a question.\n\n"
+        "**Loom Knowledge** indexes the files once and finds the passages that match each question. "
+        "**Loom Model** writes the answer from those passages only.\n\n"
+        "When you're happy, click **Publish**.",
+        -40,
+        -380,
+    )
+    f.dump("ask-your-documents.json")
+
+
+def assistant_with_tools() -> None:
+    f = Flow(
+        "Assistant with tools",
+        "A chat assistant that can do math and knows today's date. A good first agent.",
+        "Bot",
+        ["agents", "assistants", "loom"],
+    )
+    chat = f.node("ChatInput", 0, 200)
+    model = f.node(LOOM_MODEL, 0, -160)
+    agent = f.node(
+        "Agent",
+        440,
+        0,
+        {
+            "system_prompt": (
+                "You are a helpful assistant for our team. Answer clearly and briefly. "
+                "Use the calculator for any arithmetic and the date tool for questions about today."
+            ),
+            "add_calculator_tool": True,
+            "add_current_date_tool": True,
+        },
+    )
+    out = f.node("ChatOutput", 900, 120)
+    f.link(model, "model_output", agent, "model")
+    f.link(chat, "message", agent, "input_value")
+    f.link(agent, "response", out, "input_value")
+    f.note(
+        "## Assistant with tools\n\nThe **Agent** decides when to use its tools. Its brain is the **Loom Model**, "
+        "which goes through the Loom gateway, so your admin controls which model answers.\n\n"
+        "Change the instructions in the Agent, then try it in the **Playground**.",
+        -40,
+        -500,
+    )
+    f.dump("assistant-with-tools.json")
+
+
+def email_triage() -> None:
+    f = Flow(
+        "Email triage",
+        "Paste an email to get its category, how urgent it is and a draft reply.",
+        "Mail",
+        ["classification", "content-generation", "loom"],
+    )
+    chat = f.node("ChatInput", 0, 120)
+    prompt = f.prompt(
+        420,
+        80,
+        (
+            "You triage incoming email for a busy team.\n"
+            "Read the email and reply in exactly this format:\n\n"
+            "Category: one of Question, Request, Complaint, Invoice, Spam, Other\n"
+            "Urgency: High, Medium or Low, with a reason in a few words\n"
+            "Summary: one sentence\n"
+            "Draft reply: a short, polite reply\n\n"
+            "Email:\n{email}"
+        ),
+    )
+    model = f.node(LOOM_MODEL, 840, 80, {"temperature": 0.1, "model_name": "agent-fast"})
+    out = f.node("ChatOutput", 1260, 120)
+    f.link(chat, "message", prompt, "email")
+    f.link(prompt, "prompt", model, "input_value")
+    f.link(model, "text_output", out, "input_value")
+    f.note(
+        "## Email triage\n\nPaste an email in the **Playground**. Edit the categories in the **Prompt Template** "
+        "to match your team.\n\nIt uses the fast model alias, since sorting email doesn't need the big one.",
+        -40,
+        -300,
+    )
+    f.dump("email-triage.json")
+
+
+def web_page_summary() -> None:
+    f = Flow(
+        "Summarize a web page",
+        "Ask questions about a web page, or get a summary of it.",
+        "Globe",
+        ["web-scraping", "q-a", "loom"],
+    )
+    chat = f.node("ChatInput", 0, 320)
+    page = f.node("URLComponent", 0, -60, {"urls": ["https://en.wikipedia.org/wiki/Loom"]})
+    prompt = f.prompt(
+        460,
+        100,
+        (
+            "Here is the text of a web page:\n\n{page}\n\n"
+            "Using only that page, respond to: {request}\n"
+            "If the request is just 'summarize', give five short bullet points."
+        ),
+    )
+    model = f.node(LOOM_MODEL, 880, 100)
+    out = f.node("ChatOutput", 1300, 140)
+    page_out = next(o["name"] for o in f._node(page)["data"]["node"]["outputs"] if "Message" in o["types"])
+    f.link(page, page_out, prompt, "page")
+    f.link(chat, "message", prompt, "request")
+    f.link(prompt, "prompt", model, "input_value")
+    f.link(model, "text_output", out, "input_value")
+    f.note(
+        "## Summarize a web page\n\nPut the page address in **URL**, then ask in the **Playground**, for example "
+        "*summarize* or *what does it say about pricing?*\n\nLong pages are cut to fit small models.",
+        -40,
+        -420,
+    )
+    f.dump("summarize-a-web-page.json")
+
+
+def agent_team() -> None:
+    f = Flow(
+        "Agent team",
+        "A coordinator agent that hands questions to your other published agents.",
+        "Users",
+        ["agents", "multi-agent", "loom"],
+    )
+    chat = f.node("ChatInput", 0, 260)
+    model = f.node(LOOM_MODEL, 0, -120)
+    call_node = f.node(LOOM_AGENT_CALL, 0, 560, tool=True)
+    agent = f.node(
+        "Agent",
+        460,
+        80,
+        {
+            "system_prompt": (
+                "You coordinate a team of specialist agents. When a question matches a specialist, "
+                "ask that agent with your tool and pass its answer back. Otherwise answer yourself, briefly."
+            )
+        },
+    )
+    out = f.node("ChatOutput", 920, 180)
+    f.link(model, "model_output", agent, "model")
+    f.link(call_node, "component_as_tool", agent, "tools")
+    f.link(chat, "message", agent, "input_value")
+    f.link(agent, "response", out, "input_value")
+    f.note(
+        "## Agent team\n\n1. Publish one or more agents first (for example *Ask your documents*).\n"
+        "2. In **Loom Agent Call**, pick the agent to call. Add one Agent Call per specialist.\n"
+        "3. Describe each specialist in the tool's description so the coordinator knows when to use it.",
+        -40,
+        -480,
+    )
+    f.dump("agent-team.json")
+
+
+def main() -> None:
+    if not TOKEN:
+        sys.exit("Set STUDIO_TOKEN to a builder's access token.")
+    CATALOG.update(call("/api/v1/all"))
+    OUT.mkdir(parents=True, exist_ok=True)
+    ask_your_documents()
+    assistant_with_tools()
+    email_triage()
+    web_page_summary()
+    agent_team()
+
+
+if __name__ == "__main__":
+    main()

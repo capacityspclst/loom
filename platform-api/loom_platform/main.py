@@ -17,7 +17,7 @@ from .config import get_settings
 from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
 from .gateway import reconcile, seed
-from .routers import agents, gateway, health, misc, models, users
+from .routers import agents, gateway, health, misc, models, studio, users
 
 log = logging.getLogger("loom")
 
@@ -48,7 +48,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_engine(settings.database_url)
     await create_schema()
     set_adapters(Adapters.from_settings(settings))
-    tasks = [asyncio.create_task(_startup_sync()), asyncio.create_task(models.track_deployments())]
+    tasks = [
+        asyncio.create_task(_startup_sync()),
+        asyncio.create_task(models.track_deployments()),
+        asyncio.create_task(studio.startup_apply()),
+    ]
     yield
     for t in tasks:
         t.cancel()
@@ -69,7 +73,7 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    for r in (gateway.router, models.router, users.router, health.router, agents.router, misc.router):
+    for r in (gateway.router, models.router, users.router, health.router, agents.router, studio.router, misc.router):
         app.include_router(r)
 
     @app.get("/healthz", include_in_schema=False)
