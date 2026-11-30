@@ -191,6 +191,8 @@ class AuditEvent(Base):
     # ok | failed
     outcome: Mapped[str] = mapped_column(String(20), default="ok")
     detail: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # W3C trace of the request that made the change (links the audit log to traces)
+    trace_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
 
 
 class Setting(Base):
@@ -234,6 +236,44 @@ class Connection(Base):
     created_by: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ObservabilityDestination(Base):
+    """An AIOps destination for telemetry or alerts (observability.py). Secret
+    settings are encrypted; the Platform API writes them into the collector's
+    Secret when it applies the configuration."""
+
+    __tablename__ = "observability_destinations"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    type: Mapped[str] = mapped_column(String(40))
+    config: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    secrets_encrypted: Mapped[str] = mapped_column(Text, default="")
+    # traces | metrics | logs | alerts
+    signals: Mapped[list[Any]] = mapped_column(default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    last_test_message: Mapped[str] = mapped_column(Text, default="")
+
+
+class AlertEvent(Base):
+    """An alert Loom raised (from Alertmanager) and where it was delivered."""
+
+    __tablename__ = "alert_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    # firing | resolved
+    status: Mapped[str] = mapped_column(String(20))
+    severity: Mapped[str] = mapped_column(String(20), default="warning")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    fingerprint: Mapped[str] = mapped_column(String(100), default="", index=True)
+    labels: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    delivered: Mapped[dict[str, Any]] = mapped_column(default=dict)
 
 
 class ConnectorCall(Base):

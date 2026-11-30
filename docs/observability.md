@@ -1,6 +1,6 @@
 # Observability and traceability (OpenTelemetry)
 
-**Status:** Proposal for review · **Date:** 2026-11-30 · **Decision record:** [ADR-0007](adr/0007-opentelemetry-observability.md)
+**Status:** Proposal for review · **Date:** 2026-11-30 · **Decision record:** [ADR-0010](adr/0010-opentelemetry-observability.md)
 
 This document proposes how Loom gets end-to-end traceability on OpenTelemetry (OTel) standards, so that an AIOps team can run it: follow one request from the person to the model and the tools, see cost and tokens per agent, link what happened to the audit log, and alert on SLOs. It is planned to start once the connectors work (the Loom Connector Hub, served to agents as MCP tools) has landed, because tool calls are a large part of what must be traced. It also takes into account the parallel work adding cloud LLM providers (Anthropic, OpenAI, Databricks and others) and per-user gateway keys.
 

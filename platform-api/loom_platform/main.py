@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__
+from . import __version__, telemetry
 from .config import get_settings
 from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
@@ -28,6 +28,7 @@ from .routers import (
     keys,
     misc,
     models,
+    observability,
     providers,
     studio,
     users,
@@ -79,6 +80,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     ]
     if settings.discovery_enabled:
         tasks += [asyncio.create_task(discovery.index_loop()), asyncio.create_task(discovery.retention_loop())]
+    if settings.observability_enabled:
+        tasks.append(asyncio.create_task(observability.startup()))
     yield
     for t in tasks:
         t.cancel()
@@ -86,12 +89,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    root = logging.getLogger("loom")
-    if not root.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
-        root.addHandler(handler)
-        root.setLevel(logging.INFO)
+    telemetry.setup("loom-platform-api", get_settings().telemetry_salt or get_settings().internal_token)
     app = FastAPI(
         title="Loom Platform API",
         version=__version__,
@@ -111,8 +109,10 @@ def create_app() -> FastAPI:
         keys.router,
         discovery.router,
         connections.router,
+        observability.router,
     ):
         app.include_router(r)
+    telemetry.instrument_app(app)
     if not get_settings().connector_hub_url:
         # No separate Connector Hub (development, tests): serve its routes here.
         app.include_router(hub.router)
@@ -163,16 +163,12 @@ async def hub_lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_hub_app() -> FastAPI:
     """The Connector Hub: runs connector actions for Studio flows, MCP clients
     and the console. It is the only Loom service that reaches business systems."""
-    root = logging.getLogger("loom")
-    if not root.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
-        root.addHandler(handler)
-        root.setLevel(logging.INFO)
+    telemetry.setup("loom-connector-hub", get_settings().telemetry_salt or get_settings().internal_token)
     app = FastAPI(
         title="Loom Connector Hub", version=__version__, lifespan=hub_lifespan, docs_url=None, openapi_url=None
     )
     app.include_router(hub.router)
+    telemetry.instrument_app(app)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

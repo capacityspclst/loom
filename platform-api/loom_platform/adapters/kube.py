@@ -70,6 +70,8 @@ class Kube:
             "Deployment": "/apis/apps/v1/namespaces/{ns}/deployments/",
             "Service": "/api/v1/namespaces/{ns}/services/",
             "PersistentVolumeClaim": "/api/v1/namespaces/{ns}/persistentvolumeclaims/",
+            "ConfigMap": "/api/v1/namespaces/{ns}/configmaps/",
+            "Secret": "/api/v1/namespaces/{ns}/secrets/",
         }[kind]
         await self._call(
             "PATCH",
@@ -89,6 +91,15 @@ class Kube:
 
     async def get_deployment(self, name: str) -> dict[str, Any] | None:
         return await self._call("GET", self._ns("/apis/apps/v1/namespaces/{ns}/deployments/") + name)
+
+    async def restart(self, name: str, reason: str) -> None:
+        """Roll a Deployment's pods by changing a pod template annotation."""
+        await self._call(
+            "PATCH",
+            self._ns("/apis/apps/v1/namespaces/{ns}/deployments/") + name,
+            json={"spec": {"template": {"metadata": {"annotations": {"loom.dev/restart-reason": reason}}}}},
+            headers={"Content-Type": "application/strategic-merge-patch+json"},
+        )
 
     async def scale(self, name: str, replicas: int) -> None:
         await self._call(

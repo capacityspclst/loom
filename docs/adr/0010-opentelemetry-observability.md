@@ -1,8 +1,7 @@
-# ADR-0007: OpenTelemetry Collector as the observability hub
+# ADR-0010: OpenTelemetry Collector as the observability hub
 
 **Status:** Proposed · **Date:** 2026-11-30
 
-(The number may change if the connectors work adds an ADR first.)
 
 ## Context
 

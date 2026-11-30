@@ -15,6 +15,12 @@ dependencies = [
   "cryptography==46.0.3",
   # Form parsing for the mock SaaS token endpoints
   "python-multipart==0.0.20",
+  # OpenTelemetry (docs/observability.md); exports only when OTEL_* is set
+  "opentelemetry-api==1.45.2",
+  "opentelemetry-sdk==1.45.2",
+  "opentelemetry-exporter-otlp-proto-http==1.45.2",
+  "opentelemetry-instrumentation-fastapi==0.66b2",
+  "opentelemetry-instrumentation-httpx==0.66b2",
 ]
 
 [project.optional-dependencies]
