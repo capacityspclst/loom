@@ -104,5 +104,7 @@ async def test_releases_api(client):
     assert r.status_code == 200
     body = r.json()
     assert body["current"] == __version__
-    assert body["releases"][0]["version"] == __version__
-    assert {"version", "date", "title", "summary", "sections"} <= set(body["releases"][0])
+    # A non-empty Unreleased section comes first; the newest release follows it.
+    released = [x for x in body["releases"] if x["version"] != "Unreleased"]
+    assert released[0]["version"] == __version__
+    assert {"version", "date", "title", "summary", "sections"} <= set(released[0])
