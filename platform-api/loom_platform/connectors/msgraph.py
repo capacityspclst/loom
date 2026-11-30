@@ -308,6 +308,20 @@ def _why(exc: ConnectorError, permission: str) -> str:
     return str(exc)
 
 
+async def person_status(ctx: ActionContext, email: str) -> tuple[str, str]:
+    """Whether someone still works here, for the agent inventory: ("active" |
+    "left" | "not_found", detail). A disabled account counts as left."""
+    try:
+        user = await _get(ctx, f"/users/{_ref(email)}", {"$select": "id,accountEnabled"})
+    except ConnectorError as exc:
+        if exc.status == 404:
+            return "not_found", "No Entra ID account with that email"
+        raise
+    if user.get("accountEnabled") is False:
+        return "left", "Entra ID account disabled"
+    return "active", "Entra ID account enabled"
+
+
 async def test(ctx: ActionContext) -> str:
     body = await _get(ctx, "/users", {"$top": "1", "$select": "id"})
     return f"Signed in to tenant {ctx.get('tenant_id')} and read the directory ({len(body.get('value', []))} user)."

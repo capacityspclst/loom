@@ -17,6 +17,7 @@ from .config import get_settings
 from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
 from .gateway import reconcile, seed
+from .inventory.lifecycle import leaver_loop
 from .records import prepare_store
 from .routers import (
     agents,
@@ -26,6 +27,7 @@ from .routers import (
     gateway,
     health,
     hub,
+    inventory,
     keys,
     ledger,
     misc,
@@ -83,6 +85,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(studio.startup_apply()),
         asyncio.create_task(keys.sweep_loop()),
         asyncio.create_task(usage.sync_loop()),
+        asyncio.create_task(leaver_loop()),
     ]
     if settings.discovery_enabled:
         tasks += [asyncio.create_task(discovery.index_loop()), asyncio.create_task(discovery.retention_loop())]
@@ -120,6 +123,7 @@ def create_app() -> FastAPI:
         ledger.router,
         observability.router,
         policies.router,
+        inventory.router,
         tool_sign_in.router,
     ):
         app.include_router(r)

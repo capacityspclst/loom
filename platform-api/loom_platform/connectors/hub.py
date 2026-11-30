@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import telemetry
 from ..config import get_settings
 from ..crypto import decrypt, encrypt
-from ..db import Connection, ConnectorCall
+from ..db import Connection, ConnectorCall, InventoryAgent
 from ..telemetry import pseudo_id
 from . import catalog, mcp_remote
 from .base import Action, ActionContext, Connector, ConnectorError, forget_tokens, resolve_secret, trim
@@ -46,6 +46,8 @@ class Caller:
     name: str
     workspaces: frozenset[str] = field(default_factory=frozenset)
     agent: str = ""
+    # Studio flow id (published or draft)
+    agent_id: str = ""
     # False for a draft (unpublished) Studio flow
     published: bool = True
     # Admins trying an action from the console
@@ -251,6 +253,34 @@ async def enforce_policies(
         raise Denied(f"Blocked by Loom policy: {reasons}", 403)
 
 
+def inventory_ids(caller: Caller) -> list[str]:
+    """The agent inventory entries a caller acts as (see inventory/)."""
+    if caller.via == "flow" and caller.agent_id:
+        return [f"studio:{caller.agent_id}"]
+    if caller.via == "mcp" and caller.name:
+        return [f"mcp:{caller.name}"]
+    return []
+
+
+async def switched_off(session: AsyncSession, caller: Caller) -> None:
+    """Refuse callers whose inventory entry is killed, or frozen because its owner left."""
+    ids = inventory_ids(caller)
+    if not ids:
+        return
+    from sqlalchemy import or_, select
+
+    row = (
+        await session.execute(
+            select(InventoryAgent.name, InventoryAgent.killed)
+            .where(InventoryAgent.id.in_(ids), or_(InventoryAgent.killed, InventoryAgent.frozen))
+            .limit(1)
+        )
+    ).first()
+    if row is not None:
+        why = "switched off" if row.killed else "frozen because its owner has left"
+        raise Denied(f"{row.name} is {why} in Loom's agent inventory. Ask your admin.", 403)
+
+
 def _rate(conn: Connection) -> None:
     if not conn.rate_limit:
         return
@@ -346,6 +376,7 @@ async def invoke(
             agent_stage=("published" if caller.published else "draft") if caller.via == "flow" else "",
         )
         try:
+            await switched_off(session, caller)
             check(conn, action, caller)
             assert action is not None and action.run is not None
             clean = validate(action, args or {})
@@ -386,6 +417,54 @@ async def test(conn: Connection, key: str, secret_dir: str) -> tuple[bool, str, 
         return False, str(exc), None
     except Exception as exc:  # noqa: BLE001
         return False, f"Unexpected error: {exc.__class__.__name__}: {exc}"[:500], None
+
+
+async def people_status(
+    session: AsyncSession, conn: Connection, emails: list[str], caller: Caller, key: str, secret_dir: str
+) -> dict[str, dict[str, str]]:
+    """Look up whether each person still works here, in Workday or Entra ID,
+    for the agent inventory's leaver check. Recorded as one call (never the names)."""
+    from datetime import UTC, datetime
+
+    from . import msgraph, workday
+
+    if conn.type not in ("workday", "microsoft-graph"):
+        raise Denied("Leaver checks read Workday or Microsoft Entra ID connections.", 400)
+    if not conn.enabled:
+        raise Denied(f"The {conn.name} connection is switched off.", 403)
+    started = time.monotonic()
+    record = ConnectorCall(
+        connection_id=conn.id,
+        action="people_status",
+        via=caller.via,
+        caller=caller.name[:200],
+        trace_id=telemetry.current_trace_id() or caller.trace_id,
+    )
+    today = datetime.now(UTC).date().isoformat()
+    out: dict[str, dict[str, str]] = {}
+    attrs = {"loom.connection.id": conn.id, "loom.connector.action": "people_status", "loom.connector.via": caller.via}
+    with telemetry.span(f"people_status {conn.id}", attrs, carrier=caller.trace) as span:
+        try:
+            ctx = context(conn, key, secret_dir, caller.trace)
+            for email in emails[:500]:
+                try:
+                    if conn.type == "workday":
+                        status, detail = await workday.person_status(ctx, email, today)
+                    else:
+                        status, detail = await msgraph.person_status(ctx, email)
+                except ConnectorError as exc:
+                    status, detail = "error", str(exc)[:200]
+                out[email] = {"status": status, "detail": detail}
+            errors = [e for e, v in out.items() if v["status"] == "error"]
+            record.outcome = "failed" if errors and len(errors) == len(out) else "ok"
+            if errors:
+                record.error = f"{len(errors)} of {len(out)} lookups failed: {out[errors[0]]['detail']}"[:500]
+                telemetry.set_error(span, "lookups failed")
+            return out
+        finally:
+            record.duration_ms = int((time.monotonic() - started) * 1000)
+            session.add(record)
+            await session.commit()
 
 
 async def scan_estate(
