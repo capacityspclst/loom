@@ -388,6 +388,7 @@ flowchart LR
 - Every LLM call (who, which agent, which model, tokens, cost) in LiteLLM logs and Langfuse.
 - Every lifecycle and admin action in the platform audit log.
 - Every tool invocation traced in Langfuse.
+- End-to-end OpenTelemetry tracing, metrics, SLOs and export to AIOps platforms: proposed in [observability.md](observability.md) and [ADR-0007](adr/0007-opentelemetry-observability.md).
 - Logs shipped to the organization's SIEM.
 - Dependency and image scanning in CI (for example Trivy and Dependabot), with a fast path for upstream Langflow and LiteLLM security releases.
 
