@@ -1,0 +1,233 @@
+"""Connector Hub endpoints.
+
+- /internal/connectors/*  Loom Connector components inside Studio (shared
+  internal token). The flow id decides the rules: a published agent uses its
+  workspace, a draft gets the connection's draft access.
+- /internal/hub/*         The Platform API asking the Hub to test a
+  connection or try an action for an admin.
+- /mcp, /mcp/<id>         MCP clients, signed in with a Loom (Keycloak) token.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..auth import Principal, require_builder, require_internal
+from ..config import Settings, get_settings
+from ..connectors import hub, mcp_server
+from ..connectors.base import ConnectorError
+from ..db import Agent, Connection, get_session
+
+router = APIRouter(tags=["connector-hub"])
+
+
+class RunIn(BaseModel):
+    action: str = Field(max_length=100)
+    args: dict[str, Any] = Field(default_factory=dict)
+    flow_id: str = Field(default="", max_length=64)
+
+
+class CallerIn(BaseModel):
+    via: str = "console"
+    name: str = ""
+    workspaces: list[str] = Field(default_factory=list)
+    agent: str = ""
+    published: bool = True
+    admin: bool = False
+
+
+class InvokeIn(BaseModel):
+    action: str = Field(max_length=100)
+    args: dict[str, Any] = Field(default_factory=dict)
+    caller: CallerIn = Field(default_factory=CallerIn)
+
+
+def _status(exc: ConnectorError) -> int:
+    if exc.status in (400, 403, 404, 429):
+        return exc.status
+    return 502
+
+
+async def _connection(session: AsyncSession, conn_id: str) -> Connection:
+    conn = await session.get(Connection, conn_id)
+    if conn is None:
+        raise HTTPException(404, "That connection doesn't exist.")
+    return conn
+
+
+async def flow_caller(session: AsyncSession, flow_id: str, trace: dict[str, str]) -> hub.Caller:
+    agent = await session.get(Agent, flow_id) if flow_id else None
+    if agent is not None and agent.status == "published":
+        return hub.Caller(
+            via="flow",
+            name=agent.owner,
+            workspaces=frozenset({agent.workspace}),
+            agent=agent.name,
+            published=True,
+            trace=trace,
+        )
+    return hub.Caller(
+        via="flow",
+        name=f"draft {flow_id[:8] or 'flow'}",
+        published=False,
+        trace=trace,
+        agent=agent.name if agent else "",
+    )
+
+
+def person_caller(who: Principal, trace: dict[str, str]) -> hub.Caller:
+    spaces = {g.split("/", 1)[1] for g in who.groups if g.startswith("workspaces/")} or {"default"}
+    return hub.Caller(via="mcp", name=who.username, workspaces=frozenset(spaces), published=True, trace=trace)
+
+
+def _listing(conn: Connection, caller: hub.Caller) -> dict[str, Any] | None:
+    actions = hub.usable(conn, caller)
+    if not actions:
+        return None
+    c = hub.connector_of(conn)
+    return {
+        "id": conn.id,
+        "name": conn.name,
+        "type": conn.type,
+        "connector": c.name,
+        "description": conn.description or c.description,
+        "actions": [a.public() for a in actions],
+    }
+
+
+# ------------------------------------------------------------ Studio
+@router.get("/internal/connectors/tools", dependencies=[Depends(require_internal)])
+async def tools_for_flow(
+    request: Request, flow_id: str = "", session: AsyncSession = Depends(get_session)
+) -> list[dict[str, Any]]:
+    caller = await flow_caller(session, flow_id, hub.trace_headers(request.headers))
+    conns = (await session.scalars(select(Connection).order_by(Connection.name))).all()
+    return [x for c in conns if (x := _listing(c, caller))]
+
+
+@router.post("/internal/connectors/{conn_id}/run", dependencies=[Depends(require_internal)])
+async def run_for_flow(
+    conn_id: str,
+    body: RunIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    conn = await _connection(session, conn_id)
+    caller = await flow_caller(session, body.flow_id, hub.trace_headers(request.headers))
+    try:
+        result = await hub.invoke(
+            session, conn, body.action, body.args, caller, settings.encryption_key, settings.connector_secret_dir
+        )
+    except ConnectorError as exc:
+        raise HTTPException(_status(exc), str(exc)) from exc
+    return {"result": result}
+
+
+# ------------------------------------------------------------ Platform API
+@router.post("/internal/hub/connections/{conn_id}/test", dependencies=[Depends(require_internal)])
+async def hub_test(
+    conn_id: str, session: AsyncSession = Depends(get_session), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    conn = await _connection(session, conn_id)
+    ok, message, tools = await hub.test(conn, settings.encryption_key, settings.connector_secret_dir)
+    return {"ok": ok, "message": message, "tools": tools}
+
+
+@router.post("/internal/hub/connections/{conn_id}/invoke", dependencies=[Depends(require_internal)])
+async def hub_invoke(
+    conn_id: str,
+    body: InvokeIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    conn = await _connection(session, conn_id)
+    c = body.caller
+    caller = hub.Caller(
+        via=c.via,
+        name=c.name,
+        workspaces=frozenset(c.workspaces),
+        agent=c.agent,
+        published=c.published,
+        admin=c.admin,
+        trace=hub.trace_headers(request.headers),
+    )
+    try:
+        result = await hub.invoke(
+            session, conn, body.action, body.args, caller, settings.encryption_key, settings.connector_secret_dir
+        )
+    except ConnectorError as exc:
+        raise HTTPException(_status(exc), str(exc)) from exc
+    return {"result": result}
+
+
+# ------------------------------------------------------------ MCP
+async def _mcp(
+    request: Request, session: AsyncSession, settings: Settings, who: Principal, conn_id: str | None
+) -> Response:
+    try:
+        message = await request.json()
+    except ValueError:
+        return JSONResponse(mcp_server._error(None, -32700, "Parse error"), status_code=400)
+    caller = person_caller(who, hub.trace_headers(request.headers))
+
+    async def tools() -> list[mcp_server.Tool]:
+        if conn_id:
+            conns = [await _connection(session, conn_id)]
+        else:
+            conns = list((await session.scalars(select(Connection).order_by(Connection.id))).all())
+        out: list[mcp_server.Tool] = []
+        for conn in conns:
+            for a in hub.usable(conn, caller):
+                out.append((mcp_server.tool_name(conn.id, a.name, prefixed=conn_id is None), conn.id, a, conn.name))
+        return out
+
+    async def call(tool: mcp_server.Tool, args: dict[str, Any]) -> Any:
+        conn = await _connection(session, tool[1])
+        return await hub.invoke(
+            session, conn, tool[2].name, args, caller, settings.encryption_key, settings.connector_secret_dir
+        )
+
+    name = f"Loom · {conn_id}" if conn_id else "Loom connections"
+    if isinstance(message, list):
+        replies = [r for m in message if (r := await mcp_server.handle(m, tools, call, name))]
+        return JSONResponse(replies) if replies else Response(status_code=202)
+    reply = await mcp_server.handle(message, tools, call, name)
+    if reply is None:
+        return Response(status_code=202)
+    return JSONResponse(reply)
+
+
+@router.post("/mcp")
+async def mcp_all(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: Principal = Depends(require_builder),
+) -> Response:
+    return await _mcp(request, session, settings, who, None)
+
+
+@router.post("/mcp/{conn_id}")
+async def mcp_one(
+    conn_id: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: Principal = Depends(require_builder),
+) -> Response:
+    return await _mcp(request, session, settings, who, conn_id)
+
+
+@router.get("/mcp")
+@router.get("/mcp/{conn_id}")
+async def mcp_no_stream(conn_id: str = "") -> Response:
+    # Stateless server: no server-initiated messages, so no SSE stream.
+    return Response(status_code=405, headers={"Allow": "POST"})

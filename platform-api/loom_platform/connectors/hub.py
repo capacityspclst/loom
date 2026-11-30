@@ -1,0 +1,294 @@
+"""The Connector Hub: the only place where connector actions run.
+
+Every call, whether from a Studio flow, an MCP client or the admin console,
+goes through invoke(), which:
+
+1. checks the connection is on and the action is approved,
+2. checks writes are allowed and the caller's workspace may use it,
+3. applies the connection's rate limit and validates the arguments,
+4. runs the action with the connection's credentials,
+5. records the call (who, what, outcome, timing; never the data).
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..crypto import decrypt, encrypt
+from ..db import Connection, ConnectorCall
+from . import catalog, mcp_remote
+from .base import Action, ActionContext, Connector, ConnectorError, forget_tokens, resolve_secret, trim
+
+_client: httpx.AsyncClient | None = None
+_transport: httpx.AsyncBaseTransport | None = None
+_windows: dict[str, deque[float]] = {}
+
+
+class Denied(ConnectorError):
+    """The call is not allowed by the connection's rules."""
+
+
+@dataclass(frozen=True)
+class Caller:
+    # flow | mcp | console
+    via: str
+    name: str
+    workspaces: frozenset[str] = field(default_factory=frozenset)
+    agent: str = ""
+    # False for a draft (unpublished) Studio flow
+    published: bool = True
+    # Admins trying an action from the console
+    admin: bool = False
+    # Incoming W3C trace context (traceparent, tracestate, baggage)
+    trace: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def trace_id(self) -> str:
+        parts = self.trace.get("traceparent", "").split("-")
+        return parts[1] if len(parts) == 4 and len(parts[1]) == 32 else ""
+
+    @property
+    def workspace(self) -> str:
+        return ",".join(sorted(self.workspaces))
+
+
+def set_transport(transport: httpx.AsyncBaseTransport | None) -> None:
+    """Tests route outgoing calls to the mock systems."""
+    global _client, _transport
+    _transport, _client = transport, None
+
+
+def client() -> httpx.AsyncClient:
+    global _client
+    if _client is None:
+        _client = httpx.AsyncClient(transport=_transport, follow_redirects=False)
+    return _client
+
+
+# ------------------------------------------------------------- connections
+def connector_of(conn: Connection) -> Connector:
+    c = catalog.get(conn.type)
+    if c is None:
+        raise ConnectorError(f"Loom has no {conn.type} connector.")
+    return c
+
+
+def actions_of(conn: Connection) -> list[Action]:
+    c = connector_of(conn)
+    if c.dynamic:
+        return mcp_remote.actions_from(conn.discovered or [])
+    return list(c.actions)
+
+
+def secrets_of(conn: Connection, key: str) -> dict[str, str]:
+    if not conn.secrets_encrypted:
+        return {}
+    return json.loads(decrypt(key, conn.secrets_encrypted))
+
+
+def store_secrets(conn: Connection, key: str, values: dict[str, str]) -> None:
+    current = secrets_of(conn, key)
+    for k, v in values.items():
+        if v is None:
+            continue
+        if v == "":
+            current.pop(k, None)
+        else:
+            current[k] = v
+    conn.secrets_encrypted = encrypt(key, json.dumps(current)) if current else ""
+    forget_tokens(conn.id)
+
+
+def split_settings(conn_type: str, values: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+    """Separate a form's values into plain settings and secrets."""
+    c = catalog.get(conn_type)
+    if c is None:
+        raise ConnectorError(f"Loom has no {conn_type} connector.")
+    secret_names = {s.name for s in c.settings if s.secret}
+    known = {s.name for s in c.settings}
+    config, secrets = {}, {}
+    for k, v in values.items():
+        if k not in known:
+            continue
+        if k in secret_names:
+            secrets[k] = "" if v is None else str(v)
+        else:
+            config[k] = v
+    return config, secrets
+
+
+TRACE_HEADERS = ("traceparent", "tracestate", "baggage")
+# Only trace ids go to outside systems; baggage can carry internal values.
+FORWARDED_TRACE_HEADERS = ("traceparent", "tracestate")
+
+
+def trace_headers(headers: Any) -> dict[str, str]:
+    return {h: headers[h] for h in TRACE_HEADERS if headers.get(h)}
+
+
+def context(conn: Connection, key: str, secret_dir: str, trace: dict[str, str] | None = None) -> ActionContext:
+    c = connector_of(conn)
+    config = {s.name: s.default for s in c.settings if s.default and not s.secret} | (conn.config or {})
+    secrets = {k: resolve_secret(v, secret_dir) for k, v in secrets_of(conn, key).items()}
+    ctx = ActionContext(connection_id=conn.id, config=config, secrets=secrets, client=client())
+    ctx.extra["trace"] = dict(trace or {})
+    ctx.extra["trace_headers"] = {k: v for k, v in (trace or {}).items() if k in FORWARDED_TRACE_HEADERS}
+    return ctx
+
+
+# ------------------------------------------------------------------- rules
+def _workspace_ok(conn: Connection, caller: Caller) -> bool:
+    return not conn.workspaces or bool(set(conn.workspaces) & set(caller.workspaces))
+
+
+def check(conn: Connection, action: Action | None, caller: Caller) -> Action:
+    if action is None:
+        raise Denied("That action doesn't exist on this connection.", 404)
+    if not conn.enabled:
+        raise Denied(f"The {conn.name} connection is switched off.", 403)
+    if action.name not in (conn.enabled_actions or []):
+        raise Denied(f"{action.title} isn't approved on {conn.name}. Ask your admin to turn it on.", 403)
+    if action.write and not conn.allow_write:
+        raise Denied(f"{conn.name} is read-only. Ask your admin to allow changes.", 403)
+    if caller.admin:
+        return action
+    if not caller.published:
+        if conn.draft_access == "none":
+            raise Denied(f"Draft agents can't use {conn.name}. Publish the agent first.", 403)
+        if action.write and conn.draft_access != "full":
+            raise Denied(f"Draft agents can only read from {conn.name}. Publish the agent to make changes.", 403)
+        return action
+    if not _workspace_ok(conn, caller):
+        raise Denied(f"Your workspace can't use {conn.name}. Ask your admin to share it.", 403)
+    return action
+
+
+def usable(conn: Connection, caller: Caller) -> list[Action]:
+    """The actions this caller may use on this connection."""
+    out = []
+    for a in actions_of(conn):
+        try:
+            check(conn, a, caller)
+        except Denied:
+            continue
+        out.append(a)
+    return out
+
+
+def _rate(conn: Connection) -> None:
+    if not conn.rate_limit:
+        return
+    window = _windows.setdefault(conn.id, deque())
+    now = time.monotonic()
+    while window and now - window[0] > 60:
+        window.popleft()
+    if len(window) >= conn.rate_limit:
+        raise Denied(f"{conn.name} is busy (limit {conn.rate_limit} calls a minute). Try again shortly.", 429)
+    window.append(now)
+
+
+_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "object": dict, "array": list}
+
+
+def validate(action: Action, args: dict[str, Any]) -> dict[str, Any]:
+    """Light JSON Schema check: required fields, known fields, basic types."""
+    if not isinstance(args, dict):
+        raise ConnectorError("Arguments must be a JSON object.", 400)
+    props: dict[str, Any] = action.params.get("properties") or {}
+    clean: dict[str, Any] = {}
+    for k, v in args.items():
+        if v is None or (v == "" and k not in action.params.get("required", [])):
+            continue
+        spec = props.get(k)
+        if spec is None:
+            if action.params.get("additionalProperties") is False:
+                continue  # models sometimes add extras; ignore them
+            clean[k] = v
+            continue
+        kind = spec.get("type")
+        if kind == "integer" and isinstance(v, str) and v.strip().lstrip("-").isdigit():
+            v = int(v)
+        if kind == "boolean" and isinstance(v, str):
+            v = v.strip().lower() in ("true", "yes", "1")
+        if kind in ("object", "array") and isinstance(v, str):
+            try:
+                v = json.loads(v)
+            except ValueError as exc:
+                raise ConnectorError(f"{k} must be JSON.", 400) from exc
+        expected = _TYPES.get(kind or "")
+        if expected and not isinstance(v, expected):
+            raise ConnectorError(f"{k} must be a {kind}.", 400)
+        if spec.get("enum") and v not in spec["enum"]:
+            raise ConnectorError(f"{k} must be one of {', '.join(map(str, spec['enum']))}.", 400)
+        clean[k] = v
+    missing = [r for r in action.params.get("required", []) if r not in clean]
+    if missing:
+        raise ConnectorError(f"Missing: {', '.join(missing)}.", 400)
+    return clean
+
+
+# ------------------------------------------------------------------ calls
+async def invoke(
+    session: AsyncSession,
+    conn: Connection,
+    action_name: str,
+    args: dict[str, Any],
+    caller: Caller,
+    key: str,
+    secret_dir: str,
+) -> Any:
+    started = time.monotonic()
+    action = next((a for a in actions_of(conn) if a.name == action_name), None)
+    record = ConnectorCall(
+        connection_id=conn.id,
+        action=action_name[:100],
+        write=bool(action and action.write),
+        via=caller.via,
+        caller=caller.name[:200],
+        agent=caller.agent[:300],
+        workspace=caller.workspace[:200],
+        trace_id=caller.trace_id,
+    )
+    try:
+        check(conn, action, caller)
+        assert action is not None and action.run is not None
+        _rate(conn)
+        clean = validate(action, args or {})
+        result = trim(await action.run(context(conn, key, secret_dir, caller.trace), clean))
+        record.outcome = "ok"
+        return result
+    except Denied as exc:
+        record.outcome, record.status_code, record.error = "denied", exc.status, str(exc)[:500]
+        raise
+    except ConnectorError as exc:
+        record.outcome, record.status_code, record.error = "failed", exc.status, str(exc)[:500]
+        raise
+    except Exception as exc:  # noqa: BLE001
+        record.outcome, record.error = "failed", f"{exc.__class__.__name__}: {exc}"[:500]
+        raise ConnectorError("The connector failed unexpectedly. Your admin can see the details.", 502) from exc
+    finally:
+        record.duration_ms = int((time.monotonic() - started) * 1000)
+        session.add(record)
+        await session.commit()
+
+
+async def test(conn: Connection, key: str, secret_dir: str) -> tuple[bool, str, list[dict[str, Any]] | None]:
+    """Sign in and make one harmless read. For MCP servers, also discover tools."""
+    c = connector_of(conn)
+    forget_tokens(conn.id)
+    try:
+        ctx = context(conn, key, secret_dir)
+        assert c.test is not None
+        message = await c.test(ctx)
+        return True, message, ctx.extra.get("tools")
+    except ConnectorError as exc:
+        return False, str(exc), None
+    except Exception as exc:  # noqa: BLE001
+        return False, f"Unexpected error: {exc.__class__.__name__}: {exc}"[:500], None

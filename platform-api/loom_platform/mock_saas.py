@@ -1,0 +1,843 @@
+"""Stand-ins for Entra ID / Microsoft Graph, ServiceNow, Workday and Salesforce.
+
+For demos, tests and CI before real tenants exist. Each mock implements the
+small slice of the real API that Loom's connectors use, including the OAuth
+token endpoints, with one fictional company's data shared across systems.
+Everything is in memory and resets on restart.
+
+  loom-platform mock-saas        (port 8080)
+
+Base URLs to put in a connection (replace HOST):
+  Microsoft Entra ID  graph_url  http://HOST/graph   login_url http://HOST/entra
+  ServiceNow          instance   http://HOST/servicenow
+  Workday             host       http://HOST/workday   tenant acme
+  Salesforce          My Domain  http://HOST/salesforce
+  MCP server          url        http://HOST/mcp
+Demo credentials: client id "loom-demo", client secret "loom-demo-secret";
+basic auth "loom.integration" / "demo-password"; Workday refresh token
+"demo-refresh-token"; MCP bearer token "demo-mcp-token".
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import json
+import re
+import secrets
+import time
+from typing import Any
+
+from fastapi import FastAPI, Form, Header, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+
+CLIENT_ID, CLIENT_SECRET = "loom-demo", "loom-demo-secret"
+BASIC_USER, BASIC_PASSWORD = "loom.integration", "demo-password"
+REFRESH_TOKEN = "demo-refresh-token"
+MCP_TOKEN = "demo-mcp-token"
+
+app = FastAPI(title="Loom mock SaaS", docs_url="/docs")
+_tokens: dict[str, tuple[str, float]] = {}
+
+# ------------------------------------------------------------------ data
+PEOPLE = [
+    # id, name, upn, title, dept, manager, workday id
+    ("u-1001", "Avery Chen", "avery.chen", "Chief Operating Officer", "Operations", None, "21001"),
+    ("u-1002", "Jordan Patel", "jordan.patel", "IT Director", "IT", "u-1001", "21002"),
+    ("u-1003", "Sam Rivera", "sam.rivera", "Service Desk Lead", "IT", "u-1002", "21003"),
+    ("u-1004", "Morgan Lee", "morgan.lee", "Sales Manager", "Sales", "u-1001", "21004"),
+    ("u-1005", "Riley Novak", "riley.novak", "Account Executive", "Sales", "u-1004", "21005"),
+    ("u-1006", "Casey Okafor", "casey.okafor", "HR Business Partner", "People", "u-1001", "21006"),
+]
+DOMAIN = "acme.example"
+
+
+def _graph_users() -> dict[str, dict[str, Any]]:
+    out = {}
+    for uid, name, upn, title, dept, mgr, _ in PEOPLE:
+        out[uid] = {
+            "id": uid,
+            "displayName": name,
+            "userPrincipalName": f"{upn}@{DOMAIN}",
+            "mail": f"{upn}@{DOMAIN}",
+            "jobTitle": title,
+            "department": dept,
+            "officeLocation": "Building 2" if dept == "IT" else "Building 1",
+            "mobilePhone": None,
+            "accountEnabled": True,
+            "_manager": mgr,
+        }
+    return out
+
+
+def _initial() -> dict[str, Any]:
+    return {
+        "users": _graph_users(),
+        "groups": {
+            "g-2001": {
+                "id": "g-2001",
+                "displayName": "IT Staff",
+                "description": "Everyone in IT",
+                "mail": f"it@{DOMAIN}",
+                "securityEnabled": True,
+                "groupTypes": [],
+                "_members": ["u-1002", "u-1003"],
+            },
+            "g-2002": {
+                "id": "g-2002",
+                "displayName": "Sales Team",
+                "description": "Sales",
+                "mail": f"sales@{DOMAIN}",
+                "securityEnabled": True,
+                "groupTypes": [],
+                "_members": ["u-1004", "u-1005"],
+            },
+            "g-2003": {
+                "id": "g-2003",
+                "displayName": "VPN Users",
+                "description": "May use the VPN",
+                "mail": None,
+                "securityEnabled": True,
+                "groupTypes": [],
+                "_members": ["u-1002"],
+            },
+            "g-2004": {
+                "id": "g-2004",
+                "displayName": "Loom Builders",
+                "description": "Build agents in Loom",
+                "mail": None,
+                "securityEnabled": True,
+                "groupTypes": [],
+                "_members": ["u-1003", "u-1006"],
+            },
+        },
+        "incident": [
+            _inc(
+                10001,
+                "VPN disconnects every few minutes",
+                "Riley's VPN drops when on hotel wifi.",
+                "2",
+                "riley.novak",
+                "1",
+            ),
+            _inc(
+                10002, "Laptop battery swelling", "Battery is bulging, laptop lid won't close.", "1", "morgan.lee", "2"
+            ),
+            _inc(10003, "Need access to the sales dashboard", "Requesting viewer access.", "3", "riley.novak", "6"),
+        ],
+        "kb_knowledge": [
+            {
+                "sys_id": "kb1",
+                "number": "KB0010001",
+                "short_description": "Fix VPN drops on public wifi",
+                "text": "Switch the VPN client to TCP mode under Settings > Connection, then reconnect. If drops "
+                "continue, collect logs and open an incident.",
+                "kb_category": "Network",
+                "workflow_state": "published",
+                "sys_updated_on": "2026-10-02 09:00:00",
+            },
+            {
+                "sys_id": "kb2",
+                "number": "KB0010002",
+                "short_description": "Request access to a dashboard",
+                "text": "Open the service catalog, choose Access request, pick the dashboard and your manager "
+                "approves it.",
+                "kb_category": "Access",
+                "workflow_state": "published",
+                "sys_updated_on": "2026-09-14 12:00:00",
+            },
+            {
+                "sys_id": "kb3",
+                "number": "KB0010003",
+                "short_description": "Damaged laptop batteries",
+                "text": "Stop using the laptop, unplug it and bring it to the service desk. Do not charge a "
+                "swollen battery.",
+                "kb_category": "Hardware",
+                "workflow_state": "published",
+                "sys_updated_on": "2026-08-01 08:00:00",
+            },
+        ],
+        "sys_user": [
+            {"sys_id": f"su-{p[0]}", "user_name": p[2], "email": f"{p[2]}@{DOMAIN}", "name": p[1]} for p in PEOPLE
+        ],
+        "sc_req_item": [
+            {
+                "sys_id": "ri1",
+                "number": "RITM0010001",
+                "short_description": "New monitor",
+                "state": "Open",
+                "requested_for": "sam.rivera",
+            },
+        ],
+        "sf": {
+            "Account": [
+                {
+                    "Id": "001A000001AcmeAA",
+                    "Name": "Globex Manufacturing",
+                    "Industry": "Manufacturing",
+                    "AnnualRevenue": 52000000,
+                    "OwnerName": "Morgan Lee",
+                },
+                {
+                    "Id": "001A000001AcmeAB",
+                    "Name": "Initech Logistics",
+                    "Industry": "Transportation",
+                    "AnnualRevenue": 8700000,
+                    "OwnerName": "Riley Novak",
+                },
+            ],
+            "Contact": [
+                {
+                    "Id": "003A000001AcmeCA",
+                    "FirstName": "Dana",
+                    "LastName": "Whitfield",
+                    "Email": "dana.whitfield@globex.example",
+                    "AccountId": "001A000001AcmeAA",
+                    "Title": "CIO",
+                },
+            ],
+            "Opportunity": [
+                {
+                    "Id": "006A000001AcmeOA",
+                    "Name": "Globex fleet renewal",
+                    "StageName": "Negotiation",
+                    "Amount": 340000,
+                    "CloseDate": "2026-12-20",
+                    "AccountId": "001A000001AcmeAA",
+                },
+                {
+                    "Id": "006A000001AcmeOB",
+                    "Name": "Initech pilot",
+                    "StageName": "Prospecting",
+                    "Amount": 45000,
+                    "CloseDate": "2027-02-01",
+                    "AccountId": "001A000001AcmeAB",
+                },
+            ],
+            "Case": [
+                {
+                    "Id": "500A000001AcmeKA",
+                    "Subject": "Invoice shows wrong tax rate",
+                    "Status": "New",
+                    "Priority": "Medium",
+                    "AccountId": "001A000001AcmeAB",
+                },
+            ],
+            "Lead": [],
+        },
+        "status": {"email": "operational", "vpn": "degraded", "crm": "operational"},
+    }
+
+
+def _inc(n: int, short: str, desc: str, urgency: str, caller: str, state: str) -> dict[str, Any]:
+    return {
+        "sys_id": f"inc{n}",
+        "number": f"INC00{n}",
+        "short_description": short,
+        "description": desc,
+        "state": state,
+        "urgency": urgency,
+        "impact": "2",
+        "priority": urgency,
+        "assigned_to": "",
+        "assignment_group": "Service Desk",
+        "caller_id": caller,
+        "active": state not in ("6", "7", "8"),
+        "opened_at": "2026-11-28 10:00:00",
+        "sys_updated_on": "2026-11-29 15:30:00",
+        "work_notes": [],
+    }
+
+
+DB: dict[str, Any] = _initial()
+
+
+@app.post("/_reset")
+async def reset() -> dict[str, str]:
+    global DB
+    DB = _initial()
+    return {"status": "reset"}
+
+
+@app.get("/healthz")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+# ------------------------------------------------------------------ auth
+def _issue(service: str) -> dict[str, Any]:
+    token = f"mock-{service}-{secrets.token_hex(12)}"
+    _tokens[token] = (service, time.time() + 3600)
+    return {"access_token": token, "token_type": "Bearer", "expires_in": 3600}
+
+
+def _client_ok(client_id: str, client_secret: str, authorization: str) -> bool:
+    if authorization.lower().startswith("basic "):
+        try:
+            cid, _, sec = base64.b64decode(authorization[6:]).decode().partition(":")
+        except ValueError:
+            return False
+        client_id, client_secret = client_id or cid, client_secret or sec
+    return client_id == CLIENT_ID and client_secret == CLIENT_SECRET
+
+
+def _require(service: str, authorization: str, allow_basic: bool = False) -> None:
+    if allow_basic and authorization.lower().startswith("basic "):
+        try:
+            user, _, pw = base64.b64decode(authorization[6:]).decode().partition(":")
+        except ValueError:
+            user = pw = ""
+        if user.split("@")[0] == BASIC_USER and pw == BASIC_PASSWORD:
+            return
+        raise HTTPException(401, "Invalid username or password")
+    token = authorization[7:] if authorization.lower().startswith("bearer ") else ""
+    hit = _tokens.get(token)
+    if not hit or hit[0] != service or hit[1] < time.time():
+        raise HTTPException(401, "Invalid or expired token")
+
+
+@app.exception_handler(HTTPException)
+async def errors(request: Request, exc: HTTPException) -> JSONResponse:
+    path = request.url.path
+    if path.startswith("/graph"):
+        body: Any = {"error": {"code": "Request_Failed", "message": exc.detail}}
+    elif path.startswith("/servicenow"):
+        body = {"error": {"message": exc.detail, "detail": ""}, "status": "failure"}
+    elif path.startswith("/salesforce"):
+        body = [{"message": exc.detail, "errorCode": "INVALID_SESSION_ID" if exc.status_code == 401 else "ERROR"}]
+    else:
+        body = {"error": exc.detail}
+    return JSONResponse(body, status_code=exc.status_code)
+
+
+def _token_endpoint(
+    service: str,
+    grant: str,
+    client_id: str,
+    client_secret: str,
+    authorization: str,
+    refresh_token: str = "",
+    extra: dict[str, Any] | None = None,
+) -> JSONResponse:
+    if not _client_ok(client_id, client_secret, authorization):
+        return JSONResponse(
+            {"error": "invalid_client", "error_description": "Unknown client or wrong secret."}, status_code=401
+        )
+    if grant == "refresh_token" and refresh_token != REFRESH_TOKEN:
+        return JSONResponse(
+            {"error": "invalid_grant", "error_description": "Refresh token is not valid."}, status_code=400
+        )
+    if grant not in ("client_credentials", "refresh_token"):
+        return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
+    return JSONResponse({**_issue(service), **(extra or {})})
+
+
+# ------------------------------------------------------- Entra ID / Graph
+@app.post("/entra/{tenant}/oauth2/v2.0/token")
+async def entra_token(
+    tenant: str,
+    grant_type: str = Form(""),
+    client_id: str = Form(""),
+    client_secret: str = Form(""),
+    scope: str = Form(""),
+    authorization: str = Header(default=""),
+) -> JSONResponse:
+    if scope != "https://graph.microsoft.com/.default":
+        return JSONResponse({"error": "invalid_scope"}, status_code=400)
+    return _token_endpoint("graph", grant_type, client_id, client_secret, authorization)
+
+
+def _public(obj: dict[str, Any], select: str = "") -> dict[str, Any]:
+    out = {k: v for k, v in obj.items() if not k.startswith("_")}
+    if select:
+        fields = set(select.split(",")) | {"id"}
+        out = {k: v for k, v in out.items() if k in fields}
+    return out
+
+
+def _find_user(ref: str) -> dict[str, Any]:
+    for u in DB["users"].values():
+        if ref in (u["id"], u["userPrincipalName"], u["mail"]):
+            return u
+    raise HTTPException(
+        404, f"Resource '{ref}' does not exist or one of its queried reference-property objects are not present."
+    )
+
+
+def _graph_search(items: list[dict[str, Any]], search: str) -> list[dict[str, Any]]:
+    terms = [t.split(":", 1)[1].lower() for t in re.findall(r'"([^"]+)"', search) if ":" in t]
+    if not terms:
+        return items
+    return [i for i in items if any(t in str(v).lower() for t in terms for v in i.values() if isinstance(v, str))]
+
+
+def _page(items: list[dict[str, Any]], request: Request) -> dict[str, Any]:
+    q = request.query_params
+    if q.get("$search") and request.headers.get("consistencylevel", "").lower() != "eventual":
+        raise HTTPException(400, "Request with $search query parameter only works with ConsistencyLevel eventual.")
+    items = _graph_search(items, q.get("$search", ""))
+    top = int(q.get("$top") or 100)
+    body = {
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata",
+        "value": [_public(i, q.get("$select", "")) for i in items[:top]],
+    }
+    if q.get("$count") == "true":
+        body["@odata.count"] = len(items)
+    return body
+
+
+@app.get("/graph/v1.0/users")
+async def g_users(request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    return _page(list(DB["users"].values()), request)
+
+
+@app.get("/graph/v1.0/users/{ref}")
+async def g_user(ref: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    return _public(_find_user(ref), request.query_params.get("$select", ""))
+
+
+@app.get("/graph/v1.0/users/{ref}/manager")
+async def g_manager(ref: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    mgr = _find_user(ref).get("_manager")
+    if not mgr:
+        raise HTTPException(404, "Resource 'manager' does not exist.")
+    return _public(DB["users"][mgr], request.query_params.get("$select", ""))
+
+
+@app.get("/graph/v1.0/users/{ref}/directReports")
+async def g_reports(ref: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    uid = _find_user(ref)["id"]
+    return _page([u for u in DB["users"].values() if u.get("_manager") == uid], request)
+
+
+@app.get("/graph/v1.0/users/{ref}/memberOf")
+async def g_member_of(ref: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    uid = _find_user(ref)["id"]
+    groups = [{"@odata.type": "#microsoft.graph.group", **g} for g in DB["groups"].values() if uid in g["_members"]]
+    return _page(groups, request)
+
+
+@app.get("/graph/v1.0/groups")
+async def g_groups(request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    return _page(list(DB["groups"].values()), request)
+
+
+def _group(gid: str) -> dict[str, Any]:
+    g = DB["groups"].get(gid)
+    if not g:
+        raise HTTPException(404, f"Resource '{gid}' does not exist.")
+    return g
+
+
+@app.get("/graph/v1.0/groups/{gid}/members")
+async def g_members(gid: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("graph", authorization)
+    return _page([DB["users"][m] for m in _group(gid)["_members"]], request)
+
+
+@app.post("/graph/v1.0/groups/{gid}/members/$ref", status_code=204)
+async def g_add_member(gid: str, request: Request, authorization: str = Header(default="")) -> Response:
+    _require("graph", authorization)
+    ref = (await request.json()).get("@odata.id", "")
+    uid = ref.rstrip("/").rsplit("/", 1)[-1]
+    _find_user(uid)
+    g = _group(gid)
+    if uid in g["_members"]:
+        raise HTTPException(
+            400, "One or more added object references already exist for the following modified properties: 'members'."
+        )
+    g["_members"].append(uid)
+    return Response(status_code=204)
+
+
+@app.delete("/graph/v1.0/groups/{gid}/members/{uid}/$ref", status_code=204)
+async def g_remove_member(gid: str, uid: str, authorization: str = Header(default="")) -> Response:
+    _require("graph", authorization)
+    g = _group(gid)
+    if uid not in g["_members"]:
+        raise HTTPException(404, "The member is not in the group.")
+    g["_members"].remove(uid)
+    return Response(status_code=204)
+
+
+# ------------------------------------------------------------- ServiceNow
+@app.post("/servicenow/oauth_token.do")
+async def sn_token(
+    grant_type: str = Form(""),
+    client_id: str = Form(""),
+    client_secret: str = Form(""),
+    authorization: str = Header(default=""),
+) -> JSONResponse:
+    return _token_endpoint("servicenow", grant_type, client_id, client_secret, authorization)
+
+
+def _sn_cond(row: dict[str, Any], cond: str) -> bool:
+    if "LIKE" in cond:
+        f, v = cond.split("LIKE", 1)
+        return v.lower() in str(row.get(f, "")).lower()
+    if "=" in cond:
+        f, v = cond.split("=", 1)
+        f = f.split(".")[0] if f.startswith("caller_id") else f
+        actual = row.get(f, "")
+        if isinstance(actual, bool):
+            return str(actual).lower() == v.lower()
+        if f == "caller_id":
+            return v.split("@")[0] == str(actual)
+        return str(actual) == v
+    return True
+
+
+@app.get("/servicenow/api/now/table/{table}")
+async def sn_list(table: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("servicenow", authorization, allow_basic=True)
+    if table not in DB:
+        raise HTTPException(400, f"Invalid table {table}")
+    q = request.query_params
+    query = q.get("sysparm_query", "")
+    rows = [r for r in DB[table] if _sn_match(r, query)]
+    limit = int(q.get("sysparm_limit") or 10)
+    fields = q.get("sysparm_fields", "")
+    out = []
+    for r in rows[:limit]:
+        item = {k: v for k, v in r.items() if k != "work_notes"}
+        if fields:
+            item = {k: v for k, v in item.items() if k in fields.split(",")}
+        out.append(item)
+    return {"result": out}
+
+
+def _sn_match(row: dict[str, Any], query: str) -> bool:
+    """A small subset of encoded queries: a=b, aLIKEb, joined by ^ (and) and ^OR (or)."""
+    if not query:
+        return True
+    groups: list[list[str]] = []
+    for part in query.split("^"):
+        if not part or part.startswith("ORDERBY"):
+            continue
+        if part.startswith("OR") and groups:
+            groups[-1].append(part[2:])
+        else:
+            groups.append([part])
+    return all(any(_sn_cond(row, c) for c in g) for g in groups)
+
+
+@app.post("/servicenow/api/now/table/{table}", status_code=201)
+async def sn_create(table: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("servicenow", authorization, allow_basic=True)
+    if table != "incident":
+        raise HTTPException(403, "The mock only creates incidents.")
+    body = await request.json()
+    n = 10001 + len(DB["incident"])
+    row = _inc(
+        n,
+        body.get("short_description", ""),
+        body.get("description", ""),
+        str(body.get("urgency", "3")),
+        str(body.get("caller_id", "")),
+        "1",
+    )
+    row["impact"] = str(body.get("impact", "3"))
+    if body.get("assignment_group"):
+        row["assignment_group"] = body["assignment_group"]
+    row["opened_at"] = row["sys_updated_on"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    DB["incident"].append(row)
+    return {"result": {k: v for k, v in row.items() if k != "work_notes"}}
+
+
+@app.patch("/servicenow/api/now/table/{table}/{sys_id}")
+async def sn_update(
+    table: str, sys_id: str, request: Request, authorization: str = Header(default="")
+) -> dict[str, Any]:
+    _require("servicenow", authorization, allow_basic=True)
+    row = next((r for r in DB.get(table, []) if r["sys_id"] == sys_id), None)
+    if row is None:
+        raise HTTPException(404, "No Record found")
+    body = await request.json()
+    for k, v in body.items():
+        if k in ("work_notes", "comments"):
+            row["work_notes"].append({"type": k, "text": v})
+        else:
+            row[k] = v
+    row["active"] = row.get("state") not in ("6", "7", "8")
+    row["sys_updated_on"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    return {
+        "result": {k: v for k, v in row.items() if k != "work_notes"} | {"work_notes_count": len(row["work_notes"])}
+    }
+
+
+# ---------------------------------------------------------------- Workday
+@app.post("/workday/ccx/oauth2/{tenant}/token")
+async def wd_token(
+    tenant: str,
+    grant_type: str = Form(""),
+    client_id: str = Form(""),
+    client_secret: str = Form(""),
+    refresh_token: str = Form(""),
+    authorization: str = Header(default=""),
+) -> JSONResponse:
+    return _token_endpoint("workday", grant_type, client_id, client_secret, authorization, refresh_token)
+
+
+def _wd_tenant(tenant: str) -> None:
+    if tenant != "acme":
+        raise HTTPException(404, f"Tenant {tenant} not found")
+
+
+def _worker(p: tuple[Any, ...]) -> dict[str, Any]:
+    uid, name, upn, title, dept, mgr, wid = p
+    mgr_p = next((x for x in PEOPLE if x[0] == mgr), None)
+    return {
+        "id": wid,
+        "descriptor": name,
+        "workerId": wid,
+        "businessTitle": title,
+        "primaryWorkEmail": f"{upn}@{DOMAIN}",
+        "supervisoryOrganization": {"descriptor": dept},
+        "location": {"descriptor": "Seattle HQ"},
+        "manager": {"id": mgr_p[6], "descriptor": mgr_p[1]} if mgr_p else None,
+        "hireDate": "2021-03-15",
+    }
+
+
+@app.get("/workday/ccx/api/v1/{tenant}/workers")
+async def wd_workers(tenant: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("workday", authorization, allow_basic=True)
+    _wd_tenant(tenant)
+    q = (request.query_params.get("search") or "").lower()
+    found = [_worker(p) for p in PEOPLE if not q or q in p[1].lower() or q == p[6]]
+    limit = int(request.query_params.get("limit") or 20)
+    return {"total": len(found), "data": found[:limit]}
+
+
+@app.get("/workday/ccx/api/v1/{tenant}/workers/{wid}")
+async def wd_worker(tenant: str, wid: str, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("workday", authorization, allow_basic=True)
+    _wd_tenant(tenant)
+    p = next((x for x in PEOPLE if x[6] == wid), None)
+    if p is None:
+        raise HTTPException(404, "Worker not found")
+    return _worker(p)
+
+
+@app.get("/workday/ccx/api/absenceManagement/v1/{tenant}/balances")
+async def wd_balances(tenant: str, worker: str, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("workday", authorization, allow_basic=True)
+    _wd_tenant(tenant)
+    if not any(x[6] == worker for x in PEOPLE):
+        raise HTTPException(404, "Worker not found")
+    seed = int(worker) % 7
+    return {
+        "total": 2,
+        "data": [
+            {
+                "absencePlan": {"descriptor": "Vacation"},
+                "quantity": str(12 + seed),
+                "unit": {"descriptor": "Days"},
+                "effectiveDate": "2026-11-30",
+            },
+            {
+                "absencePlan": {"descriptor": "Sick leave"},
+                "quantity": str(5 + seed % 3),
+                "unit": {"descriptor": "Days"},
+                "effectiveDate": "2026-11-30",
+            },
+        ],
+    }
+
+
+@app.get("/workday/ccx/service/customreport2/{tenant}/{owner}/{report}")
+async def wd_report(
+    tenant: str, owner: str, report: str, request: Request, authorization: str = Header(default="")
+) -> dict[str, Any]:
+    _require("workday", authorization, allow_basic=True)
+    _wd_tenant(tenant)
+    if report != "Headcount_by_Org":
+        raise HTTPException(404, "Report not found or not web-service enabled")
+    org = request.query_params.get("Organization")
+    counts: dict[str, int] = {}
+    for p in PEOPLE:
+        counts[p[4]] = counts.get(p[4], 0) + 1
+    rows = [{"Organization": k, "Headcount": v} for k, v in sorted(counts.items()) if not org or k == org]
+    return {"Report_Entry": rows}
+
+
+# ------------------------------------------------------------- Salesforce
+@app.post("/salesforce/services/oauth2/token")
+async def sf_token(
+    request: Request,
+    grant_type: str = Form(""),
+    client_id: str = Form(""),
+    client_secret: str = Form(""),
+    authorization: str = Header(default=""),
+) -> JSONResponse:
+    instance = str(request.base_url).rstrip("/") + "/salesforce"
+    return _token_endpoint(
+        "salesforce",
+        grant_type,
+        client_id,
+        client_secret,
+        authorization,
+        extra={"instance_url": instance, "id": f"{instance}/id/00D/005"},
+    )
+
+
+SOQL = re.compile(
+    r"^\s*SELECT\s+(?P<fields>.+?)\s+FROM\s+(?P<obj>\w+)(?:\s+WHERE\s+(?P<where>.+?))?"
+    r"(?:\s+ORDER\s+BY\s+.+?)?(?:\s+LIMIT\s+(?P<limit>\d+))?\s*$",
+    re.IGNORECASE,
+)
+COND = re.compile(r"(\w+)\s*(=|LIKE)\s*'([^']*)'", re.IGNORECASE)
+
+
+def _sf_obj(name: str) -> list[dict[str, Any]]:
+    for k, v in DB["sf"].items():
+        if k.lower() == name.lower():
+            return v
+    raise HTTPException(400, f"sObject type '{name}' is not supported.")
+
+
+def _sf_attr(obj: str, row: dict[str, Any], request: Request) -> dict[str, Any]:
+    v = request.path_params.get("v", "v62.0")
+    return {"attributes": {"type": obj, "url": f"/services/data/{v}/sobjects/{obj}/{row['Id']}"}, **row}
+
+
+@app.get("/salesforce/services/data/{v}/query")
+async def sf_query(v: str, q: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("salesforce", authorization)
+    m = SOQL.match(q)
+    if not m:
+        raise HTTPException(400, "MALFORMED_QUERY: the mock understands SELECT ... FROM ... [WHERE a = 'x'] [LIMIT n]")
+    rows = _sf_obj(m["obj"])
+    obj = next(k for k in DB["sf"] if k.lower() == m["obj"].lower())
+    for field, op, val in COND.findall(m["where"] or ""):
+        if op.upper() == "LIKE":
+            pat = val.lower().replace("%", "")
+            rows = [r for r in rows if pat in str(r.get(field, "")).lower()]
+        else:
+            rows = [r for r in rows if str(r.get(field, "")) == val]
+    if m["limit"]:
+        rows = rows[: int(m["limit"])]
+    fields = [f.strip() for f in m["fields"].split(",")]
+    records = [_sf_attr(obj, {k: r.get(k) for k in fields if k in r} | {"Id": r["Id"]}, request) for r in rows]
+    return {"totalSize": len(records), "done": True, "records": records}
+
+
+@app.get("/salesforce/services/data/{v}/parameterizedSearch")
+async def sf_search(v: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("salesforce", authorization)
+    text = (request.query_params.get("q") or "").lower()
+    objs = request.query_params.getlist("sobject") or list(DB["sf"])
+    found = []
+    for o in objs:
+        for r in _sf_obj(o):
+            if any(text in str(val).lower() for val in r.values()):
+                found.append(_sf_attr(o, r, request))
+    return {"searchRecords": found[: int(request.query_params.get("overallLimit") or 20)]}
+
+
+@app.get("/salesforce/services/data/{v}/limits")
+async def sf_limits(v: str, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("salesforce", authorization)
+    return {"DailyApiRequests": {"Max": 100000, "Remaining": 99950}}
+
+
+@app.get("/salesforce/services/data/{v}/sobjects/{obj}/{rid}")
+async def sf_get(
+    v: str, obj: str, rid: str, request: Request, authorization: str = Header(default="")
+) -> dict[str, Any]:
+    _require("salesforce", authorization)
+    row = next((r for r in _sf_obj(obj) if r["Id"] == rid), None)
+    if row is None:
+        raise HTTPException(404, "The requested resource does not exist")
+    return _sf_attr(obj, row, request)
+
+
+@app.post("/salesforce/services/data/{v}/sobjects/{obj}", status_code=201)
+async def sf_create(v: str, obj: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("salesforce", authorization)
+    rows = _sf_obj(obj)
+    prefix = {"account": "001", "contact": "003", "opportunity": "006", "case": "500", "lead": "00Q"}.get(
+        obj.lower(), "a00"
+    )
+    rid = f"{prefix}A00000{secrets.token_hex(3).upper()}AA"[:18]
+    rows.append({"Id": rid, **(await request.json())})
+    return {"id": rid, "success": True, "errors": []}
+
+
+@app.patch("/salesforce/services/data/{v}/sobjects/{obj}/{rid}", status_code=204)
+async def sf_update(v: str, obj: str, rid: str, request: Request, authorization: str = Header(default="")) -> Response:
+    _require("salesforce", authorization)
+    row = next((r for r in _sf_obj(obj) if r["Id"] == rid), None)
+    if row is None:
+        raise HTTPException(404, "The requested resource does not exist")
+    row.update(await request.json())
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------- MCP server
+MCP_TOOLS = [
+    {
+        "name": "get_service_status",
+        "title": "Get service status",
+        "description": "Current status of company IT services (email, vpn, crm).",
+        "inputSchema": {"type": "object", "properties": {"service": {"type": "string"}}},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "post_status_update",
+        "title": "Post a status update",
+        "description": "Set a service's status on the status page.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "service": {"type": "string"},
+                "status": {"type": "string", "enum": ["operational", "degraded", "outage"]},
+            },
+            "required": ["service", "status"],
+        },
+        "annotations": {"readOnlyHint": False},
+    },
+]
+
+
+@app.post("/mcp")
+async def mcp(request: Request, authorization: str = Header(default="")) -> Response:
+    if authorization != f"Bearer {MCP_TOKEN}":
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    msg = await request.json()
+    mid, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
+    if mid is None:
+        return Response(status_code=202)
+    if method == "initialize":
+        result: dict[str, Any] = {
+            "protocolVersion": params.get("protocolVersion", "2025-06-18"),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "acme-status", "version": "1"},
+        }
+        # Answer as an SSE stream, like many real servers do.
+        body = f"event: message\ndata: {json.dumps({'jsonrpc': '2.0', 'id': mid, 'result': result})}\n\n"
+        return Response(body, media_type="text/event-stream", headers={"Mcp-Session-Id": "mock-session"})
+    if request.headers.get("mcp-session-id") != "mock-session":
+        return JSONResponse({"error": "missing session"}, status_code=400)
+    if method == "tools/list":
+        result = {"tools": copy.deepcopy(MCP_TOOLS)}
+    elif method == "tools/call":
+        args = params.get("arguments") or {}
+        if params.get("name") == "get_service_status":
+            s = args.get("service")
+            data = {s: DB["status"].get(s, "unknown")} if s else DB["status"]
+        elif params.get("name") == "post_status_update":
+            DB["status"][args["service"]] = args["status"]
+            data = {"ok": True, **args}
+        else:
+            return JSONResponse({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}})
+        result = {"content": [{"type": "text", "text": json.dumps(data)}]}
+    else:
+        return JSONResponse({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "not found"}})
+    return JSONResponse({"jsonrpc": "2.0", "id": mid, "result": result})
