@@ -162,7 +162,7 @@ data:
   alertmanager.yaml: |
     route:
       receiver: loom
-      group_by: [alertname, flow_id, loom_connection_id, loom_key_alias, gen_ai_request_model, exporter]
+      group_by: [alertname, flow_id, loom_connection_id, loom_key_alias, litellm_model_group, exporter]
       group_wait: 30s
       group_interval: 5m
       repeat_interval: 4h

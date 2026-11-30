@@ -47,8 +47,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (gen_ai_request_model) (rate(traces_span_metrics_calls_total{service_name=\"loom-gateway\",span_name=\"litellm_request\",gen_ai_request_model=~\"$model\"}[$__rate_interval])) * 60",
-     "legendFormat": "{{gen_ai_request_model}}"
+     "expr": "sum by (litellm_model_group) (rate(traces_span_metrics_calls_total{service_name=\"loom-gateway\",span_name=\"litellm_request\",litellm_model_group=~\"$model\"}[$__rate_interval])) * 60",
+     "legendFormat": "{{litellm_model_group}}"
     }
    ],
    "gridPos": {
@@ -98,8 +98,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "sum by (gen_ai_request_model) (rate(traces_span_metrics_calls_total{service_name=\"loom-gateway\",span_name=\"litellm_request\",gen_ai_request_model=~\"$model\",status_code=\"STATUS_CODE_ERROR\"}[$__rate_interval])) / clamp_min(sum by (gen_ai_request_model) (rate(traces_span_metrics_calls_total{service_name=\"loom-gateway\",span_name=\"litellm_request\",gen_ai_request_model=~\"$model\"}[$__rate_interval])), 1e-9)",
-     "legendFormat": "{{gen_ai_request_model}}"
+     "expr": "sum by (litellm_model_group) (rate(traces_span_metrics_calls_total{service_name=\"loom-gateway\",span_name=\"litellm_request\",litellm_model_group=~\"$model\",status_code=\"STATUS_CODE_ERROR\"}[$__rate_interval])) / clamp_min(sum by (litellm_model_group) (rate(traces_span_metrics_calls_total{service_name=\"loom-gateway\",span_name=\"litellm_request\",litellm_model_group=~\"$model\"}[$__rate_interval])), 1e-9)",
+     "legendFormat": "{{litellm_model_group}}"
     }
    ],
    "gridPos": {
@@ -149,8 +149,8 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "loom:gateway_latency_p95_ms:rate10m{gen_ai_request_model=~\"$model\"}",
-     "legendFormat": "{{gen_ai_request_model}}"
+     "expr": "loom:gateway_latency_p95_ms:rate10m{litellm_model_group=~\"$model\"}",
+     "legendFormat": "{{litellm_model_group}}"
     }
    ],
    "gridPos": {
@@ -776,10 +776,10 @@
      "uid": "prometheus"
     },
     "query": {
-     "query": "label_values(traces_span_metrics_calls_total{service_name=\"loom-gateway\"}, gen_ai_request_model)",
+     "query": "label_values(traces_span_metrics_calls_total{service_name=\"loom-gateway\"}, litellm_model_group)",
      "refId": "v"
     },
-    "definition": "label_values(traces_span_metrics_calls_total{service_name=\"loom-gateway\"}, gen_ai_request_model)",
+    "definition": "label_values(traces_span_metrics_calls_total{service_name=\"loom-gateway\"}, litellm_model_group)",
     "refresh": 2,
     "includeAll": true,
     "allValue": ".*",

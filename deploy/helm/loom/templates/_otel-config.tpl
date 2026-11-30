@@ -97,7 +97,11 @@ processors:
         action: delete
       - pattern: ^(http\.request\.header\.(authorization|cookie|x-api-key|api-key|x-loom-internal-token)|url\.query|user\.(id|email|name|full_name)|enduser\..*|client\.address)$
         action: delete
-      - pattern: ^metadata\.(user_api_key_user_id|user_api_key_user_email|user_api_key_end_user_id|requester_ip_address|headers|requester_metadata|end_user|user_api_key)$
+      # The gateway (LiteLLM) puts request headers, IPs, user names and emails
+      # in metadata.* and hidden_params; keep only key alias, team and spend.
+      - pattern: ^metadata\.(user_api_key_user_id|user_api_key_user_email|user_api_key_end_user_id|user_api_key_customer_.*|requester_ip_address|user_agent|headers|requester_metadata|requester_custom_headers|spend_logs_metadata|user_api_key_auth_metadata|prompt_management_metadata|mcp_tool_call_metadata|vector_store_request_metadata|usage_object|end_user|user_api_key)$
+        action: delete
+      - key: hidden_params
         action: delete
   redaction/ops:
     allow_all_keys: true
@@ -138,6 +142,8 @@ connectors:
       - name: loom.connector.action
       - name: loom.connector.outcome
       - name: metadata.user_api_key_alias
+      # Gateway alias (gen_ai.request.model is the real model behind it)
+      - name: litellm.model_group
     exclude_dimensions: [span.kind]
     metrics_flush_interval: 30s
   forward/traces: {}

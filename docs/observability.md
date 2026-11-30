@@ -345,9 +345,9 @@ How it was checked: the collector config for every tier, with every destination 
 
 Not done yet, or still to verify on a cluster:
 
-- **(verify)** LiteLLM's `otel` callback span name (`litellm_request`) and attributes on the pinned version, and that it honours the incoming `traceparent`.
+- LiteLLM (`otel` callback, pinned version): checked against a real proxy. It honours the incoming `traceparent` and names the model call span `litellm_request` only **without** the GenAI semconv opt-in (with it, spans are named `chat <model>`), so the gateway runs with `OTEL_SEMCONV_STABILITY_OPT_IN=http`. The alias is `litellm.model_group` (a span metrics dimension); `gen_ai.request.model` is the real model. With `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false` no message content is sent; the collector strips it and the request metadata LiteLLM attaches (headers, IPs, user emails) anyway. The CI smoke test now fails if gateway spans don't reach Prometheus.
 - **(verify)** Langflow's OpenTelemetry tracer exports through the standard `OTEL_*` variables and names its run span `flow.execute` with a `flow_id` attribute; the agent dashboards and SLOs depend on it.
 - **(verify)** The Platform API image includes the OTel packages (added to `pyproject.toml`).
-- Grafana provisioning was not started locally (the Grafana download is blocked in the build sandbox); the CI smoke run starts it.
+- Grafana starts in the CI smoke run (sign-in with Keycloak over OpenID Connect: Grafana refuses a JWT key URL without https).
 - Not built: agent DaemonSet and tail sampling (T4), egress classification alert, per-workspace content capture policy, MCP `_meta` propagation, Langfuse fed only through the collector.
 

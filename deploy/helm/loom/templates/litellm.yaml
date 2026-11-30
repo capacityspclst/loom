@@ -163,12 +163,10 @@ spec:
             - name: PROXY_BASE_URL
               value: {{ include "loom.url" (dict "root" . "name" "gateway") | quote }}
             {{- if .Values.observability.enabled }}
-            {{- include "loom.otelEnv" (dict "root" . "service" "loom-gateway") | nindent 12 }}
-            # LiteLLM's own OTel callback settings
-            - name: OTEL_EXPORTER
-              value: otlp_http
-            - name: OTEL_ENDPOINT
-              value: {{ printf "%s/v1/traces" (include "loom.otelEndpoint" .) | quote }}
+            {{- /* Without the GenAI opt-in LiteLLM keeps its stable litellm_request span
+                   name, which the SLO rules use (it names spans "chat <model>" with it). */}}
+            {{- include "loom.otelEnv" (dict "root" . "service" "loom-gateway" "semconv" "http") | nindent 12 }}
+            # LiteLLM's otel callback reads the standard OTEL_EXPORTER_OTLP_* settings.
             # Prompts and responses stay out of OTel (Langfuse and the prompt
             # record keep them); the collector also strips them for AIOps tools.
             - name: OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT

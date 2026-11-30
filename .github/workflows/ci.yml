@@ -142,15 +142,18 @@ jobs:
       - name: Telemetry reaches the collector and Prometheus
         run: |
           kubectl -n loom rollout status deploy/loom-otel-collector --timeout=120s
-          # Services seen in span metrics (the model call above should show loom-gateway).
-          for i in $(seq 1 18); do
-            out=$(kubectl -n loom exec statefulset/loom-prometheus -- wget -qO- \
-              'http://localhost:9090/api/v1/query?query=count%20by%20(service_name)(traces_span_metrics_calls_total)' || true)
-            echo "$out" | grep -q '"service_name"' && { echo "$out"; break; }
+          # The model call in helm test above must show up as a gateway span
+          # (span metrics flush every 30s, then the batch and Prometheus).
+          q='count%20by%20(service_name,span_name,litellm_model_group)(traces_span_metrics_calls_total)'
+          for i in $(seq 1 24); do
+            out=$(kubectl -n loom exec statefulset/loom-prometheus -- wget -qO- "http://localhost:9090/api/v1/query?query=$q" || true)
+            echo "$out" | grep -q '"loom-gateway"' && echo "$out" | grep -q '"loom-platform-api"' && break
             sleep 10
           done
-          echo "$out" | grep -q 'loom-platform-api' || { echo "no Platform API spans in Prometheus"; exit 1; }
-          echo "$out" | grep -q 'loom-gateway' || echo "::warning::no gateway spans yet (LiteLLM otel callback, see docs/observability.md)"
+          echo "$out"
+          echo "$out" | grep -q '"loom-platform-api"' || { echo "no Platform API spans in Prometheus"; exit 1; }
+          echo "$out" | grep -q '"span_name":"litellm_request"' || { echo "no gateway litellm_request spans in Prometheus"; kubectl -n loom logs deploy/loom-litellm --tail=100 | grep -i -E "otel|opentelemetry" || true; exit 1; }
+          echo "$out" | grep -q '"litellm_model_group":"agent-fast"' || { echo "gateway spans have no alias (litellm.model_group)"; exit 1; }
       - name: Diagnostics
         if: failure()
         run: |
