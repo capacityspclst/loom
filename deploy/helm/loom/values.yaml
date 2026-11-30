@@ -343,6 +343,24 @@ platform:
     # volume, little discovery value.
     recordEmbeddingCalls: false
     exportMaxRecords: 5000
+  # Policies (Rego) checked by the gateway before every chat call: block,
+  # redact or just log. Written and replayed on the console's Policies page
+  # (docs/policies.md). They run on an Open Policy Agent sidecar.
+  policy:
+    enabled: true
+    # If the Platform API doesn't answer within timeoutSeconds, let the call
+    # through (true) or refuse it (false). Refusing is safer and stops all
+    # model calls while the Platform API is down.
+    failOpen: true
+    timeoutSeconds: 3
+    opa:
+      image:
+        repository: openpolicyagent/opa
+        tag: "1.4.2-static"
+        pullPolicy: IfNotPresent
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 256Mi }
   resources:
     requests: { cpu: 50m, memory: 192Mi }
     limits: { memory: 512Mi }

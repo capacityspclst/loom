@@ -23,6 +23,7 @@ dependencies = [
   "opentelemetry-instrumentation-httpx==0.66b2",
   # Decodes OTLP/HTTP protobuf trace exports from other gateways (AI usage)
   "opentelemetry-proto==1.45.2",
+  "regopy==1.5.2",
 ]
 
 [project.optional-dependencies]

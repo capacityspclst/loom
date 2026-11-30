@@ -686,3 +686,78 @@ export interface Ledger {
   servers: { id: string; name: string; kind: string; monthly_usd: number; notes: string }[];
   estate_apps: { id: string; name: string }[];
 }
+
+// ---------------------------------------------------------------- Policies
+export type PolicyMode = "draft" | "monitor" | "enforce" | "off";
+
+export interface PolicyReplay {
+  status?: "running" | "done" | "failed";
+  message?: string;
+  sha?: string;
+  days?: number;
+  by?: string;
+  started_at?: string;
+  finished_at?: string;
+  from?: string;
+  records?: number;
+  evaluated?: number;
+  purged?: number;
+  capped?: boolean;
+  denied?: number;
+  redacted?: number;
+  reasons?: { reason: string; count: number }[];
+  entities?: { entity: string; count: number }[];
+  by_user?: { name: string; count: number }[];
+  by_workspace?: { name: string; count: number }[];
+  examples?: { record_id: string; at: string; user: string; key: string; workspace: string; agent: string; model: string; deny: string[]; redact: string[] }[];
+}
+
+export interface PolicySummary {
+  id: string;
+  name: string;
+  description: string;
+  mode: PolicyMode;
+  points: string[];
+  version: number;
+  published_at: string | null;
+  published_by: string;
+  unpublished_changes: boolean;
+  last_replay: PolicyReplay;
+  replay_stale: boolean;
+  updated_by: string;
+  updated_at: string | null;
+  last_7_days?: Record<string, number>;
+}
+
+export interface PolicyFull extends PolicySummary {
+  draft: string;
+  rego: string;
+}
+
+export interface PolicyDecisionRow {
+  at: string;
+  policy_id: string;
+  mode: "enforce" | "monitor";
+  action: "deny" | "redact";
+  reasons: string[];
+  user: string;
+  key: string;
+  workspace: string;
+  agent: string;
+  model: string;
+}
+
+export interface PoliciesOverview {
+  engine: "opa" | "rego-cpp";
+  policies: PolicySummary[];
+  decisions: PolicyDecisionRow[];
+  templates: { id: string; name: string; description: string; rego: string }[];
+  input_example: Record<string, unknown>;
+}
+
+export interface PolicyTry {
+  input: Record<string, unknown> & { detections: { pii: Record<string, number>; secrets: Record<string, number>; jailbreak: { score: number; signals: string[] } } };
+  deny: string[];
+  redact: string[];
+  redacted_text: string | null;
+}

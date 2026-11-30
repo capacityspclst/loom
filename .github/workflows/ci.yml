@@ -59,8 +59,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Open Policy Agent for the policy tests
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/opa" https://openpolicyagent.org/downloads/v1.4.2/opa_linux_amd64_static
+          chmod +x "$RUNNER_TEMP/opa"
+          nohup "$RUNNER_TEMP/opa" run --server --addr 127.0.0.1:8181 --disable-telemetry > "$RUNNER_TEMP/opa.log" 2>&1 &
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8181/health && break; sleep 1; done
       - name: Platform API tests and lint
         working-directory: platform-api
+        env:
+          # The policy tests run on rego-cpp and on this real OPA server.
+          LOOM_TEST_OPA_URL: http://127.0.0.1:8181
         run: |
           pip install -q -e ".[test]" ruff==0.14.6
           ruff check . && ruff format --check .

@@ -412,6 +412,7 @@ flowchart LR
 - AI use outside the gateway (SaaS AI apps, direct model API keys) found through Entra ID and proxy logs on the **AI estate** page, then sanctioned, moved behind a Loom key or blocked ([ai-estate.md](ai-estate.md), [ADR-0011](adr/0011-ai-estate-discovery.md)).
 - AI usage and spend outside the gateway (OpenAI and Anthropic organisation reports, other gateways' OpenTelemetry GenAI spans, CSV exports) next to Loom's own, with the share that goes through Loom, on the **AI usage** page ([ai-usage.md](ai-usage.md), [ADR-0012](adr/0012-ai-usage-from-other-gateways.md)).
 - One monthly AI bill (gateway spend, local GPU cost per token, usage outside Loom, seat subscriptions) charged to cost centres by rules, reconciled with invoices and exported as FOCUS or a chargeback CSV, on the **AI ledger** page ([ai-ledger.md](ai-ledger.md), [ADR-0013](adr/0013-ai-ledger.md)).
+- Rego policies on an OPA sidecar, checked by the gateway before every chat call: block, redact personal data or secrets, or monitor. Each is replayed on the prompt record before it goes live, on the **Policies** page ([policies.md](policies.md), [ADR-0014](adr/0014-policies-on-opa-with-replay.md)).
 - Logs shipped to the organization's SIEM.
 - Dependency and image scanning in CI (for example Trivy and Dependabot), with a fast path for upstream Langflow and LiteLLM security releases.
 

@@ -31,6 +31,7 @@ from .routers import (
     misc,
     models,
     observability,
+    policies,
     providers,
     studio,
     tool_sign_in,
@@ -118,6 +119,7 @@ def create_app() -> FastAPI:
         usage.router,
         ledger.router,
         observability.router,
+        policies.router,
         tool_sign_in.router,
     ):
         app.include_router(r)
