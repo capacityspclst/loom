@@ -1,0 +1,110 @@
+import { type ReactNode, useEffect, useState } from "react";
+import { api, type Me } from "./api";
+import Activity from "./pages/Activity";
+import Gateway from "./pages/Gateway";
+import Health from "./pages/Health";
+import Models from "./pages/Models";
+import Users from "./pages/Users";
+import { Alert } from "./ui";
+
+type PageId = "health" | "models" | "gateway" | "users" | "activity";
+
+const icon = (d: string) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
+  { id: "health", label: "Health", icon: icon("M3 12h4l3-8 4 16 3-8h4") },
+  { id: "models", label: "Models", icon: icon("M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4") },
+  { id: "gateway", label: "Gateway", icon: icon("M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3") },
+  { id: "users", label: "Users", icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8") },
+  { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z") },
+];
+
+function pageFromPath(): PageId {
+  const p = window.location.pathname.replace(/^\/+/, "").split("/")[0];
+  return (PAGES.find((x) => x.id === p)?.id ?? "health") as PageId;
+}
+
+function useDarkMode() {
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => document.documentElement.classList.toggle("dark", mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+}
+
+export default function App() {
+  useDarkMode();
+  const [page, setPage] = useState<PageId>(pageFromPath());
+  const [me, setMe] = useState<Me | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.get<Me>("/api/me").then(setMe).catch((e) => setError(e.message));
+    const onPop = () => setPage(pageFromPath());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const go = (id: PageId) => {
+    window.history.pushState({}, "", `/${id}`);
+    setPage(id);
+  };
+
+  const dark = document.documentElement.classList.contains("dark");
+
+  if (me && !me.is_admin) {
+    return (
+      <main>
+        <h1>Loom Admin</h1>
+        <p className="lead">
+          This console is for platform admins. You're signed in as {me.username}. To build agents, open{" "}
+          <a href={me.studio_url}>Loom Studio</a>.
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label="Admin sections">
+        <div className="brand">
+          <img src={dark ? "/theme/loom-mark-dark.svg" : "/theme/loom-mark.svg"} alt="" />
+          <span className="wordmark">loom</span>
+          <span className="brand-sub">Admin</span>
+        </div>
+        {PAGES.map((p) => (
+          <button key={p.id} className={`nav-item ${page === p.id ? "active" : ""}`} onClick={() => go(p.id)} aria-current={page === p.id ? "page" : undefined}>
+            {p.icon}
+            {p.label}
+          </button>
+        ))}
+        <div className="sidebar-foot">
+          {me && (
+            <>
+              <span>
+                Signed in as <strong>{me.name || me.username}</strong>
+              </span>
+              <a href={me.studio_url}>Open Loom Studio</a>
+              <a href="/oauth2/sign_out?rd=/">Sign out</a>
+              <span className="muted small">Platform API {me.version}</span>
+            </>
+          )}
+        </div>
+      </nav>
+      <main>
+        <Alert>{error}</Alert>
+        {page === "health" && <Health />}
+        {page === "models" && <Models />}
+        {page === "gateway" && <Gateway />}
+        {page === "users" && <Users me={me} />}
+        {page === "activity" && <Activity />}
+      </main>
+    </div>
+  );
+}
