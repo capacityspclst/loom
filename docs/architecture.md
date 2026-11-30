@@ -1,8 +1,8 @@
 # Architecture
 
-**Status:** Draft for review · **Last updated:** 2026-11-29
+**Status:** Draft for review · **Last updated:** 2026-11-29 (rev 2)
 
-This document describes the target architecture of **ADLC Studio** (working name), a themed low-code/no-code platform for building AI agents and multi-agent systems. It is aimed at citizen developers, with the guardrails IT and security teams need.
+This document describes the target architecture of **Loom**, a themed low-code/no-code platform for building AI agents and multi-agent systems. It is aimed at citizen developers, with the guardrails IT and security teams need.
 
 The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are recorded in [adr/](adr/).
 
@@ -17,13 +17,16 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 3. **One AI gateway.** Every LLM call goes through a central gateway. Each agent gets one key. Models can be switched, load-balanced or failed over behind the scenes without touching the agent.
 4. **Secure by default.** SSO, role-based access, approved component and tool catalogs, secrets kept out of flows, sandboxed code, full audit trail.
 5. **Open source foundation.** Built on permissively licensed projects (MIT / Apache-2.0) so the platform can be themed, extended and redistributed.
-6. **Open models as first-class.** Hugging Face models (hosted or self-hosted) sit beside frontier models in the same catalog.
+6. **Local models first.** The POC runs entirely on open models served locally by Ollama or vLLM (weights from Hugging Face). Frontier models are added later through the same gateway.
+7. **Portable, from laptop to enterprise.** One Kubernetes-based deployment that runs on a single machine for an individual, and on Azure Kubernetes Service (AKS) or any other cloud or on-prem cluster for an enterprise. See [ADR-0004](adr/0004-portable-kubernetes-deployment.md).
+8. **One place to run it.** Admins manage models, the gateway, users, connectors and platform health from a single admin console in the Loom UI, never component by component. See [ADR-0005](adr/0005-unified-admin-console.md).
 
 ### Non-goals (for now)
 
 - Building our own visual canvas from scratch. We start from Langflow and only replace parts when there is a clear reason.
 - Training or fine-tuning models. We consume models; fine-tuning can be added later through Hugging Face.
-- A public multi-tenant SaaS. The first target is a single organization (one tenant, many teams/workspaces).
+- A public multi-tenant SaaS. Targets are an individual on their own machine, or a single organization (one tenant, many teams/workspaces).
+- Cloud-specific services as hard dependencies. Managed cloud services (for example Azure Database for PostgreSQL) are optional swaps, never requirements.
 
 ---
 
@@ -35,16 +38,16 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 | Agent runtime (simple flows) | Langflow engine + **LangChain** components | MIT | What Langflow already runs. Good enough for single agents and agents-as-tools. |
 | Agent runtime (durable multi-agent) | **LangGraph** library in our own runtime service | MIT | Stateful graphs, checkpointing, human-in-the-loop, supervisor/swarm patterns. We use the OSS library, not the commercial LangGraph Platform. |
 | AI gateway | **LiteLLM Proxy** (open source features only to start) | MIT (core) | OpenAI-compatible API over 100+ providers, virtual keys, model aliases, fallbacks, budgets, rate limits, logging callbacks. Enterprise features are a later To Do. |
-| Open models | **Hugging Face** (Inference Endpoints, or self-hosted TGI / vLLM) | Apache-2.0 (TGI, vLLM) | Open-weight chat and embedding models, routed through the gateway like any other model. |
+| Local model serving | **Ollama** (laptops, CPU or Apple GPU) and **vLLM** (NVIDIA GPU) | MIT (Ollama), Apache-2.0 (vLLM) | Open-weight chat and embedding models from **Hugging Face**, served locally and routed through the gateway like any other model. Frontier providers can be added later. |
 | Business integrations | **Activepieces** (recommended) | MIT (community edition) | 280+ connectors, visual workflow builder for citizen users, pieces exposed as MCP tools. See [ADR-0003](adr/0003-integration-layer.md). |
-| Identity / SSO | **Keycloak** | Apache-2.0 | OIDC/SAML, federates to Entra ID / Okta / Google, groups map to platform roles. |
+| Identity / SSO | **Keycloak** | Apache-2.0 | Local user accounts for the POC. Federates to **Microsoft Entra ID** (or Okta, Google) over OIDC/SAML with no app changes. Groups map to platform roles. |
 | Policy | **Open Policy Agent (OPA)** | Apache-2.0 | One place for "who can use which model, tool, connector, data". |
-| Secrets | **OpenBao** (or HashiCorp Vault / cloud KMS if already licensed) | MPL-2.0 | Provider keys and connector credentials never stored in flows. |
+| Secrets | Kubernetes Secrets (personal profile); **OpenBao** or **Azure Key Vault** via External Secrets Operator (enterprise profile) | Apache-2.0 / MPL-2.0 | Provider keys and connector credentials never stored in flows. |
 | Tracing and evals | **Langfuse** | MIT (core) | LLM traces, prompt versions, cost, evaluation datasets. LiteLLM and Langflow both integrate with it. |
 | PII / content guardrails | **Microsoft Presidio** + LiteLLM guardrail hooks | MIT | Redact or block PII before it leaves for a frontier model. |
 | Data stores | **PostgreSQL** (+ **pgvector**), **Redis**, S3-compatible object storage | PostgreSQL / BSD | Keep the footprint small. Qdrant can be added if vector scale demands it. |
-| Portal UI (Phase 3) | **React + TypeScript** (Vite), React Flow where needed | MIT | Custom shell for catalogs, governance and dashboards that embeds the Langflow canvas. |
-| Deployment | Docker Compose (dev), **Kubernetes + Helm** (prod) | — | Langflow, LiteLLM, Keycloak, Langfuse and Activepieces all ship container images and Helm charts. |
+| Portal UI (Phase 4) | **React + TypeScript** (Vite), React Flow where needed | MIT | Custom shell for catalogs, governance and dashboards that embeds the Langflow canvas. |
+| Deployment | **Kubernetes + Helm everywhere**: k3d/kind or Docker Desktop locally, AKS (or EKS, GKE, on-prem) for enterprise | Apache-2.0 | One umbrella chart with `personal` and `enterprise` profiles. Langflow, LiteLLM, Keycloak, Langfuse and Activepieces all ship container images and Helm charts. |
 
 **Not chosen as core:** n8n. Its Sustainable Use License is not an open source license and restricts offering it as part of a product. It can still be used internally behind the integration layer if the organization already runs it, but the platform must not depend on it.
 
@@ -66,7 +69,8 @@ flowchart LR
     end
 
     subgraph Experience["Experience layer"]
-        PORTAL[ADLC Portal<br/>React shell · Phase 3]
+        PORTAL[Loom Portal<br/>React shell · Phase 4]
+        ADMINC[Loom Admin Console<br/>one place to run the stack · Phase 1+]
         LF_UI[Langflow canvas<br/>themed fork]
     end
 
@@ -79,7 +83,7 @@ flowchart LR
 
     subgraph Runtime["Agent runtime"]
         LF_API[Langflow backend<br/>flow execution, flow APIs, MCP]
-        LG[LangGraph runtime<br/>durable multi-agent · Phase 4]
+        LG[LangGraph runtime<br/>durable multi-agent · Phase 5]
         SBX[Code sandbox<br/>gVisor pods]
     end
 
@@ -89,9 +93,10 @@ flowchart LR
     end
 
     subgraph Models["Model providers"]
-        FM[Frontier APIs<br/>Anthropic, OpenAI, Google,<br/>Azure, Bedrock]
-        HF[Hugging Face<br/>Inference Endpoints]
-        SH[Self-hosted open models<br/>vLLM / TGI]
+        OL[Ollama<br/>local, CPU / Apple GPU]
+        SH[vLLM<br/>NVIDIA GPU]
+        HF[Hugging Face Hub<br/>model weights]
+        FM[Frontier APIs<br/>optional, later]
     end
 
     subgraph Integrations["Integration layer"]
@@ -118,6 +123,10 @@ flowchart LR
 
     OAP -. OIDC .-> KC
     PORTAL --> PLAT
+    OAP --> ADMINC
+    ADMINC --> PLAT
+    PLAT -. admin adapters .-> SH
+    PLAT -. admin adapters .-> OL
     LF_UI --> LF_API
     PLAT --> KC
     PLAT --> OPA
@@ -133,9 +142,11 @@ flowchart LR
     LG --> AP
 
     LLM --> GR
-    LLM --> FM
-    LLM --> HF
+    LLM --> OL
     LLM --> SH
+    LLM -.-> FM
+    HF -. weights .-> OL
+    HF -. weights .-> SH
 
     AP --> SaaS
 
@@ -167,13 +178,13 @@ sequenceDiagram
     LF->>GW: chat completion, model="agent-default", virtual key sk-agent-123
     GW->>GW: check key, budget, rate limit, allowed models
     GW->>G: pre-call guardrails (PII redaction)
-    GW->>M: route to primary deployment
+    GW->>M: route to primary deployment (e.g. vLLM)
     M-->>GW: tool call requested
     GW-->>LF: response
     LF->>T: invoke approved tool (scoped connection)
     T-->>LF: result
     LF->>GW: follow-up completion
-    GW->>M: primary fails → fallback deployment
+    GW->>M: primary fails → fallback deployment (e.g. Ollama)
     M-->>GW: final answer
     GW-->>O: log tokens, cost, latency per key
     LF-->>C: answer
@@ -186,11 +197,11 @@ sequenceDiagram
 ### 4.1 Builder: Langflow (themed fork)
 
 - **MVP approach:** a thin fork of Langflow pinned to a tested 1.x release. Changes are limited to theming (logo, colors, fonts, copy), hiding components that are not on the approved list, and adding our own component bundle. Keeping the diff small lets us take upstream security fixes quickly.
-- **Custom component bundle (`adlc-components`)** installed into Langflow:
-  - `ADLC Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
-  - `ADLC Tool`: lists approved Activepieces connectors and MCP servers from the catalog.
-  - `ADLC Knowledge`: governed retrieval over approved document collections (pgvector).
-  - `ADLC Agent Call`: calls another published agent, so agents can be composed into teams.
+- **Custom component bundle (`loom-components`)** installed into Langflow:
+  - `Loom Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
+  - `Loom Tool`: lists approved Activepieces connectors and MCP servers from the catalog.
+  - `Loom Knowledge`: governed retrieval over approved document collections (pgvector).
+  - `Loom Agent Call`: calls another published agent, so agents can be composed into teams.
 - **Configuration hardening:** `LANGFLOW_AUTO_LOGIN=false`, PostgreSQL instead of SQLite, a fixed component path, custom-code editing disabled for non-admin roles, and the version pinned to a release with all known security advisories fixed (for example the 2025 code-validation RCE, CVE-2025-3248, fixed in 1.3.0).
 - **Long term:** see §6, Frontend strategy.
 
@@ -221,8 +232,8 @@ The gateway is a separate service with its own database. It is the only componen
 | Pattern | Where it runs | Phase |
 |---|---|---|
 | Single agent with tools, RAG, memory | Langflow engine | MVP |
-| Agent calls other agents as tools | Langflow (`ADLC Agent Call`) | MVP |
-| Supervisor / swarm teams, long-running work, human approval steps, resumable state | LangGraph runtime service with a PostgreSQL checkpointer | Phase 4 |
+| Agent calls other agents as tools | Langflow (`Loom Agent Call`) | MVP |
+| Supervisor / swarm teams, long-running work, human approval steps, resumable state | LangGraph runtime service with a PostgreSQL checkpointer | Phase 5 |
 
 The LangGraph runtime is a small Python service we own (FastAPI + LangGraph library). A citizen user designs the team on the canvas using a restricted set of "team" nodes. The platform compiles that design into a LangGraph graph and runs it in the runtime service. This keeps the canvas simple while giving production multi-agent workloads checkpointing, retries and human-in-the-loop.
 
@@ -231,15 +242,34 @@ The LangGraph runtime is a small Python service we own (FastAPI + LangGraph libr
 Recommended over n8n (see [ADR-0003](adr/0003-integration-layer.md)).
 
 - Runs as its own service. Citizen users can build simple business workflows in it, and admins approve connectors and connections.
-- Approved pieces and workflows are exposed to agents as **MCP tools**, which Langflow agents can call through `ADLC Tool`.
+- Approved pieces and workflows are exposed to agents as **MCP tools**, which Langflow agents can call through `Loom Tool`.
 - Connection credentials live in the integration layer (backed by the secrets store), not in agent flows.
 
-### 4.5 Hugging Face and open models
+### 4.5 Local models: Ollama and vLLM
 
-- **Hosted:** Hugging Face Inference Endpoints or Inference Providers, added to LiteLLM as deployments.
-- **Self-hosted:** vLLM or TGI on GPU nodes in the cluster for data that cannot leave the network. LiteLLM routes to them over the OpenAI-compatible API.
-- **Embeddings:** an open embedding model (for example from the BGE or E5 families) behind `embed-default`.
-- **Model catalog:** admins approve models (license, data classification allowed, cost) before they become available as an alias.
+The POC uses only local open models. Both servers sit behind LiteLLM, so agents only ever see aliases and never know which server answered.
+
+| | Ollama | vLLM |
+|---|---|---|
+| Best for | Laptops and workstations, CPU or Apple Silicon, quick setup | NVIDIA GPU nodes, higher throughput, many concurrent users |
+| Model format | GGUF (quantized), pulled from the Ollama library or Hugging Face | Hugging Face weights (safetensors), optionally quantized (AWQ/GPTQ) |
+| Where it runs | **On the host** (recommended on macOS/Windows so it can use the GPU) or as a pod in the cluster | As a pod on a GPU node (AKS GPU node pool, on-prem GPU server) |
+| LiteLLM provider | `ollama_chat/<model>` | OpenAI-compatible `hosted_vllm/<model>` |
+
+- **Starter aliases (POC on DGX Spark, see §7.2):** with 128 GB of unified memory the POC can run much larger models than a laptop. Candidates, to be confirmed in Phase 0 with a short tool-calling and speed test:
+
+  | Alias | Candidate | Served by | Approx. memory |
+  |---|---|---|---|
+  | `agent-reasoning` | gpt-oss-120b (Apache-2.0, native MXFP4) | vLLM | ~65 GB |
+  | `agent-default` | Qwen3-30B-A3B or gpt-oss-20b | vLLM | ~15–20 GB (quantized) |
+  | `agent-fast` | a 4–8B instruct model, e.g. Qwen3-8B | Ollama | ~5–8 GB |
+  | `embed-default` | Qwen3-Embedding-0.6B or bge-m3 | vLLM or Ollama | ~1–2 GB |
+
+  On a laptop profile, the same aliases point at smaller models (7–8B for `agent-default`, 1–3B for `agent-fast`).
+- **Switching and fallback with local models:** an alias can list several deployments, for example vLLM first with Ollama as fallback, or two Ollama models. This lets the POC demonstrate switching and failover with no cloud accounts.
+- **Tool calling caveat:** small local models are weaker at tool calling and multi-step reasoning than frontier models. Templates and starter agents are tuned for them, and frontier aliases can be added later without changing agents.
+- **Hugging Face** is the source of model weights for both servers. An admin-approved model catalog records each model's license, size and allowed data classification before it becomes an alias.
+- **Frontier models (later):** Anthropic, OpenAI, Azure OpenAI and others are added as extra LiteLLM deployments behind the same aliases when needed.
 
 ### 4.6 Control plane: Platform API
 
@@ -250,9 +280,68 @@ A small service (Python/FastAPI, to share code with the runtime) that owns the t
 - Agent lifecycle: draft → submitted → approved → published → retired, with versioning.
 - Publishing: creates the agent's gateway key, registers its API endpoint, applies policy.
 - Audit log of every admin and lifecycle action.
+- Admin adapters that configure LiteLLM, vLLM/Ollama, Keycloak, Langflow, Activepieces and Langfuse on the admin's behalf (§4.7).
 - Policy checks delegated to OPA.
 
-In the MVP this can start as a few scripts and an admin page. It becomes the backend of the React portal in Phase 3.
+It starts in Phase 1 as the backend of the admin console (§4.7) and becomes the backend of the full React portal in Phase 4.
+
+### 4.7 Unified admin console
+
+Admins run the whole stack from **one place in the Loom UI**. Nobody has to sign in to LiteLLM, vLLM, Ollama, Keycloak, Langflow, Activepieces or Langfuse separately to do routine work. See [ADR-0005](adr/0005-unified-admin-console.md).
+
+**How it works**
+
+- The **Loom Admin Console** is a section of the Loom web UI, visible only to the Platform admin role (and parts of it to Reviewers and Workspace owners).
+- It talks only to the **Platform API**. The Platform API holds one **admin adapter** per component, which calls that component's own admin API or the Kubernetes API.
+- Every change is stored as **desired state** in the Platform API database (and optionally exported to Git), then applied by the adapter. Drift between desired and actual state is shown in the console.
+- Every admin action is checked by OPA and written to the audit log.
+- The native admin UIs stay installed but are internal-only and reserved for break-glass troubleshooting.
+
+```mermaid
+flowchart LR
+    ADM[Platform admin] --> CON[Loom Admin Console<br/>in the Loom UI]
+    CON --> PAPI[Platform API<br/>desired state, audit, OPA checks]
+    subgraph Adapters["Admin adapters"]
+        A1[Gateway adapter]
+        A2[Model server adapter]
+        A3[Identity adapter]
+        A4[Builder adapter]
+        A5[Integrations adapter]
+        A6[Observability adapter]
+        A7[Platform health adapter]
+    end
+    PAPI --> Adapters
+    A1 -->|LiteLLM admin API| LLM[LiteLLM]
+    A2 -->|Kubernetes API| VLLM[vLLM deployments]
+    A2 -->|Ollama REST API| OLL[Ollama]
+    A2 -->|Hub API| HFH[Hugging Face Hub]
+    A3 -->|Keycloak Admin REST API| KCA[Keycloak]
+    A4 -->|Langflow API| LFA[Langflow]
+    A5 -->|Activepieces API| APA[Activepieces]
+    A6 -->|Langfuse API + Prometheus| OBS[Langfuse / Prometheus]
+    A7 -->|Kubernetes API| K8S[Pods, nodes, GPU]
+```
+
+**What admins can do from the console**
+
+| Area | Tasks | Under the hood |
+|---|---|---|
+| Models | Browse and approve Hugging Face models; deploy a model on vLLM or pull it on Ollama; set GPU memory share, context length and quantization; start, stop, scale; see load status | Model server adapter creates or updates a vLLM Deployment per model through the Kubernetes API (from a template in the chart), or calls Ollama's pull/delete/list APIs; then registers the model in LiteLLM |
+| Gateway | Create and edit model aliases, fallback chains and routing; manage agent keys, budgets and rate limits; see spend and errors per key, workspace and model | Gateway adapter uses LiteLLM's open source management API (models, keys, teams, spend) |
+| Users and sign-in | Manage local users and groups; map groups to Loom roles; set up Entra ID with a guided wizard (tenant, client ID, secret, group mapping) and test it | Identity adapter uses the Keycloak Admin REST API |
+| Builder | Manage the approved component catalog, templates and workspaces; see and retire agents | Builder adapter uses the Langflow API and the component package registry |
+| Integrations | Approve connectors, manage shared connections and their credentials | Integrations adapter uses the Activepieces API; credentials go to the secrets store |
+| Policies | Edit data classifications and model/tool access rules from forms, not policy code | Platform API generates OPA policy bundles |
+| Observability | Usage, cost, latency and error dashboards; trace search | Embedded Langfuse and Grafana views, or charts built from their APIs |
+| Platform health | Status of every component, GPU and memory use, versions and available upgrades | Kubernetes API, Prometheus, Helm release metadata |
+
+**Design rules**
+
+1. **The console is the front door, not a fork.** Adapters call each component's public API, so components can be upgraded without changing the console, and adapters are versioned with the component versions we pin.
+2. **Desired state, then apply.** The console never just "clicks buttons" in a component. It records intent, applies it and checks the result, so the setup can be rebuilt from the Platform API (or Git) after a reinstall.
+3. **Least privilege for adapters.** Each adapter has its own scoped credential (a LiteLLM admin key, a Keycloak service account limited to the Loom realm, a Kubernetes service account limited to the `loom-models` namespace for model deployments).
+4. **Same console on a DGX Spark and on AKS.** Cluster-level tasks that differ (node pools, managed databases) are read-only in the console and handled by infrastructure as code.
+5. **Open source APIs only.** Where a component keeps an admin feature in a paid edition (some LiteLLM and Activepieces admin features), the console relies on the open source API and our own Platform API instead.
 
 ---
 
@@ -260,7 +349,8 @@ In the MVP this can start as a few scripts and an admin page. It becomes the bac
 
 ### 5.1 Identity and access
 
-- **SSO everywhere.** Keycloak federates to the corporate IdP. Langflow, the portal, Langfuse, Activepieces and the LiteLLM admin UI sit behind oauth2-proxy, so nothing is reachable without an SSO session.
+- **One sign-in everywhere.** Keycloak is the single identity broker. Langflow, the portal, Langfuse, Activepieces and the LiteLLM admin UI sit behind oauth2-proxy, so nothing is reachable without a Keycloak session.
+- **Local sign-in to start, Entra ID ready.** The POC uses Keycloak's own user accounts (with MFA available). For an enterprise, Microsoft Entra ID is added as an OIDC identity provider in Keycloak, and Entra security groups are mapped to platform roles. Because every app trusts Keycloak, switching to Entra ID is a configuration change with no app changes. Local accounts can stay enabled for break-glass admin access.
 - **Roles** (mapped from IdP groups):
 
 | Role | Can do |
@@ -282,9 +372,9 @@ In the MVP this can start as a few scripts and an admin page. It becomes the bac
 
 ### 5.3 Data protection
 
-- **Secrets** live only in OpenBao (or the cloud KMS). Provider keys are injected into LiteLLM, connector credentials into Activepieces. Flows reference credentials by name and never contain them.
-- **Data classification** on knowledge collections and connectors (for example Public / Internal / Confidential / Restricted). Policy decides which model aliases may receive which class. Restricted data can be limited to self-hosted open models.
-- **PII redaction** at the gateway before calls to external providers.
+- **Secrets** live in Kubernetes Secrets for the personal profile, and in OpenBao or Azure Key Vault (synced by External Secrets Operator) for the enterprise profile. Provider keys are injected into LiteLLM, connector credentials into Activepieces. Flows reference credentials by name and never contain them.
+- **Data classification** on knowledge collections and connectors (for example Public / Internal / Confidential / Restricted). Policy decides which model aliases may receive which class. Restricted data can be limited to local models that never leave the cluster.
+- **PII redaction** at the gateway before calls to external providers (relevant once frontier models are added; the local-only POC keeps all data on the machine or cluster).
 - **Encryption** in transit (TLS everywhere, mTLS inside the mesh as a later hardening step) and at rest (database and object storage).
 
 ### 5.4 Network
@@ -317,65 +407,118 @@ In the MVP this can start as a few scripts and an admin page. It becomes the bac
 **Decision:** customize Langflow now, build a React shell around it later, and only replace the canvas if we must. See [ADR-0002](adr/0002-frontend-strategy.md).
 
 1. **MVP: themed fork.** Change branding and hide what builders should not see. Fastest path to something usable.
-2. **Phase 3: React portal shell.** A separate React + TypeScript app that owns the experience: home page, agent catalog and marketplace, approvals, cost and usage dashboards, workspace admin. The Langflow canvas is embedded for building (same domain, same SSO session), and the portal talks to Langflow's REST API and our Platform API.
+2. **Phase 4: React portal shell.** A separate React + TypeScript app that owns the experience: home page, agent catalog and marketplace, approvals, cost and usage dashboards, workspace admin. The Langflow canvas is embedded for building (same domain, same SSO session), and the portal talks to Langflow's REST API and our Platform API.
 3. **Later, only if needed: own canvas.** If the embedded canvas limits us (UX, theming, governance hooks), build our own React Flow canvas that reads and writes Langflow's flow JSON and keeps Langflow's backend as the engine. The portal shell from step 2 is reused, so no work is thrown away.
 
 ---
 
 ## 7. Deployment
 
-### 7.1 Environments
+Kubernetes is the only deployment target, from a laptop to AKS. The same Helm umbrella chart (`deploy/helm/loom`) is installed everywhere. What changes between an individual and an enterprise is a **profile** (a values file), not the architecture. See [ADR-0004](adr/0004-portable-kubernetes-deployment.md).
 
-| Environment | How | Purpose |
+### 7.1 Profiles
+
+| | `personal` (local POC) | `enterprise` (AKS or any cluster) |
 |---|---|---|
-| Local dev | Docker Compose (`deploy/compose/`) | Everything on one machine, with a mock or low-cost model alias. |
-| Dev / test | Kubernetes namespace, Helm | Integration tests, demos. |
-| Production | Kubernetes, Helm, GitOps (Argo CD or Flux) | HA, autoscaling, backups. |
+| Who | One person or a small team on one machine | An organization, many teams |
+| Cluster | Single-node local Kubernetes: **k3s** on Linux/GPU machines such as the DGX Spark (recommended for the POC); k3d, kind, Docker Desktop or Rancher Desktop on laptops | **AKS** reference; also EKS, GKE, OpenShift, on-prem (RKE2, k3s) |
+| Sign-in | Keycloak local accounts | Keycloak federated to **Entra ID**, groups → roles |
+| Models | vLLM in-cluster on the GPU (DGX Spark), Ollama in-cluster or on the host; laptops use Ollama on the host | vLLM on a GPU node pool, Ollama optional; frontier providers later |
+| PostgreSQL, Redis | In-cluster (CloudNativePG operator, Redis chart), single replica | In-cluster HA, or managed swap-ins: Azure Database for PostgreSQL Flexible Server, Azure Cache for Redis |
+| Object storage | MinIO, single node | Azure Blob Storage (or S3/GCS) |
+| Secrets | Kubernetes Secrets, generated at install | Azure Key Vault or OpenBao via External Secrets Operator |
+| Ingress / TLS | ingress-nginx, `*.localtest.me` hostnames, self-signed cert | ingress-nginx or Application Gateway for Containers, cert-manager with a real CA |
+| Optional components | Activepieces, Langfuse and OPA can be switched off to save memory | All on |
+| Code sandbox | Restricted pods with no network and tight limits (gVisor usually unavailable on desktops) | gVisor runtime class on a dedicated node pool (AKS supports sandboxed node pools) |
+| HA and scaling | Single replica of everything | 2+ replicas, HPA, pod disruption budgets, zone-spread node pools |
+| GitOps | `helm install` / a one-command bootstrap script | Argo CD or Flux |
 
-### 7.2 Kubernetes layout
+**Local machine sizing (rough, to be confirmed in Phase 0):** 16 GB RAM is the minimum with optional components off and a small model; 32 GB is recommended to run the full stack plus a 7–8B model. Running Ollama natively on the host (instead of in a container) lets it use the Apple Silicon or NVIDIA GPU and keeps the cluster lighter. The cluster reaches it at `host.docker.internal` (or the k3d host gateway).
+
+### 7.2 Reference POC machine: NVIDIA DGX Spark
+
+The POC runs on an **NVIDIA DGX Spark**: GB10 Grace Blackwell superchip, 20-core Arm CPU, **128 GB unified CPU/GPU memory**, up to 1 PFLOP of FP4 compute, 4 TB NVMe, running DGX OS (Ubuntu-based). That shapes the POC in a few ways:
+
+- **Kubernetes:** single-node **k3s** directly on DGX OS (rather than k3d in Docker), with the NVIDIA Container Toolkit as the containerd runtime and the NVIDIA device plugin (or GPU Operator with the preinstalled driver) so pods can request `nvidia.com/gpu`. This is the same GPU scheduling model as an AKS GPU node pool, so the POC exercises the enterprise path.
+- **Arm64 everywhere:** every image in the chart must have a `linux/arm64` build. Langflow, LiteLLM, Keycloak, PostgreSQL, Redis, MinIO and Langfuse publish arm64 images; each one is verified in Phase 0, and our own images are built multi-arch. vLLM uses NVIDIA's arm64/Blackwell build (NGC container) rather than the generic x86 image.
+- **Models: vLLM first, Ollama second.** vLLM serves the main aliases on the GPU; Ollama (which supports the Spark) gives quick model pulls and a fallback path. Both run as pods in the cluster.
+- **Unified memory budget:** CPU and GPU share the same 128 GB, so vLLM's `--gpu-memory-utilization` and every pod's memory limits must be set together. A working budget: ~16–20 GB for the platform services, ~90–100 GB for models, ~10 GB headroom. Running gpt-oss-120b plus a mid-size model plus embeddings fits; two 70B+ models at once do not.
+- **Throughput expectations:** the Spark has lots of memory but moderate memory bandwidth (~273 GB/s), so large models load fine but generate tokens more slowly than on a data-center GPU. That is acceptable for a POC with a handful of users; the enterprise profile moves serving to AKS GPU pools.
+- **Scale-up path:** two Sparks can be linked over their ConnectX-7 ports to serve larger models, and the same chart can later add the second Spark as a k3s agent node.
+
+### 7.3 Portability rules
+
+To keep "runs on my laptop" and "runs on AKS" the same product:
+
+1. **Only standard Kubernetes APIs** in the core chart: Deployments, StatefulSets, Services, Ingress, NetworkPolicy, PVCs with the default StorageClass.
+2. **Cloud services are swap-ins, not dependencies.** Every managed service (PostgreSQL, Redis, Blob, Key Vault) has an in-cluster default, selected by values.
+3. **All config through values and environment variables.** No cloud SDK calls in our own code paths.
+4. **Same images everywhere**, multi-arch (amd64 and arm64) so Apple Silicon laptops and Azure arm64 nodes both work.
+5. **Identity through Keycloak only.** Apps never talk to Entra ID directly, so the identity provider is a Keycloak setting.
+6. **CI deploys the chart into a k3d cluster** on every PR (amd64 and arm64), so the personal profile can never silently break.
+
+### 7.4 AKS reference deployment (enterprise)
+
+- AKS with a system node pool, a general workload pool, an optional GPU pool (for vLLM) and an optional sandboxed pool (for code execution).
+- Entra ID as the identity provider in Keycloak. AKS itself can also use Entra ID for cluster admin access (separate from app sign-in).
+- Azure Workload Identity for pods that need Azure resources (Key Vault, Blob), so no static cloud credentials.
+- Azure Container Registry for images, Azure Monitor / Managed Prometheus and Grafana optional alongside the in-cluster stack.
+- Private cluster and private endpoints for data services as a hardening option.
+- Infrastructure as code (Terraform or Bicep) in `deploy/infra/azure/`. The same layout can be repeated for other clouds later.
+
+### 7.5 Kubernetes layout
 
 | Namespace | Workloads |
 |---|---|
-| `adlc-edge` | Ingress controller, oauth2-proxy, cert-manager |
-| `adlc-identity` | Keycloak |
-| `adlc-app` | Portal, Platform API, Langflow frontend and backend (backend scales horizontally, with separate pods for building vs. serving published agents) |
-| `adlc-runtime` | LangGraph runtime, code sandbox pods (gVisor) |
-| `adlc-gateway` | LiteLLM Proxy (2+ replicas), guardrail services |
-| `adlc-integrations` | Activepieces |
-| `adlc-models` | vLLM / TGI on GPU nodes (optional) |
-| `adlc-data` | PostgreSQL (or managed), Redis, OpenBao |
-| `adlc-observability` | Langfuse, OTel collector, Prometheus, Grafana |
+| `loom-edge` | Ingress controller, oauth2-proxy, cert-manager |
+| `loom-identity` | Keycloak |
+| `loom-app` | Portal, Platform API, Langflow frontend and backend (backend scales horizontally, with separate pods for building vs. serving published agents) |
+| `loom-runtime` | LangGraph runtime, code sandbox pods |
+| `loom-gateway` | LiteLLM Proxy (2+ replicas in enterprise), guardrail services |
+| `loom-integrations` | Activepieces (optional in personal) |
+| `loom-models` | vLLM on GPU nodes, in-cluster Ollama (optional) |
+| `loom-data` | PostgreSQL, Redis, MinIO (or managed swap-ins), OpenBao (enterprise, optional) |
+| `loom-observability` | Langfuse, OTel collector, Prometheus, Grafana (optional in personal) |
 
-- Managed PostgreSQL, Redis and object storage from the cloud provider are recommended for production.
-- Cloud-agnostic by design. The only cloud-specific parts are managed data services and the IdP federation.
-- Backups: database point-in-time recovery, flow definitions also exported to Git on publish.
+- Backups: PostgreSQL backups (CloudNativePG to object storage, or managed point-in-time recovery), flow definitions also exported to Git on publish.
 
-### 7.3 Proposed repository layout
+### 7.6 Proposed repository layout
 
 ```
 .
 ├── README.md
 ├── docs/                    # architecture, plan, ADRs, runbooks
 ├── deploy/
-│   ├── compose/             # local docker-compose stack
-│   └── helm/                # umbrella chart + values per environment
+│   ├── helm/loom/           # umbrella chart
+│   │   ├── values-personal.yaml
+│   │   └── values-enterprise.yaml
+│   ├── local/               # k3s (DGX Spark) and k3d (laptop) setup + one-command bootstrap script
+│   └── infra/azure/         # Terraform/Bicep for the AKS reference deployment
 ├── gateway/                 # LiteLLM config, model aliases, guardrail hooks
 ├── langflow/                # fork as a git submodule or patch set + theme
-├── components/              # adlc-components Python package for Langflow
+├── components/              # loom-components Python package for Langflow
 ├── platform-api/            # control plane service
-├── runtime/                 # LangGraph runtime service (Phase 4)
-├── portal/                  # React shell (Phase 3)
+├── runtime/                 # LangGraph runtime service (Phase 5)
+├── portal/                  # React shell (Phase 4)
 ├── policies/                # OPA policies
-└── .github/workflows/       # CI: lint, test, scan, build images
+└── .github/workflows/       # CI: lint, test, scan, build images, k3d smoke test
 ```
 
 ---
 
-## 8. Open questions
+## 8. Decisions made and open questions
 
-1. **Product name and theme.** What brand, colors and tone should the themed UI use?
-2. **Cloud and IdP.** Which cloud (or on-prem) and which corporate IdP (Entra ID, Okta, Google)?
-3. **Frontier providers.** Which providers and accounts will the gateway start with?
-4. **Data residency.** Any data that must never leave the network (drives self-hosted open models and GPU budget)?
-5. **Integration layer.** Confirm Activepieces, or does the organization already run n8n internally?
-6. **Scale.** Expected number of builders, published agents and requests per day in year one.
+### Answered
+
+- **Where it runs first:** locally, as a POC, on single-node k3s on an NVIDIA DGX Spark (§7.2).
+- **Cloud:** cloud-agnostic Kubernetes; AKS is the reference enterprise target.
+- **Sign-in:** Keycloak local accounts first, Entra ID compatible from day one.
+- **Models:** local open models on Ollama or vLLM first; frontier providers later.
+- **Audience:** both individuals and enterprises, through `personal` and `enterprise` profiles.
+- **Product name:** Loom.
+
+### Still open
+
+1. **Theme.** What colors, typography and tone should the Loom UI use?
+2. **Integration layer.** Confirm Activepieces, or does the organization already run n8n internally?
+3. **Scale.** Expected number of builders, published agents and requests per day in year one.
