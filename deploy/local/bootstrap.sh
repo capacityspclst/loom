@@ -186,6 +186,9 @@ if [[ "${BUILD_IMAGES:-1}" == "1" && -n "$PLATFORM_IMAGE" ]]; then
   bold "Building $PLATFORM_IMAGE"
   command -v docker >/dev/null 2>&1 || die "docker is needed to build the Loom images (or set BUILD_IMAGES=0 and use a registry)."
   docker build -q -f "$ROOT/platform-api/Dockerfile" -t "$PLATFORM_IMAGE" "$ROOT" >/dev/null
+  # The tag stays the same, so pass the build's ID: helm rolls the Platform API,
+  # Connector Hub and mock SaaS pods only when the image really changed.
+  VALUES+=(--set-string "platform.image.buildId=$(docker image inspect -f '{{.Id}}' "$PLATFORM_IMAGE")")
   if [[ "$CLUSTER_TYPE" == "k3d" ]]; then
     k3d image import "$PLATFORM_IMAGE" -c "$CLUSTER_NAME" >/dev/null
   else

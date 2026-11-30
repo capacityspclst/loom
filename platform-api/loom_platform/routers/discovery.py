@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import records as R
@@ -622,7 +622,9 @@ async def discovery_audit(
 ) -> list[dict[str, Any]]:
     q = select(AuditEvent).where(AuditEvent.action.startswith("discovery.")).order_by(AuditEvent.id.desc()).limit(limit)
     if matter:
-        q = q.where(AuditEvent.target == matter)
+        # Same rule as the export's custody.json: record views, holds and
+        # integrity checks name the matter in their detail, not their target.
+        q = q.where(or_(AuditEvent.target == matter, AuditEvent.detail["matter"].as_string() == matter))
     if actor:
         q = q.where(AuditEvent.actor == actor)
     rows = (await session.scalars(q)).all()
