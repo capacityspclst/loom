@@ -42,6 +42,7 @@ hosts:
   studio: studio   # Langflow builder (behind oauth2-proxy)
   gateway: gateway # LiteLLM gateway (admin UI behind oauth2-proxy, /v1 API by key)
   traces: traces   # Langfuse (Keycloak SSO built in)
+  console: console # Loom Admin Console (behind oauth2-proxy, platform admins)
 
 # Look and feel, shared by Studio and the admin console. The tokens live in
 # deploy/helm/loom/theme/loom-theme.css (Indigo Thread). To rebrand without

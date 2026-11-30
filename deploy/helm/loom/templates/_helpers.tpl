@@ -45,7 +45,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
 {{- define "loom.host" -}}
-{{ index .root.Values.hosts .name }}.{{ .root.Values.global.baseDomain }}
+{{ required (printf "hosts.%s is required" .name) (index .root.Values.hosts .name) }}.{{ .root.Values.global.baseDomain }}
 {{- end -}}
 
 {{- define "loom.url" -}}
