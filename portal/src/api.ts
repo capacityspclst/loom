@@ -476,3 +476,17 @@ export interface AlertEntry {
   labels: Record<string, string>;
   delivered: Record<string, string>;
 }
+
+export interface Release {
+  version: string;
+  date: string;
+  title: string;
+  summary: string;
+  sections: { name: string; items: string[] }[];
+}
+
+export interface ReleaseHistory {
+  current: string;
+  repository: string;
+  releases: Release[];
+}

@@ -1,0 +1,45 @@
+# Cutting a Loom release
+
+Loom's release history lives in one file, [`CHANGELOG.md`](../../CHANGELOG.md) at the repository root. The docs link to it, and the Loom Admin Console shows it on the **Releases** page (`GET /api/releases`), so admins can see what changed in the version they run.
+
+## As you go
+
+Every pull request that changes what people see or do adds a line under `## Unreleased`, in the section that fits:
+
+| Section | For |
+|---|---|
+| Added | New features, pages, components, connectors |
+| Changed | Changes to existing behaviour, settings or APIs |
+| Fixed | Bug fixes |
+| Removed | Things that are gone |
+| Security | Fixes for vulnerabilities |
+| Upgrade notes | Anything an admin must do when upgrading |
+
+Write the line for an admin, not a developer: what they can now do, and where. End it with the pull request number, such as `(#12)`; the console links it.
+
+## Cutting the release
+
+1. **Pick the version.** Below 1.0: a new minor (0.4.0) for features or anything that needs an upgrade step, a patch (0.3.1) for fixes only.
+2. **Rename the section.** Turn `## Unreleased` into `## 0.4.0 - YYYY-MM-DD · Short title`, add a one or two sentence summary under it, and start a new empty `## Unreleased` above.
+3. **Bump the version everywhere** to the same number:
+   - `platform-api/loom_platform/__init__.py` (`__version__`)
+   - `platform-api/pyproject.toml`
+   - `portal/package.json` and `portal/package-lock.json` (`npm version 0.4.0 --no-git-tag-version` in `portal/`)
+   - `deploy/helm/loom/Chart.yaml` (`version` and `appVersion`)
+   - `deploy/helm/loom/values.yaml` (`platform.image.tag`)
+   - the example in `platform-api/Dockerfile`
+
+   `platform-api/tests/test_releases.py` fails in CI if any of these differ from the newest release in the changelog, or if the changelog is out of order.
+4. **Merge** the release pull request.
+5. **Tag and publish** from `main`:
+
+   ```bash
+   git tag -a v0.4.0 -m "Loom 0.4.0"
+   git push origin v0.4.0
+   ```
+
+   Then create a GitHub release from the tag and paste that version's section of the changelog as its notes.
+
+## Checking it
+
+`make up` builds the Platform API image with the new tag. In the console, the sidebar shows **Loom 0.4.0**, and the Releases page marks 0.4.0 as **Running**.

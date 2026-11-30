@@ -1,6 +1,6 @@
 # Loom Platform API with the Loom Admin Console built in.
 # Build from the repository root:
-#   docker build -f platform-api/Dockerfile -t loom/platform-api:0.1.0 .
+#   docker build -f platform-api/Dockerfile -t loom/platform-api:0.3.0 .
 
 FROM docker.io/library/node:22.21.1-alpine AS console
 WORKDIR /src
@@ -16,6 +16,8 @@ COPY platform-api/pyproject.toml ./
 COPY platform-api/loom_platform ./loom_platform
 RUN pip install --no-compile . && rm -rf /root/.cache
 COPY --from=console /src/dist /app/console
+# Release notes for the console's Releases page (GET /api/releases)
+COPY CHANGELOG.md /app/CHANGELOG.md
 RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin loom
 USER 10001
 EXPOSE 8080

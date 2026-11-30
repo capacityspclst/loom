@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import __version__
+from .. import __version__, releases
 from ..auth import Principal, current_principal, is_compliance, require_admin
 from ..config import Settings, get_settings
 from ..db import AuditEvent, get_session
@@ -74,6 +74,16 @@ def tools(settings: Settings) -> list[dict[str, str]]:
         },
     ]
     return [t for t in out if t["url"]]
+
+
+@router.get("/api/releases")
+async def release_history(who: Principal = Depends(current_principal)) -> dict[str, Any]:
+    """Loom's release notes (CHANGELOG.md), newest first, and the running version."""
+    return {
+        "current": __version__,
+        "repository": releases.REPOSITORY,
+        "releases": releases.as_json(releases.load()),
+    }
 
 
 @router.get("/api/audit")

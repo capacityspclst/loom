@@ -7,11 +7,12 @@ import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
 import Models from "./pages/Models";
 import Observability from "./pages/Observability";
+import Releases from "./pages/Releases";
 import Studio from "./pages/Studio";
 import Users from "./pages/Users";
 import { Alert } from "./ui";
 
-type PageId = "health" | "models" | "gateway" | "studio" | "connections" | "observability" | "users" | "activity" | "discovery";
+type PageId = "health" | "models" | "gateway" | "studio" | "connections" | "observability" | "users" | "activity" | "discovery" | "releases";
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -29,13 +30,15 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "users", label: "Users", icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8") },
   { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z") },
   { id: "discovery", label: "Legal discovery", icon: icon("M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6l8-3zM10 11a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM13.5 12.5L16 15") },
+  { id: "releases", label: "Releases", icon: icon("M7 7h.01M3 12.6V4a1 1 0 0 1 1-1h8.6a1 1 0 0 1 .7.3l7.4 7.4a1 1 0 0 1 0 1.4l-8.6 8.6a1 1 0 0 1-1.4 0l-7.4-7.4a1 1 0 0 1-.3-.7z") },
 ];
 
 // Platform admins see everything except legal discovery; compliance officers
-// see legal discovery (and only that, unless they're also admins).
+// see legal discovery (and only that, unless they're also admins). Everyone
+// who can open the console sees Releases.
 function allowed(me: Me | null): PageId[] {
   if (!me) return PAGES.filter((p) => p.id !== "discovery").map((p) => p.id);
-  return PAGES.filter((p) => (p.id === "discovery" ? me.is_compliance : me.is_admin)).map((p) => p.id);
+  return PAGES.filter((p) => (p.id === "releases" ? true : p.id === "discovery" ? me.is_compliance : me.is_admin)).map((p) => p.id);
 }
 
 function pageFromPath(): PageId {
@@ -124,7 +127,9 @@ export default function App() {
               </span>
               <a href={me.studio_url}>Open Loom Studio</a>
               <a href="/oauth2/sign_out?rd=/">Sign out</a>
-              <span className="muted small">Platform API {me.version}</span>
+              <button className="version-link small" onClick={() => go("releases")} title="See what's new in each release">
+                Loom {me.version}
+              </button>
             </>
           )}
         </div>
@@ -142,6 +147,7 @@ export default function App() {
             {page === "users" && <Users me={me} />}
             {page === "activity" && <Activity />}
             {page === "discovery" && <Discovery />}
+            {page === "releases" && <Releases />}
           </>
         )}
       </main>
