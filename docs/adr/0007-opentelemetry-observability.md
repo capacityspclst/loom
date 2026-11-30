@@ -16,7 +16,7 @@ Today LiteLLM and Langflow send traces to Langfuse through their own callbacks. 
 2. An **OpenTelemetry Collector** (custom build, multi-arch) is the single hub. One Deployment in the personal profile; DaemonSet agents plus a gateway Deployment in enterprise.
 3. The collector runs two pipelines: a **content pipeline** to Langfuse (in-cluster only), and a redacted, content-free **ops pipeline** to the AIOps backends.
 4. **Langfuse stays** the builder and reviewer view, fed through the collector rather than separate callbacks once parity is verified.
-5. In-cluster ops backends (Prometheus, Grafana, optionally Loki and Tempo) are **optional tiers** (`minimal`, `standard`, `off`). Azure Monitor, Splunk, Datadog or any OTLP backend are collector exporters selected by values and the admin console.
+5. In-cluster ops backends (Prometheus, Grafana, optionally Loki and Tempo) are **optional tiers** (`minimal`, `standard`, `off`). Azure Monitor, Splunk, Datadog, ServiceNow and any OTLP backend are **AIOps destinations**: collector exporters and alert receivers that admins add, test and enable from the console. Grafana + OpenTelemetry is the open source option.
 6. The PostgreSQL **audit log remains the system of record**; audit events carry trace ids and are also exported as OTel logs.
 
 ## Consequences

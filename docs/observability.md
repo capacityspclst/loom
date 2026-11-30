@@ -10,7 +10,7 @@ Nothing here is built yet. Items marked **(verify)** depend on component behavio
 
 ## 1. Recommendation in one paragraph
 
-Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep **backends pluggable** behind it. Every Loom service emits OTLP with the **OTel GenAI semantic conventions** plus a small set of `loom.*` attributes, and passes **W3C Trace Context** on every hop (Studio, gateway, model server, MCP tool, connector). The collector splits the stream in two: a **content pipeline** (prompts and responses allowed) that goes only to Langfuse inside the cluster, and an **ops pipeline** (no content, PII redacted) that goes to the AIOps backends. In the cluster, the ops backends are a small, optional **Prometheus + Loki + Tempo + Grafana** set; in an enterprise the same pipeline is pointed at **Azure Monitor, Splunk, Datadog or any OTLP backend** by changing values, not code. Langfuse stays the place builders and reviewers look at LLM traces, cost and evals; Grafana (or the enterprise tool) is where operators look at SLOs and alerts.
+Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep **backends pluggable** behind it as **AIOps destinations** an admin adds from the console: Grafana + OpenTelemetry as the open source option, and Azure Monitor, Splunk, Datadog, ServiceNow and any OTLP backend for enterprises. Every Loom service emits OTLP with the **OTel GenAI semantic conventions** plus a small set of `loom.*` attributes, and passes **W3C Trace Context** on every hop (Studio, gateway, model server, MCP tool, connector). The collector splits the stream in two: a **content pipeline** (prompts and responses allowed) that goes only to Langfuse inside the cluster, and an **ops pipeline** (no content, PII redacted) that goes to the AIOps backends. In the cluster, the ops backends are a small, optional **Prometheus + Loki + Tempo + Grafana** set; in an enterprise the same pipeline is pointed at **Azure Monitor, Splunk, Datadog or any OTLP backend** by changing values, not code. Langfuse stays the place builders and reviewers look at LLM traces, cost and evals; Grafana (or the enterprise tool) is where operators look at SLOs and alerts.
 
 ---
 
@@ -196,10 +196,24 @@ About 11 GB is free on the shared Spark, so the in-cluster stack comes in tiers.
 
 Langfuse's existing ClickHouse (4 GB limit) is not reused as a trace store for ops data, to keep Langfuse upgrades independent. VictoriaMetrics can replace Prometheus if memory gets tight; it speaks the same query language.
 
-### Enterprise exporters (all in the collector, no app changes)
+### AIOps destinations (first-class, John's priority)
 
-| Target | How |
-|---|---|
+Exporting to the organization's AIOps platform is a first-class feature, not an afterthought. Each platform is an **AIOps destination**: a typed entry, like a connector in the Connector Hub, that an admin adds from the console with its endpoint and credentials, a **Test destination** button (sends a synthetic trace, metric, log and alert and reports what arrived), and a choice of signals to send. The Platform API turns the enabled destinations into collector exporters and alert receivers. Several destinations can be on at once (for example Grafana in the cluster plus Splunk for the SOC). All of them receive only the ops pipeline (no prompt content, §10).
+
+| Destination | Traces | Metrics | Logs | Alerts and events | How |
+|---|---|---|---|---|---|
+| **Grafana + OpenTelemetry (open source default)** | Tempo | Prometheus | Loki | Alertmanager / Grafana alerting | In-cluster tiers above; no account or licence. Also works against an existing Grafana, Mimir, Loki or Tempo, or Grafana Cloud over OTLP |
+| **Azure Monitor** | Application Insights | Azure Monitor Managed Prometheus (remote write) or App Insights | Log Analytics | Azure Monitor alerts (dynamic thresholds) | `azuremonitor` exporter, or OTLP ingestion where available in the region; Azure Managed Grafana optional. Credentials through Workload Identity or a connection string in Key Vault |
+| **Splunk** | Splunk APM (Observability Cloud) or HEC | Splunk Infrastructure Monitoring or HEC | Splunk Enterprise / Cloud via HEC | Splunk ITSI / On-Call | `splunk_hec` exporter for Splunk Enterprise and Cloud; OTLP for Splunk Observability Cloud |
+| **Datadog** | APM | Metrics | Logs | Monitors, Watchdog | `datadog` exporter plus `datadog` connector for APM stats; no Datadog agent needed |
+| **ServiceNow** | Cloud Observability (OTLP) | Cloud Observability (OTLP) | (optional) | **ITOM Event Management**: alerts become events, then incidents | Telemetry over OTLP to ServiceNow Cloud Observability where licensed; alerts from Alertmanager or the in-use platform posted to the Event Management API with the trace id, agent, workspace and a link back to the trace |
+| **Dynatrace, Elastic, New Relic, Honeycomb, any OTLP backend** | yes | yes | yes | in the vendor | Generic **OTLP destination**: endpoint, headers, TLS |
+| **PagerDuty, Opsgenie, Microsoft Teams, email** | | | | yes | Alert receivers only |
+| **SIEM (Sentinel, Splunk ES, QRadar)** | | | Audit and security logs | | Audit events as OTel logs (§9), never sampled |
+
+First batch to build: Grafana + OTel (open source), Azure Monitor, Splunk, Datadog, ServiceNow Event Management, and the generic OTLP destination, which covers most of the rest. Each one gets a mock or test endpoint in CI, the same way the Connector Hub tests against mock SaaS APIs, because we have no vendor accounts yet.
+
+---|---|
 | Azure Monitor | `azuremonitor` exporter (Application Insights traces, logs, metrics), or OTLP to Azure Monitor where available; metrics to Azure Managed Prometheus by remote write; Azure Managed Grafana can read both. Credentials through Workload Identity or a connection string in Key Vault |
 | Splunk | `splunk_hec` exporter for logs, traces and metrics (Splunk Observability Cloud also takes OTLP) |
 | Datadog | `datadog` exporter plus the `datadog` connector for APM stats |
@@ -281,7 +295,7 @@ Defence in layers:
 Consistent with ADR-0005, admins never edit collector YAML:
 
 - **Observability page:** pipeline health (collector up, queue size, drops), tier on/off, retention, sampling rate.
-- **Destinations wizard:** add Azure Monitor, Splunk, Datadog or a generic OTLP endpoint; credentials go to the secrets store; the Platform API renders the collector configuration as desired state and rolls the collector.
+- **AIOps destinations page:** add Grafana (in-cluster or existing), Azure Monitor, Splunk, Datadog, ServiceNow or a generic OTLP endpoint; pick signals; **Test destination**; credentials go to the secrets store; the Platform API renders the collector configuration and alert receivers as desired state and rolls the collector. Destination health (last successful send, queue size, rejects) is shown per destination.
 - **Content capture policy** per workspace (§10).
 - **Trace links** from agents, the audit log and gateway spend views.
 
@@ -295,9 +309,9 @@ Starts after the connectors work. Rough sizes for one engineer.
 |---|---|---|
 | T0 Spike | Verify the **(verify)** items on pinned versions: Langflow tracer to OTLP, LiteLLM `otel` callback, incoming `traceparent` and no header forwarding to cloud providers, Langfuse OTLP rendering and cost (including cloud prices), vLLM tracing, MCP `_meta` propagation, GPU metrics on the Spark | 3–4 days |
 | T1 Traces | Collector (personal), Loom attribute contract, Loom components and Platform API instrumentation, gateway and vLLM tracing, Langfuse via the collector, `X-Loom-Trace-Id` | 1–1.5 weeks |
-| T2 Metrics, logs, SLOs | `minimal` and `standard` tiers, spanmetrics, dashboards, SLOs and alerts, JSON logs with trace ids | 1–1.5 weeks |
+| T2 Metrics, logs, SLOs and AIOps destinations | Grafana + OTel tiers (`minimal`, `standard`), spanmetrics, dashboards, SLOs and alerts, JSON logs with trace ids; AIOps destinations first batch (Azure Monitor, Splunk, Datadog, ServiceNow Event Management, generic OTLP) with the console page, Test destination and CI mocks | 2–2.5 weeks |
 | T3 Tools and audit | Connector Hub instrumentation and MCP propagation, egress attributes and the classification alert, audit `trace_id`, audit as OTel logs, redaction rules and tests | 1 week |
-| T4 Enterprise export | Agent DaemonSet + gateway topology, tail sampling, Azure Monitor / Splunk / Datadog exporters, console destinations wizard, cost reconciliation | 1.5–2 weeks |
+| T4 Enterprise scale | Agent DaemonSet + gateway topology, tail sampling, persistent queues, more destinations on demand, cost reconciliation | 1 week |
 | T5 Later | LangGraph runtime instrumentation with span links, Langfuse evals tied to traces, anomaly rules tuned on real data | With Phase 5 |
 
 **Exit check:** on the Spark, a published agent that calls a model (with a forced fallback) and a connector produces one trace visible in Langfuse (with content) and in Grafana (without content), its cost appears per agent and workspace, an SLO burn alert fires when the model server is stopped, and switching the destination to Azure Monitor is a values change.
@@ -306,7 +320,7 @@ Starts after the connectors work. Rough sizes for one engineer.
 
 ## 14. Questions for the AIOps owners
 
-1. Which platform does the AIOps team use today (Azure Monitor, Splunk, Datadog, Dynatrace, ServiceNow, other)? This decides the first exporter and whether the in-cluster stack is needed in enterprise.
+1. ~~Which platform does the AIOps team use?~~ Answered: support the key platforms (Azure Monitor, Splunk, Datadog, ServiceNow and others) as destinations, with Grafana + OpenTelemetry as the open source option (§6).
 2. May prompts and responses ever leave the cluster for operations tooling, or only metadata? (Separate from whether they may go to a cloud model, which the gateway's policy decides.)
 3. Retention and data-residency rules for traces, logs and audit records.
 4. SLO targets and where alerts go (Teams, PagerDuty, ServiceNow).
