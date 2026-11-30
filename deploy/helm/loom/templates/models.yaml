@@ -135,6 +135,12 @@ spec:
     metadata:
       labels:
         {{- include "loom.selectorLabels" (dict "root" . "component" "vllm") | nindent 8 }}
+      annotations:
+        # vLLM's own metrics (queue depth, KV cache, time to first token),
+        # scraped by the OpenTelemetry Collector.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
     spec:
       {{- include "loom.podSecurity" . | nindent 6 }}
       {{- with .Values.models.gpuRuntimeClassName }}

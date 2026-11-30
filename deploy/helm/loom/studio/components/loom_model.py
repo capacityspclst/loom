@@ -5,7 +5,16 @@ from lfx.base.models.model import LCModelComponent
 from lfx.field_typing import LanguageModel
 from lfx.field_typing.range_spec import RangeSpec
 from lfx.inputs.inputs import DropdownInput, IntInput, SliderInput
-from loom_client import LoomError, alias_names, check_alias, flow_id_of, flow_key, gateway_url, session_id_of
+from loom_client import (
+    LoomError,
+    alias_names,
+    check_alias,
+    flow_id_of,
+    flow_key,
+    gateway_url,
+    session_id_of,
+    trace_headers,
+)
 
 DEFAULT_ALIASES = ["agent-default", "agent-fast"]
 
@@ -83,6 +92,9 @@ class LoomModelComponent(LCModelComponent):
             max_retries=1,
             streaming=bool(self.stream),
             extra_body={"metadata": metadata},
+            # Joins the gateway's span to this agent run's trace. Baggage is
+            # not sent to the gateway (it is reachable from outside).
+            default_headers={k: v for k, v in trace_headers().items() if k != "baggage"},
         )
 
     def _get_exception_message(self, e: Exception) -> str:

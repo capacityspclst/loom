@@ -121,9 +121,6 @@ class Settings(BaseSettings):
     otel_collector_deployment: str = "loom-otel-collector"
     otel_destinations_configmap: str = "loom-otel-collector-destinations"
     otel_destinations_secret: str = "loom-otel-destinations"
-    # The chart's pipelines (JSON): {"traces": {"receivers": [...], "processors": [...],
-    # "exporters": [...]}, ...}. AIOps destinations are added to these.
-    otel_base_pipelines: str = "{}"
     # Whether the collector has a persistent queue (file_storage extension)
     otel_persistent_queue: bool = False
     # Collector's own endpoints, for the Observability page
@@ -132,8 +129,6 @@ class Settings(BaseSettings):
     # Links shown on the console
     grafana_public_url: str = ""
     traces_public_url: str = ""
-    # In-cluster backends, for Test destination on the built-in Grafana stack
-    prometheus_url: str = ""
     # AIOps destinations created once on first start (JSON list, same shape as
     # POST /api/observability/destinations)
     observability_seed: str = "[]"

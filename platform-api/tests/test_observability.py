@@ -72,7 +72,7 @@ def test_render_every_telemetry_destination():
     pipes = overlay["service"]["pipelines"]
     # Each destination reads from the chart's forward connectors, never from receivers directly.
     assert all(p["receivers"][0].startswith(("forward/", "datadog/apm-")) for p in pipes.values())
-    assert pipes["traces/dest-otlp-1"]["exporters"] == ["otlphttp/otlp-1"]
+    assert pipes["traces/dest-otlp-1"]["exporters"] == ["otlp_http/otlp-1"]
     assert pipes["traces/dest-otlp-grpc"]["exporters"] == ["otlp/otlp-grpc"]
     assert "metrics/dest-otlp-grpc" not in pipes  # only the chosen signals
     assert "logs/dest-splunk-observability-1" not in pipes  # not supported by that type
@@ -84,7 +84,7 @@ def test_render_every_telemetry_destination():
     text = json.dumps(overlay)
     for secret in ("k1", "glc_x", "abc;", '"t"', '"sf"', '"dd"', "dt0c01.x"):
         assert secret not in text
-    assert overlay["exporters"]["otlphttp/otlp-1"]["headers"]["api-key"] == "${env:LOOM_DEST_OTLP_1_HEADER_0}"
+    assert overlay["exporters"]["otlp_http/otlp-1"]["headers"]["api-key"] == "${env:LOOM_DEST_OTLP_1_HEADER_0}"
     assert env["LOOM_DEST_OTLP_1_HEADER_0"] == "k1"
     basic = env["LOOM_DEST_GRAFANA_CLOUD_1_AUTH"]
     assert base64.b64decode(basic.removeprefix("Basic ")).decode() == "42:glc_x"
@@ -208,15 +208,15 @@ def test_exporter_stats():
     text = "\n".join(
         [
             "# HELP otelcol_exporter_sent_spans_total x",
-            'otelcol_exporter_sent_spans_total{exporter="otlphttp/otlp-1",service_name="c"} 120',
-            'otelcol_exporter_send_failed_spans_total{exporter="otlphttp/otlp-1"} 3',
-            'otelcol_exporter_sent_metric_points_total{exporter="otlphttp/otlp-1"} 10',
-            'otelcol_exporter_queue_size{data_type="traces",exporter="otlphttp/otlp-1"} 2',
-            'otelcol_exporter_sent_spans_total{exporter="otlphttp/tempo"} 7',
+            'otelcol_exporter_sent_spans_total{exporter="otlp_http/otlp-1",service_name="c"} 120',
+            'otelcol_exporter_send_failed_spans_total{exporter="otlp_http/otlp-1"} 3',
+            'otelcol_exporter_sent_metric_points_total{exporter="otlp_http/otlp-1"} 10',
+            'otelcol_exporter_queue_size{data_type="traces",exporter="otlp_http/otlp-1"} 2',
+            'otelcol_exporter_sent_spans_total{exporter="otlp_http/tempo"} 7',
         ]
     )
     stats = O.exporter_stats(text)
-    assert stats["otlphttp/otlp-1"] == {"sent": 130.0, "failed": 3.0, "queue": 2.0}
+    assert stats["otlp_http/otlp-1"] == {"sent": 130.0, "failed": 3.0, "queue": 2.0}
     assert O.stats_for(ALL[0], stats)["sent"] == 130.0
 
 

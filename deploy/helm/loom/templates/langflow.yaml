@@ -170,6 +170,7 @@ spec:
               value: {{ include "loom.connectorsUrl" . | quote }}
             {{- end }}
             {{- end }}
+            {{- include "loom.otelEnv" (dict "root" . "service" "loom-studio") | nindent 12 }}
             {{- if .Values.langfuse.enabled }}
             - name: LANGFUSE_HOST
               value: {{ include "loom.langfuseInternalUrl" . | quote }}

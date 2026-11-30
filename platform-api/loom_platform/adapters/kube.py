@@ -149,6 +149,10 @@ class Kube:
         return (data or {}).get("items") or []
 
 
+# vLLM's own metrics, scraped by the OpenTelemetry Collector (pod annotations)
+VLLM_SCRAPE = {"prometheus.io/scrape": "true", "prometheus.io/port": "8000", "prometheus.io/path": "/metrics"}
+
+
 def vllm_manifests(
     *,
     release: str,
@@ -240,7 +244,7 @@ def vllm_manifests(
             "replicas": 1,
             "strategy": {"type": "Recreate"},
             "selector": {"matchLabels": selector},
-            "template": {"metadata": {"labels": labels}, "spec": pod_spec},
+            "template": {"metadata": {"labels": labels, "annotations": VLLM_SCRAPE}, "spec": pod_spec},
         },
     }
     service = {

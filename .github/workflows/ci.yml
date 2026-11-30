@@ -36,6 +36,13 @@ jobs:
         run: make lint
       - name: Render every profile and validate against Kubernetes schemas
         run: make validate KUBE_VER=${KUBE_VERSION}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Validate the observability configuration with the pinned collector, promtool and amtool
+        run: |
+          pip install -q -e platform-api pyyaml
+          make observability KUBE_VER=${KUBE_VERSION}
       - name: Scan rendered manifests for misconfigurations (report only)
         run: |
           docker run --rm -v "$PWD/build:/build:ro" docker.io/aquasec/trivy:0.76.2 \
@@ -132,6 +139,18 @@ jobs:
           echo "mcp -> $code"; [ "$code" = "401" ]
       - name: helm test (sign-in, builder, gateway, model call)
         run: helm test loom -n loom --logs --timeout 15m
+      - name: Telemetry reaches the collector and Prometheus
+        run: |
+          kubectl -n loom rollout status deploy/loom-otel-collector --timeout=120s
+          # Services seen in span metrics (the model call above should show loom-gateway).
+          for i in $(seq 1 18); do
+            out=$(kubectl -n loom exec statefulset/loom-prometheus -- wget -qO- \
+              'http://localhost:9090/api/v1/query?query=count%20by%20(service_name)(traces_span_metrics_calls_total)' || true)
+            echo "$out" | grep -q '"service_name"' && { echo "$out"; break; }
+            sleep 10
+          done
+          echo "$out" | grep -q 'loom-platform-api' || { echo "no Platform API spans in Prometheus"; exit 1; }
+          echo "$out" | grep -q 'loom-gateway' || echo "::warning::no gateway spans yet (LiteLLM otel callback, see docs/observability.md)"
       - name: Diagnostics
         if: failure()
         run: |

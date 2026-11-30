@@ -408,9 +408,9 @@ def _exporters(d: Dest, sec: _Secrets, persistent: bool) -> tuple[dict[str, Any]
     by_signal: dict[str, list[str]] = {}
 
     def otlphttp(name: str, cfg: dict[str, Any]) -> None:
-        exporters[f"otlphttp/{name}"] = {**cfg, **common}
+        exporters[f"otlp_http/{name}"] = {**cfg, **common}
         for s in TELEMETRY:
-            by_signal[s] = [f"otlphttp/{name}"]
+            by_signal[s] = [f"otlp_http/{name}"]
 
     if d.type == "otlp":
         headers = {k: sec.ref(d, f"header_{n}", v) for n, (k, v) in enumerate(_headers(d.v("headers")).items())}
@@ -430,13 +430,13 @@ def _exporters(d: Dest, sec: _Secrets, persistent: bool) -> tuple[dict[str, Any]
     elif d.type == "splunk-observability":
         realm = d.v("realm")
         token = sec.ref(d, "token", d.v("token"))
-        exporters[f"otlphttp/{i}"] = {
+        exporters[f"otlp_http/{i}"] = {
             "traces_endpoint": f"https://ingest.{realm}.signalfx.com/v2/trace/otlp",
             "metrics_endpoint": f"https://ingest.{realm}.signalfx.com/v2/datapoint/otlp",
             "headers": {"X-SF-Token": token},
             **common,
         }
-        by_signal = {"traces": [f"otlphttp/{i}"], "metrics": [f"otlphttp/{i}"]}
+        by_signal = {"traces": [f"otlp_http/{i}"], "metrics": [f"otlp_http/{i}"]}
     elif d.type == "dynatrace":
         base = d.v("environment_url").rstrip("/")
         otlphttp(
@@ -469,6 +469,8 @@ def _exporters(d: Dest, sec: _Secrets, persistent: bool) -> tuple[dict[str, Any]
     elif d.type == "datadog":
         exporters[f"datadog/{i}"] = {
             "api": {"site": d.v("site"), "key": sec.ref(d, "api_key", d.v("api_key"))},
+            # Fixed host name: skips cloud metadata lookups, which a cluster may block.
+            "hostname": "loom",
             **common,
         }
         # APM stats (hits, errors, latency per service) are computed by the
@@ -851,7 +853,7 @@ _EXPORTER_LINE = re.compile(r'^(otelcol_exporter_[a-z_]+?)(?:_total)?\{[^}]*expo
 
 def exporter_stats(metrics_text: str) -> dict[str, dict[str, float]]:
     """Per-exporter counters from the collector's own Prometheus metrics:
-    {"otlphttp/x": {"sent": n, "failed": n, "queue": n}}."""
+    {"otlp_http/x": {"sent": n, "failed": n, "queue": n}}."""
     out: dict[str, dict[str, float]] = {}
     for line in metrics_text.splitlines():
         m = _EXPORTER_LINE.match(line)
@@ -915,9 +917,9 @@ def install_spend_gauges() -> None:
         return [Observation(b, a) for _, b, a in _spend if b > 0]
 
     meter.create_observable_gauge(
-        "loom.gateway.key.spend", [spend], unit="USD", description="Spend so far per gateway key"
+        "loom.gateway.key.spend_usd", [spend], description="Spend so far per gateway key (USD)"
     )
-    meter.create_observable_gauge("loom.gateway.key.budget", [budget], unit="USD", description="Budget per gateway key")
+    meter.create_observable_gauge("loom.gateway.key.budget_usd", [budget], description="Budget per gateway key (USD)")
 
 
 async def spend_loop(list_keys: Any, interval: int) -> None:

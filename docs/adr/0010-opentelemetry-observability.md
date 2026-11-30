@@ -1,6 +1,6 @@
 # ADR-0010: OpenTelemetry Collector as the observability hub
 
-**Status:** Proposed · **Date:** 2026-11-30
+**Status:** Accepted · **Date:** 2026-11-30
 
 
 ## Context
@@ -12,7 +12,7 @@ Today LiteLLM and Langflow send traces to Langfuse through their own callbacks. 
 ## Decision
 
 1. All Loom services emit **OTLP** using the **OTel GenAI semantic conventions** plus a versioned set of `loom.*` attributes, and propagate **W3C Trace Context and baggage** on every hop.
-2. An **OpenTelemetry Collector** (custom build, multi-arch) is the single hub. One Deployment in the personal profile; DaemonSet agents plus a gateway Deployment in enterprise.
+2. An **OpenTelemetry Collector** is the single hub (the upstream contrib image to start; a custom build with only the components we use later). One Deployment in the personal profile; DaemonSet agents plus a gateway Deployment in enterprise.
 3. The collector runs two pipelines: a **content pipeline** to Langfuse (in-cluster only), and a redacted, content-free **ops pipeline** to the AIOps backends.
 4. **Langfuse stays** the builder and reviewer view, fed through the collector rather than separate callbacks once parity is verified.
 5. In-cluster ops backends (Prometheus, Grafana, optionally Loki and Tempo) are **optional tiers** (`minimal`, `standard`, `off`). Azure Monitor, Splunk, Datadog, ServiceNow and any OTLP backend are **AIOps destinations**: collector exporters and alert receivers that admins add, test and enable from the console. Grafana + OpenTelemetry is the open source option.

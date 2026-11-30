@@ -1,10 +1,10 @@
 # Observability and traceability (OpenTelemetry)
 
-**Status:** Proposal for review · **Date:** 2026-11-30 · **Decision record:** [ADR-0010](adr/0010-opentelemetry-observability.md)
+**Status:** First build done (T1 to T3, most of T2) · **Date:** 2026-11-30 · **Decision record:** [ADR-0010](adr/0010-opentelemetry-observability.md)
 
 This document proposes how Loom gets end-to-end traceability on OpenTelemetry (OTel) standards, so that an AIOps team can run it: follow one request from the person to the model and the tools, see cost and tokens per agent, link what happened to the audit log, and alert on SLOs. It is planned to start once the connectors work (the Loom Connector Hub, served to agents as MCP tools) has landed, because tool calls are a large part of what must be traced. It also takes into account the parallel work adding cloud LLM providers (Anthropic, OpenAI, Databricks and others) and per-user gateway keys.
 
-Nothing here is built yet. Items marked **(verify)** depend on component behaviour that must be confirmed in the first spike against the versions we pin.
+Items marked **(verify)** depend on component behaviour that must be confirmed on a running cluster with the versions we pin. What is built, and how to run it, is in [Implementation status](#implementation-status) at the end; the runbook is [runbooks/observability.md](runbooks/observability.md) and the destination setup guides are in [observability/destinations.md](observability/destinations.md).
 
 ---
 
@@ -325,3 +325,29 @@ Starts after the connectors work. Rough sizes for one engineer.
 3. Retention and data-residency rules for traces, logs and audit records.
 4. SLO targets and where alerts go (Teams, PagerDuty, ServiceNow).
 5. Any compliance driver for AI logging (for example the EU AI Act record-keeping duties, SOC 2, internal model risk policy) that sets what must be kept and for how long.
+
+---
+
+## Implementation status
+
+Built in the first pass (chart values under `observability`, default tier `minimal`):
+
+| Area | What exists | Where |
+|---|---|---|
+| Collector | `otel/opentelemetry-collector-contrib` (pinned), one Deployment. Base config from the chart, destinations overlay owned by the Platform API, merged with two `--config` flags. Ops pipelines end in `forward` connectors that each destination reads from, so one broken destination never blocks another. Content-free ops pipeline: content attributes deleted, emails, card numbers, bearer tokens and API keys masked in attributes and log bodies. Optional content pipeline to Langfuse (`langfuseOtlp`). `span_metrics` connector for RED metrics. Persistent queue (`file_storage`). | `templates/_otel-config.tpl`, `templates/observability-collector.yaml` |
+| Built-in backends | Prometheus (OTLP receiver, 7 days), Alertmanager, Grafana (sign-in through Loom, JWT from the sign-in proxy, admins are Grafana admins), and in `standard` Loki and Tempo with trace-to-logs links. | `templates/observability-backends.yaml` |
+| Rules and dashboards | Recording rules, multi-window burn-rate SLO alerts, agent, model, connector, vLLM, budget, spend-spike and pipeline alerts, with promtool unit tests. Three dashboards: overview, agents and connectors, models and cost. | `observability/rules/`, `observability/dashboards/` |
+| Services | Platform API and Connector Hub: OTel SDK (traces, metrics, logs), JSON logs with trace ids, `X-Loom-Trace-Id`, extract-only baggage, `loom.user.pseudo_id`, audit records with `trace_id` and exported as OTel logs, `execute_tool` spans per Connector Hub call. Gateway: LiteLLM `otel` callback without message content. Studio: standard OTel environment, and Loom components pass `traceparent` to the gateway and the Connector Hub. vLLM: scraped through pod annotations. | `platform-api/loom_platform/telemetry.py`, `connectors/hub.py`, `studio/loom_client.py` |
+| AIOps destinations | OTLP, Grafana Cloud, Azure Monitor, Splunk HEC, Splunk Observability, Datadog, Dynatrace, and alert destinations ServiceNow Event Management, PagerDuty, Microsoft Teams, webhook. Test before save, apply with collector restart, per-destination send and failure counts, alert history with delivery results. | `observability.py`, `routers/observability.py`, console **Observability** page |
+| Cost | Per-key spend and budget gauges (`loom_gateway_key_spend_usd`, `loom_gateway_key_budget_usd`) by key alias, agent and workspace. | `observability.spend_loop` |
+
+How it was checked: the collector config for every tier, with every destination type in the overlay, passes `otelcol-contrib validate`; Prometheus, Alertmanager and Loki configs pass their own checks; the rules pass `promtool test rules`; and an end-to-end run against real collector, Prometheus, Loki and Tempo binaries showed span metrics with the expected labels, the recording rules, redacted attributes in Tempo and redacted log bodies with trace ids in Loki. Every dashboard query was run against that Prometheus.
+
+Not done yet, or still to verify on a cluster:
+
+- **(verify)** LiteLLM's `otel` callback span name (`litellm_request`) and attributes on the pinned version, and that it honours the incoming `traceparent`.
+- **(verify)** Langflow's OpenTelemetry tracer exports through the standard `OTEL_*` variables and names its run span `flow.execute` with a `flow_id` attribute; the agent dashboards and SLOs depend on it.
+- **(verify)** The Platform API image includes the OTel packages (added to `pyproject.toml`).
+- Grafana provisioning was not started locally (the Grafana download is blocked in the build sandbox); the CI smoke run starts it.
+- Not built: agent DaemonSet and tail sampling (T4), egress classification alert, per-workspace content capture policy, MCP `_meta` propagation, Langfuse fed only through the collector.
+
