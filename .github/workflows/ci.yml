@@ -147,7 +147,9 @@ jobs:
           q='count%20by%20(service_name,span_name,litellm_model_group)(traces_span_metrics_calls_total)'
           for i in $(seq 1 24); do
             out=$(kubectl -n loom exec statefulset/loom-prometheus -- wget -qO- "http://localhost:9090/api/v1/query?query=$q" || true)
-            echo "$out" | grep -q '"loom-gateway"' && echo "$out" | grep -q '"loom-platform-api"' && break
+            # Wait for the model call's own span, not just any gateway span:
+            # the gateway's startup spans arrive long before it.
+            echo "$out" | grep -q '"span_name":"litellm_request"' && echo "$out" | grep -q '"loom-platform-api"' && break
             sleep 10
           done
           echo "$out"
