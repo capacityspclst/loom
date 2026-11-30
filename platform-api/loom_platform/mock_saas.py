@@ -48,7 +48,11 @@ PEOPLE = [
     ("u-1004", "Morgan Lee", "morgan.lee", "Sales Manager", "Sales", "u-1001", "21004"),
     ("u-1005", "Riley Novak", "riley.novak", "Account Executive", "Sales", "u-1004", "21005"),
     ("u-1006", "Casey Okafor", "casey.okafor", "HR Business Partner", "People", "u-1001", "21006"),
+    ("u-1007", "Drew Kim", "drew.kim", "Sales Operations Analyst", "Sales", "u-1004", "21007"),
 ]
+# People who have left: their Entra ID account is disabled and Workday has a
+# termination date. The agent inventory finds the agents they still own.
+LEFT = {"u-1007": "2026-10-31"}
 DOMAIN = "acme.example"
 
 
@@ -64,7 +68,7 @@ def _graph_users() -> dict[str, dict[str, Any]]:
             "department": dept,
             "officeLocation": "Building 2" if dept == "IT" else "Building 1",
             "mobilePhone": None,
-            "accountEnabled": True,
+            "accountEnabled": uid not in LEFT,
             "_manager": mgr,
         }
     return out
@@ -727,6 +731,7 @@ def _worker(p: tuple[Any, ...]) -> dict[str, Any]:
         "location": {"descriptor": "Seattle HQ"},
         "manager": {"id": mgr_p[6], "descriptor": mgr_p[1]} if mgr_p else None,
         "hireDate": "2021-03-15",
+        **({"terminationDate": LEFT[uid], "active": False} if uid in LEFT else {"active": True}),
     }
 
 
@@ -735,7 +740,7 @@ async def wd_workers(tenant: str, request: Request, authorization: str = Header(
     _require("workday", authorization, allow_basic=True)
     _wd_tenant(tenant)
     q = (request.query_params.get("search") or "").lower()
-    found = [_worker(p) for p in PEOPLE if not q or q in p[1].lower() or q == p[6]]
+    found = [_worker(p) for p in PEOPLE if not q or q in p[1].lower() or q == p[6] or q == f"{p[2]}@{DOMAIN}"]
     limit = int(request.query_params.get("limit") or 20)
     return {"total": len(found), "data": found[:limit]}
 

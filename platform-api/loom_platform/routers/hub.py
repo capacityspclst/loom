@@ -38,6 +38,7 @@ class CallerIn(BaseModel):
     name: str = ""
     workspaces: list[str] = Field(default_factory=list)
     agent: str = ""
+    agent_id: str = ""
     published: bool = True
     admin: bool = False
 
@@ -69,6 +70,7 @@ async def flow_caller(session: AsyncSession, flow_id: str, trace: dict[str, str]
             name=agent.owner,
             workspaces=frozenset({agent.workspace}),
             agent=agent.name,
+            agent_id=flow_id,
             published=True,
             trace=trace,
         )
@@ -78,6 +80,7 @@ async def flow_caller(session: AsyncSession, flow_id: str, trace: dict[str, str]
         published=False,
         trace=trace,
         agent=agent.name if agent else "",
+        agent_id=flow_id,
     )
 
 
@@ -155,6 +158,7 @@ async def hub_invoke(
         name=c.name,
         workspaces=frozenset(c.workspaces),
         agent=c.agent,
+        agent_id=c.agent_id,
         published=c.published,
         admin=c.admin,
         trace=hub.trace_headers(request.headers),
@@ -186,6 +190,29 @@ async def hub_estate_scan(
     try:
         return await hub.scan_estate(
             session, conn, body.days, caller, settings.encryption_key, settings.connector_secret_dir
+        )
+    except ConnectorError as exc:
+        raise HTTPException(_status(exc), str(exc)) from exc
+
+
+class PeopleIn(BaseModel):
+    emails: list[str] = Field(default_factory=list, max_length=500)
+    caller: CallerIn = Field(default_factory=CallerIn)
+
+
+@router.post("/internal/hub/connections/{conn_id}/people-status", dependencies=[Depends(require_internal)])
+async def hub_people_status(
+    conn_id: str,
+    body: PeopleIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    conn = await _connection(session, conn_id)
+    caller = hub.Caller(via="console", name=body.caller.name, admin=True, trace=hub.trace_headers(request.headers))
+    try:
+        return await hub.people_status(
+            session, conn, body.emails, caller, settings.encryption_key, settings.connector_secret_dir
         )
     except ConnectorError as exc:
         raise HTTPException(_status(exc), str(exc)) from exc

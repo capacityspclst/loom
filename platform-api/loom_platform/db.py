@@ -639,6 +639,53 @@ class PolicyDecision(Base):
     target: Mapped[str] = mapped_column(String(300), default="")
 
 
+class InventoryAgent(Base):
+    """One entry in the agent inventory: anything that acts with AI on the
+    company's behalf. Loom finds Studio agents, apps holding Loom keys and MCP
+    clients itself; Azure AI Foundry and Copilot Studio agents are imported.
+    Holds what Loom can't work out (owner, attestation, kill switch); the
+    signals and risk score are recomputed from the call records."""
+
+    __tablename__ = "inventory_agents"
+    # studio:<flow id> | key:<key lineage id> | mcp:<username> | <platform>:<external id>
+    id: Mapped[str] = mapped_column(String(300), primary_key=True)
+    # studio | app | mcp | foundry | copilot-studio | other
+    kind: Mapped[str] = mapped_column(String(30), index=True)
+    name: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text, default="")
+    workspace: Mapped[str] = mapped_column(String(200), default="")
+    # The accountable person (Keycloak username or email) and the email Loom
+    # looks them up by in Workday or Entra ID
+    owner: Mapped[str] = mapped_column(String(200), default="", index=True)
+    owner_email: Mapped[str] = mapped_column(String(300), default="")
+    # active | left | not_found | unknown (never checked)
+    owner_status: Mapped[str] = mapped_column(String(20), default="unknown")
+    owner_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # active | retired (gone from its source)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    # Imported agents: what the export says (models, write access, data classes, environment)
+    imported: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # Kill switch: keys blocked and Connector Hub actions refused
+    killed: Mapped[bool] = mapped_column(Boolean, default=False)
+    killed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    killed_by: Mapped[str] = mapped_column(String(200), default="")
+    kill_reason: Mapped[str] = mapped_column(Text, default="")
+    # Gateway keys (LiteLLM token ids) Loom blocked for a kill or freeze, to unblock on restore
+    blocked_keys: Mapped[list[Any]] = mapped_column(default=list)
+    # Frozen because the owner left: same effect as killed until reassigned
+    frozen: Mapped[bool] = mapped_column(Boolean, default=False)
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Owner re-attestation (every quarter by default)
+    attested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attested_by: Mapped[str] = mapped_column(String(200), default="")
+    attestation_note: Mapped[str] = mapped_column(Text, default="")
+    # Last computed risk (for sorting and alerts): 0-100, low | medium | high
+    risk_score: Mapped[int] = mapped_column(Integer, default=0)
+    risk_level: Mapped[str] = mapped_column(String(10), default="low")
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 

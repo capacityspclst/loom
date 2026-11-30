@@ -1,0 +1,107 @@
+# Agent inventory: every agent, its risk, its owner and a kill switch
+
+The **Agents** page in the Loom Admin Console lists every agent that acts for the company, wherever it was built. Each agent has a **risk score** with its reasons, an **owner** who confirms it every quarter, and a **kill switch**. When Workday or Entra ID shows that an owner has left, Loom **freezes** their agents until someone else takes them over. This is roadmap item 5 (release 0.5).
+
+## What's in the list
+
+| Kind | Where Loom finds it | Identified by |
+|---|---|---|
+| **Studio agent** | Published (and retired) Studio agents | Its flow |
+| **App with a Loom key** | Service and workspace keys on the Keys page: an outside app calling the gateway | The key and its rotations (one entry per key lineage) |
+| **MCP client** | People whose MCP clients (Claude Desktop, Cursor and the like) used a Loom connection in the last 90 days | The person |
+| **Azure AI Foundry**, **Copilot Studio**, other | Imported from an export (below) | The platform's own id |
+
+A person's own key isn't an agent and isn't listed. Loom refreshes the list whenever the page loads. Entries whose source is gone are marked **retired** and are hidden unless you tick **Retired**.
+
+The owner starts as the person who published the agent (Studio), created the key (apps) or uses the MCP client. An admin can change it on the agent's page.
+
+## Risk score
+
+The score runs from 0 to 100, with high at 60 and above and medium at 30 and above. It adds up these signals from the last 30 days:
+
+| Signal | Points |
+|---|---|
+| Changed data through a connector (writes in the call log) | 25, or 15 if it only *can* write (a writable connection is shared with its workspace) |
+| Reaches HR, customer, financial or health records | 15, or 5 for other data |
+| Sends prompts to cloud models (from the prompt record's providers) | 10 |
+| Spend | 15 at $500 or more, 8 at $100 or more |
+| No spending limit on its key | 5 |
+| Failures across model calls and actions (at least 10 calls) | 15 at 20% or more, 7 at 5% or more |
+| Policy blocks or flags | 10 |
+| No owner | 20 |
+| Owner has left | 25; not found in HR, 10 |
+| Owner attestation overdue | 10 |
+
+The page shows each agent's reasons and points. The signals come from the prompt record, the Connector Hub's call log, the connections the agent can reach and the policy decisions, never from prompt text. For imported agents they come from the export.
+
+## Kill switch
+
+**Switch off** asks for a reason, which goes in the audit log, and then acts on the agent:
+
+- **Studio agent:** its gateway key is blocked in LiteLLM, and the Connector Hub refuses its actions.
+- **App:** every live key in its lineage is blocked.
+- **MCP client:** the Connector Hub refuses that person's MCP calls. Their own gateway keys aren't touched.
+- **Imported agent:** Loom records the decision only, because the agent runs outside Loom. Turn it off in Foundry or Copilot Studio as well.
+
+**Switch back on** unblocks exactly the keys Loom blocked.
+
+## Owners: attestation and leavers
+
+**Attestation.** Every 90 days (configurable from 7 to 366), the owner confirms that the agent is still needed and still theirs:
+
+- Owners who aren't admins see **Agents you own** when they open the console, with **Still needed** and **Not needed, switch off**.
+- Admins can confirm for them.
+- Answering "not needed" switches the agent off.
+- An overdue attestation adds to the risk score, and the page counts overdue agents.
+
+**Leavers.** Under **Owner checks**, choose one or more Workday or Microsoft Entra ID connections as HR sources. Once a day, and whenever you press **Check owners now**, Loom looks up every owner's email:
+
+- **Workday** (find workers by work email): a termination date on or before today means the owner has left.
+- **Entra ID** (`GET /users/{email}`): a disabled account means the owner has left. No account at all is reported as *not found*.
+
+If any source says an owner left, their active agents are **frozen**. A frozen agent is handled like a killed one: its keys are blocked and its Connector Hub actions are refused. Giving the agent a new owner unfreezes it and starts a new attestation period.
+
+The lookups run in the Connector Hub, like every call to a business system, and are logged as one `people_status` call without the names. Owners known only by a username are looked up as `username@<email domain>`, using the domain set under Owner checks. You can also set an owner's email by hand.
+
+## Importing Foundry and Copilot Studio agents
+
+**Import agents** takes a CSV export or a JSON list.
+
+| Column | Accepted names |
+|---|---|
+| Id | `id`, `botid`, `schemaname`, `assistant_id` |
+| Name | `name`, `displayName` |
+| Owner | `owner`, `owner_email`, `createdBy` |
+| Environment | `environment`, `project` |
+| Model | `model` or `models` |
+| Providers | `providers` |
+| Write access | `writes_to` (comma-separated systems it can change) |
+| Data | `data_classes` |
+| Optional | `spend_usd_30d`, `error_rate` |
+
+- **Copilot Studio:** export the agents (the Dataverse `bot` table) from the Power Platform admin center.
+- **Foundry:** export the project's agent list.
+- **Retire missing agents:** tick "Retire this platform's agents that aren't in this import" to retire that platform's agents that are no longer in the export.
+
+Imported agents can be removed from the inventory. The others are retired where they live: Studio or Keys.
+
+## API
+
+| Call | Who | What |
+|---|---|---|
+| `GET /api/inventory` | Admins | The list, a summary, settings and the HR sources to pick from |
+| `GET /api/inventory/mine` | Anyone signed in | The agents you own |
+| `GET /api/inventory/{id}` | Admins and the owner | One agent |
+| `POST /api/inventory/{id}/attest` | Admins and the owner | `{still_needed, note}` |
+| `PUT /api/inventory/{id}` | Admins | `{owner, owner_email, description}` |
+| `POST /api/inventory/{id}/kill`, `/restore` | Admins | Switch off (`{reason}`) or back on |
+| `POST /api/inventory/import`, `DELETE /api/inventory/{id}` | Admins | Import agents; remove an imported one |
+| `PUT /api/inventory/settings`, `POST /api/inventory/check-leavers` | Admins | Owner checks |
+
+Every change is in the audit log as `inventory.*`.
+
+## Not yet
+
+- Syncing Foundry and Copilot Studio agents live from their APIs instead of from an export.
+- Email or Teams reminders to owners before an attestation is due.
+- A kill switch for imported agents that reaches their platform.

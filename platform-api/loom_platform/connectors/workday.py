@@ -82,6 +82,24 @@ async def run_report(ctx: ActionContext, a: dict[str, Any]) -> Any:
     return await _call(ctx, path, params)
 
 
+async def person_status(ctx: ActionContext, email: str, today: str) -> tuple[str, str]:
+    """Whether someone still works here, for the agent inventory: ("active" |
+    "left" | "not_found", detail). A termination date on or before `today`
+    (YYYY-MM-DD) counts as left."""
+    body = await _call(ctx, f"/ccx/api/v1/{_tenant(ctx)}/workers", {"search": email, "limit": "20"})
+    rows = body.get("data") if isinstance(body, dict) else None
+    match = next(
+        (w for w in rows or [] if str(w.get("primaryWorkEmail") or "").lower() == email.lower()),
+        None,
+    )
+    if match is None:
+        return "not_found", "No Workday worker with that work email"
+    ended = str(match.get("terminationDate") or "")[:10]
+    if (ended and ended <= today) or match.get("active") is False:
+        return "left", f"Workday termination date {ended}" if ended else "Inactive in Workday"
+    return "active", "Active in Workday"
+
+
 async def test(ctx: ActionContext) -> str:
     await _call(ctx, f"/ccx/api/v1/{_tenant(ctx)}/workers", {"limit": "1"})
     return f"Signed in to tenant {ctx.get('tenant')} and read the worker directory."

@@ -786,3 +786,81 @@ export interface PolicyTry {
   redact: string[];
   redacted_text: string | null;
 }
+
+// ---------------------------------------------------------------- Agent inventory
+export type InventoryKind = "studio" | "app" | "mcp" | "foundry" | "copilot-studio" | "other";
+export type OwnerStatus = "active" | "left" | "not_found" | "unknown";
+
+export interface InventoryAgent {
+  id: string;
+  kind: InventoryKind;
+  name: string;
+  description: string;
+  workspace: string;
+  owner: string;
+  owner_email: string;
+  owner_status: OwnerStatus;
+  owner_checked_at: string | null;
+  status: "active" | "retired";
+  state: "active" | "retired" | "killed" | "frozen";
+  killed: boolean;
+  killed_at: string | null;
+  killed_by: string;
+  kill_reason: string;
+  frozen: boolean;
+  frozen_at: string | null;
+  attested_at: string | null;
+  attested_by: string;
+  attestation_note: string;
+  attestation_due: string;
+  attestation_overdue: boolean;
+  risk_score: number;
+  risk_level: "low" | "medium" | "high";
+  risk_reasons: { points: number; reason: string }[];
+  signals: {
+    model_calls: number;
+    actions: number;
+    error_rate: number;
+    spend_usd: number;
+    models: string[];
+    providers: string[];
+    writes: { target: string; count: number }[];
+    can_write: string[];
+    data: string[];
+    policy_hits: number;
+    budget_usd: number | null;
+    last_used: string | null;
+  };
+  imported: Record<string, unknown>;
+  first_seen: string | null;
+  last_seen: string | null;
+}
+
+export interface InventorySettings {
+  hr_connections: string[];
+  owner_domain: string;
+  attest_days: number;
+}
+
+export interface InventoryOverview {
+  agents: InventoryAgent[];
+  summary: {
+    total: number;
+    by_kind: Partial<Record<InventoryKind, number>>;
+    high_risk: number;
+    no_owner: number;
+    owner_left: number;
+    attestation_overdue: number;
+    switched_off: number;
+  };
+  settings: InventorySettings;
+  hr_sources: { id: string; name: string; type: string }[];
+}
+
+export interface LeaverCheck {
+  checked: number;
+  left: number;
+  frozen: number;
+  sources: string[];
+  errors: string[];
+}
