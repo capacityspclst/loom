@@ -39,6 +39,8 @@ only lets /config/update change fallbacks that are not in the config file. */}}
 {{- end }}
 {{- $callbacks := list }}
 {{- if .Values.langfuse.enabled }}{{- $callbacks = append $callbacks "langfuse" }}{{- end }}
+{{- /* Legal discovery: copy every call into the Platform API's prompt record store. */}}
+{{- $recordPrompts := and $managed .Values.platform.discovery.enabled }}
 {{- $config := dict
   "model_list" $modelList
   "router_settings" (dict
@@ -50,7 +52,8 @@ only lets /config/update change fallbacks that are not in the config file. */}}
   "litellm_settings" (dict
     "drop_params" true
     "success_callback" $callbacks
-    "failure_callback" $callbacks)
+    "failure_callback" $callbacks
+    "callbacks" (ternary (list "loom_prompt_record.proxy_handler_instance") (list) (not (not $recordPrompts))))
   "general_settings" (dict
     "master_key" "os.environ/LITELLM_MASTER_KEY"
     "database_url" "os.environ/DATABASE_URL"
@@ -72,6 +75,11 @@ data:
   # gateway's models (seeded once from the same values).
   config.yaml: |
     {{- $config | toYaml | nindent 4 }}
+  {{- if $recordPrompts }}
+  # Loaded by LiteLLM from next to config.yaml (callbacks above).
+  loom_prompt_record.py: |
+    {{- .Files.Get "litellm/loom_prompt_record.py" | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -103,7 +111,7 @@ spec:
       labels:
         {{- include "loom.selectorLabels" (dict "root" . "component" "litellm") | nindent 8 }}
       annotations:
-        checksum/config: {{ $config | toJson | sha256sum }}
+        checksum/config: {{ printf "%s%s" ($config | toJson) (.Files.Get "litellm/loom_prompt_record.py") | sha256sum }}
     spec:
       {{- include "loom.podSecurity" . | nindent 6 }}
       securityContext:
@@ -141,6 +149,13 @@ spec:
               value: INFO
             - name: LITELLM_TELEMETRY
               value: "False"
+            {{- if $recordPrompts }}
+            - name: LOOM_PLATFORM_URL
+              value: {{ include "loom.platformUrl" . | quote }}
+            {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_INTERNAL_TOKEN" "key" "platform-internal-token") | nindent 12 }}
+            - name: LOOM_RECORD_EMBEDDINGS
+              value: {{ .Values.platform.discovery.recordEmbeddingCalls | quote }}
+            {{- end }}
             - name: PROXY_BASE_URL
               value: {{ include "loom.url" (dict "root" . "name" "gateway") | quote }}
             {{- if .Values.langfuse.enabled }}

@@ -128,3 +128,22 @@ async def require_internal(
 ) -> None:
     if not settings.internal_token or not hmac.compare_digest(x_loom_internal_token, settings.internal_token):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "internal token required")
+
+
+def is_compliance(who: Principal, settings: Settings) -> bool:
+    return any(who.has(r) for r in settings.discovery_roles)
+
+
+async def require_compliance(
+    request: Request, who: Principal = Depends(current_principal), settings: Settings = Depends(get_settings)
+) -> Principal:
+    """Legal discovery: only the dedicated compliance role(s). Platform admin
+    alone is not enough. Refusals are audited too."""
+    if not settings.discovery_enabled:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Legal discovery is turned off.")
+    if not is_compliance(who, settings):
+        from .audit import record
+
+        await record(who.username, "discovery.denied", request.url.path, {"method": request.method}, outcome="failed")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only compliance officers can use legal discovery.")
+    return who

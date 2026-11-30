@@ -140,6 +140,7 @@ export default function Users({ me }: { me: Me | null }) {
               <li><strong>Workspace owner</strong>: manages a team and its cost</li>
               <li><strong>Reviewer</strong>: approves agents (Phase 2)</li>
               <li><strong>Platform admin</strong>: this console</li>
+              <li><strong>Compliance officer</strong>: legal discovery of prompts and responses. Platform admins don't have it unless you add it.</li>
             </ul>
           </Card>
         </div>

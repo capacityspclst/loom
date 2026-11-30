@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import audit
 from ..adapters.kube import slug
 from ..adapters.langflow import BuilderError
-from ..adapters.litellm import GatewayError, spend_to_tokens, tokens_to_budget
+from ..adapters.litellm import GatewayError, tokens_to_budget
 from ..auth import Principal, current_principal, require_builder, require_internal
 from ..config import Settings, get_settings
 from ..crypto import decrypt, encrypt
@@ -53,9 +53,9 @@ def _agent_out(a: Agent, settings: Settings, info: dict[str, Any] | None = None)
         "endpoint": a.endpoint,
         "key_alias": a.key_alias,
         "models": a.models,
-        "token_budget": a.token_budget,
+        "budget_usd": a.budget_usd,
         "budget_duration": a.budget_duration,
-        "tokens_used": spend_to_tokens((info or {}).get("spend")),
+        "spend_usd": round(float((info or {}).get("spend") or 0.0), 4),
         "published_at": a.published_at,
     }
 
@@ -99,7 +99,9 @@ async def publish(
         aliases = {a.name for a in (await session.scalars(select(Alias))).all()}
         models = [m for m in settings.agent_default_models if m in aliases] or sorted(aliases)
         agent.models = models
-        agent.token_budget = settings.agent_default_token_budget
+        agent.budget_usd = settings.agent_default_budget_usd or (
+            tokens_to_budget(settings.agent_default_token_budget) or 0.0
+        )
         agent.budget_duration = settings.agent_default_budget_duration
         agent.tpm_limit, agent.rpm_limit = settings.agent_default_tpm, settings.agent_default_rpm
         agent.key_alias = f"agent-{slug(name, 40)}-{flow_id[:8]}"
@@ -111,8 +113,8 @@ async def publish(
                     "key_alias": agent.key_alias,
                     "models": models,
                     "team_id": team,
-                    "max_budget": tokens_to_budget(agent.token_budget),
-                    "budget_duration": agent.budget_duration if agent.token_budget else None,
+                    "max_budget": agent.budget_usd or None,
+                    "budget_duration": agent.budget_duration if agent.budget_usd else None,
                     "tpm_limit": agent.tpm_limit or None,
                     "rpm_limit": agent.rpm_limit or None,
                     "metadata": {
@@ -120,6 +122,10 @@ async def publish(
                         "agent": name,
                         "owner": who.username,
                         "workspace": workspace,
+                        "loom_owner_type": "agent",
+                        "loom_owner": flow_id,
+                        "loom_workspace": workspace,
+                        "loom_key_id": f"agent-{flow_id}",
                     },
                 }
             )

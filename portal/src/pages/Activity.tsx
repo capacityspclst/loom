@@ -10,6 +10,7 @@ const AREAS: [string, string][] = [
   ["users", "Users"],
   ["workspaces", "Workspaces"],
   ["studio", "Studio"],
+  ["discovery", "Legal discovery"],
 ];
 
 function describe(e: AuditEntry): string {
@@ -39,6 +40,20 @@ function describe(e: AuditEntry): string {
     "workspaces.create": "created the workspace",
     "workspaces.delete": "deleted the workspace",
     "studio.catalog": "changed the approved components in",
+    "discovery.search": "ran a legal discovery search",
+    "discovery.view": "opened a prompt record",
+    "discovery.export": "exported prompt records",
+    "discovery.hold.create": "placed a legal hold",
+    "discovery.hold.release": "released a legal hold",
+    "discovery.denied": "was refused legal discovery access",
+    "discovery.retention.purge": "purged expired prompt records",
+    "discovery.overview": "opened legal discovery",
+    "discovery.facets": "loaded the legal discovery filters",
+    "discovery.holds.list": "listed legal holds",
+    "discovery.hold.records": "changed the records in a legal hold",
+    "discovery.exports.list": "listed discovery exports",
+    "discovery.export.verify": "checked a discovery export",
+    "discovery.integrity": "checked prompt record integrity",
   };
   return `${e.actor} ${verbs[e.action] ?? e.action} ${e.target}`.trim();
 }

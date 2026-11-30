@@ -11,7 +11,7 @@ A themed, low-code/no-code platform for building AI agents and multi-agent ecosy
 - **AI gateway** on [LiteLLM](https://github.com/BerriAI/litellm) (open source features only to start): one key per agent, model aliases, switching and fallbacks behind the scenes, budgets and central logging for every frontier and open model.
 - **Local models first**: open models from [Hugging Face](https://huggingface.co) served by [Ollama](https://github.com/ollama/ollama) or [vLLM](https://github.com/vllm-project/vllm). Frontier models can be added later behind the same aliases.
 - **Portable on Kubernetes**: one Helm chart that runs on a single machine (k3s on an NVIDIA DGX Spark for the POC, or k3d on a laptop) for an individual, or on AKS and any other cluster for an enterprise.
-- **Business integrations** through [Activepieces](https://github.com/activepieces/activepieces) (MIT), exposed to agents as MCP tools.
+- **Business integrations** through the Loom Connector Hub: Entra ID, ServiceNow, Workday, Salesforce, any REST API or MCP server, set up once by admins and exposed to agents as governed tools and MCP servers ([docs/connectors](docs/connectors/README.md)).
 - **One admin console** in the Loom UI to manage models (vLLM, Ollama), the LiteLLM gateway, users and sign-in (Keycloak), connectors and platform health, so nobody administers each component separately.
 - **Governance:** sign-in and roles (Keycloak, local accounts to start, Entra ID ready), approved catalogs, policy (OPA), secrets vault, sandboxed code, PII guardrails, full audit and tracing (Langfuse).
 
@@ -23,7 +23,7 @@ flowchart LR
     SSO --> UI[Themed builder + portal]
     UI --> RT[Agent runtime<br/>Langflow · LangGraph]
     RT --> GW[AI gateway<br/>LiteLLM]
-    RT --> INT[Integrations<br/>Activepieces / MCP]
+    RT --> INT[Connector Hub<br/>tools / MCP]
     GW --> LM[Local models<br/>Ollama · vLLM]
     GW -.-> FM[Frontier models<br/>later]
     INT --> SYS[Business systems]

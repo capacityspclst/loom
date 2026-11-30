@@ -28,7 +28,7 @@ auth annotations). Sign-in is always through Keycloak.
 {{- $apps = append $apps (dict
     "host" "console"
     "upstreams" (list (printf "%s/" (include "loom.platformUrl" .)))
-    "groups" .Values.platform.adminGroups
+    "groups" (ternary (concat .Values.platform.adminGroups (list .Values.platform.discovery.group)) .Values.platform.adminGroups .Values.platform.discovery.enabled)
     "skipAuthRoutes" (list "^/healthz$")) }}
 {{- end }}
 {{- range $app := $apps }}

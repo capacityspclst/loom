@@ -68,13 +68,48 @@ class Settings(BaseSettings):
 
     # Agent defaults on publish
     agent_default_models: list[str] = Field(default_factory=lambda: ["agent-default", "agent-fast", "embed-default"])
-    # 0 = no budget. Tokens per budget period.
+    # 0 = no budget. US dollars per budget period.
+    agent_default_budget_usd: float = 0.0
+    # Deprecated: tokens at the old nominal $1 per million (used if budget_usd is 0).
     agent_default_token_budget: int = 0
     agent_default_budget_duration: str = "30d"
     agent_default_tpm: int = 0
     agent_default_rpm: int = 0
 
+    # Legal discovery (prompt records, holds, export). Only people with one of
+    # discovery_roles can use it; platform admins don't get it automatically.
+    discovery_enabled: bool = True
+    discovery_roles: list[str] = Field(default_factory=lambda: ["loom-compliance"])
+    # Days a prompt record's content is kept. 0 = keep forever. Records under
+    # an active legal hold are never purged.
+    discovery_retention_days: int = 365
+    discovery_retention_interval_hours: float = 6.0
+    # Topic search: embedding alias on the gateway and its vector size (bge-m3: 1024).
+    discovery_embedding_alias: str = "embed-default"
+    discovery_embedding_dims: int = 1024
+    discovery_embedding_batch: int = 16
+    # Characters of a record embedded for topic search (bge-m3 reads ~8k tokens).
+    discovery_embedding_chars: int = 6000
+    discovery_export_max_records: int = 5000
+
     console_dir: str = "/app/console"
+
+    # Connector Hub. Empty URL: the Platform API runs connector actions itself
+    # (development and tests). In the cluster the Hub is its own Deployment and
+    # the only Loom service allowed to reach business systems.
+    connector_hub_url: str = ""
+    # Mounted Secret with values that connections reference as ${secret:name}
+    connector_secret_dir: str = "/var/run/loom/connector-secrets"
+    # Where MCP clients reach the Hub (shown on the Connections page)
+    connectors_public_url: str = "http://connectors.loom.localtest.me"
+    # Keycloak identity provider alias for Entra ID sign-in (matches the chart)
+    connectors_entra_alias: str = "entra"
+    # Connections created once on first start (JSON list, same shape as
+    # POST /api/connections). The chart uses it for the demo connections to
+    # the mock systems.
+    connectors_seed: str = "[]"
+    # Public Keycloak URL, for the redirect URI shown in the Entra ID wizard
+    auth_public_url: str = "http://auth.loom.localtest.me"
 
 
 @lru_cache

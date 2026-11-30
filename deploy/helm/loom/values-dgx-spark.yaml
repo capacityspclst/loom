@@ -89,3 +89,9 @@ litellm:
 # The console can deploy more models on vLLM in this cluster (the Spark's GPU).
 platform:
   managedVllm: true
+
+# Mock Entra ID, ServiceNow, Workday and Salesforce with starter connections,
+# so the Connections page and the IT help desk template work out of the box.
+connectors:
+  mockSaas:
+    enabled: true

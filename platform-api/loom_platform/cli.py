@@ -11,7 +11,10 @@
      and group management in the Loom realm,
    - the console's sign-in callback on the loom-oauth2-proxy client,
    - the 'basic' client scope (access tokens carry 'sub'),
-   - the /workspaces parent group.
+   - the /workspaces parent group,
+   - the loom-compliance role and the loom-compliance-officers group for
+     legal discovery (granted to named people, not to platform admins).
+3. Adds pgvector to the Platform API database (legal discovery topic search).
 The long-running API never holds the Keycloak bootstrap admin password.
 """
 
@@ -25,7 +28,15 @@ from typing import Any
 
 import httpx
 
-REALM_MGMT_ROLES = ["manage-users", "view-users", "query-users", "query-groups", "view-realm"]
+REALM_MGMT_ROLES = [
+    "manage-users",
+    "view-users",
+    "query-users",
+    "query-groups",
+    "view-realm",
+    # Entra ID sign-in set up from the console (Connections page)
+    "manage-identity-providers",
+]
 
 
 def env(name: str, default: str | None = None) -> str:
@@ -69,6 +80,24 @@ async def ensure_database() -> None:
             print(f"created database {db}")
     finally:
         await conn.close()
+    # pgvector for legal discovery topic search. Needs a superuser (or, on a
+    # managed server, the extension allow-listed); without it topic search
+    # still works, more slowly.
+    try:
+        conn = await asyncpg.connect(
+            host=host,
+            port=port,
+            user=admin_user,
+            password=admin_pw,
+            database=db,
+            ssl=None if ssl == "disable" else ssl,
+        )
+        try:
+            await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        finally:
+            await conn.close()
+    except Exception as exc:  # noqa: BLE001
+        print(f"could not add pgvector to {db} ({exc}); topic search will use the slow path", flush=True)
 
 
 class KC:
@@ -179,10 +208,33 @@ def ensure_keycloak() -> None:
                 print(f"added the basic scope to {client_id}")
 
     # 3. Workspaces parent group
-    groups = {g["name"] for g in kc.call("GET", "/groups") or []}
+    groups = {g["name"]: g for g in kc.call("GET", "/groups") or []}
     if "workspaces" not in groups:
         kc.call("POST", "/groups", json={"name": "workspaces"})
         print("created the workspaces group")
+
+    # 4. Legal discovery: a dedicated role and group, empty to begin with.
+    role = env("DISCOVERY_ROLE", "loom-compliance")
+    group = env("DISCOVERY_GROUP", "loom-compliance-officers")
+    if role:
+        realm_roles = {r["name"]: r for r in kc.call("GET", "/roles") or []}
+        if role not in realm_roles:
+            kc.call(
+                "POST",
+                "/roles",
+                json={"name": role, "description": "Search, hold and export prompt records (legal discovery)"},
+            )
+            print(f"created the {role} role")
+        role_rep = kc.call("GET", f"/roles/{role}")
+        if group not in groups:
+            kc.call("POST", "/groups", json={"name": group})
+            print(f"created the {group} group")
+            groups = {g["name"]: g for g in kc.call("GET", "/groups") or []}
+        gid = groups[group]["id"]
+        have = {r["name"] for r in kc.call("GET", f"/groups/{gid}/role-mappings/realm") or []}
+        if role not in have:
+            kc.call("POST", f"/groups/{gid}/role-mappings/realm", json=[role_rep])
+            print(f"gave the {group} group the {role} role")
     print("Keycloak realm is up to date")
 
 
@@ -201,7 +253,21 @@ def main() -> None:
             "loom_platform.main:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8080")), proxy_headers=True
         )
         return
-    sys.exit("usage: loom-platform bootstrap | serve")
+    if cmd == "connectors":
+        # The Connector Hub: the only Loom service that reaches business systems.
+        import uvicorn
+
+        uvicorn.run(
+            "loom_platform.main:hub_app", host="0.0.0.0", port=int(os.environ.get("PORT", "8080")), proxy_headers=True
+        )
+        return
+    if cmd == "mock-saas":
+        # Stand-ins for Entra ID / Graph, ServiceNow, Workday and Salesforce (demos, CI).
+        import uvicorn
+
+        uvicorn.run("loom_platform.mock_saas:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))
+        return
+    sys.exit("usage: loom-platform bootstrap | serve | connectors | mock-saas")
 
 
 if __name__ == "__main__":

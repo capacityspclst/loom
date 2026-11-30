@@ -15,11 +15,42 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from . import providers
 from .adapters.litellm import LiteLLM, deployment_params, plan_deployments
-from .db import Alias, Model, ModelServer, Setting
+from .config import get_settings
+from .crypto import decrypt
+from .db import Alias, Model, ModelServer, ProviderConfig, Setting
 
 SEEDED = "gateway.seeded"
+LOCAL_PRICE = "gateway.local_price_per_mtok"
+# Local models cost nothing per call, but budgets are in dollars. Each local
+# deployment gets a set price per million tokens (admins can change it), so
+# budgets still limit how much of the GPU a key can use.
+DEFAULT_LOCAL_PRICE_PER_MTOK = 1.0
 _lock = asyncio.Lock()
+
+
+async def local_price(session: AsyncSession) -> float:
+    row = await session.get(Setting, LOCAL_PRICE)
+    return row.number if row and row.flag else DEFAULT_LOCAL_PRICE_PER_MTOK
+
+
+def _price(per_mtok: float | None) -> float | None:
+    return None if per_mtok is None else round(per_mtok / 1e6, 12)
+
+
+def cloud_params(model: Model, cfg: ProviderConfig, secret: str) -> dict[str, Any]:
+    provider = providers.get(cfg.provider)
+    creds = json.loads(decrypt(secret, cfg.credentials_encrypted)) if cfg.credentials_encrypted else {}
+    params = providers.litellm_params(provider, cfg.config or {}, creds, model.served_name)
+    s = model.settings or {}
+    # Only override LiteLLM's own price list when the admin set a price
+    # (custom deployments such as Azure or Databricks endpoints).
+    if s.get("input_cost_per_mtok") is not None:
+        params["input_cost_per_token"] = _price(float(s["input_cost_per_mtok"]))
+    if s.get("output_cost_per_mtok") is not None:
+        params["output_cost_per_token"] = _price(float(s["output_cost_per_mtok"]))
+    return params
 
 
 async def desired_deployments(
@@ -27,6 +58,9 @@ async def desired_deployments(
 ) -> tuple[list[tuple[str, dict[str, Any], dict[str, Any]]], list[dict[str, list[str]]]]:
     aliases = (await session.scalars(select(Alias).order_by(Alias.name))).all()
     models = {m.id: m for m in (await session.scalars(select(Model).options(selectinload(Model.server)))).all()}
+    cloud = {c.server_id: c for c in (await session.scalars(select(ProviderConfig))).all()}
+    price = await local_price(session)
+    secret = get_settings().encryption_key
     desired: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
     active: set[str] = set()
     for alias in aliases:
@@ -34,14 +68,26 @@ async def desired_deployments(
             m = models.get(mid)
             if m is None or m.status != "ready":
                 continue
-            params = deployment_params(m.server.kind, m.server.url, m.served_name, alias.type)
-            info = {
+            info: dict[str, Any] = {
                 "mode": "embedding" if alias.type == "embedding" else "chat",
                 "loom_model_id": m.id,
                 "loom_server": m.server.name,
-                "loom_provider": "ollama" if m.server.kind == "ollama" else "vllm",
                 "loom_source": m.source,
             }
+            if m.server.kind == "cloud":
+                cfg = cloud.get(m.server_id)
+                if cfg is None:
+                    continue
+                params = cloud_params(m, cfg, secret)
+                info["loom_provider"] = cfg.provider
+                info["loom_rev"] = f"c{cfg.revision}:{params.get('input_cost_per_token')}"
+                if m.settings.get("base_model"):
+                    info["base_model"] = m.settings["base_model"]
+            else:
+                params = deployment_params(m.server.kind, m.server.url, m.served_name, alias.type)
+                params["input_cost_per_token"] = params["output_cost_per_token"] = _price(price)
+                info["loom_provider"] = "ollama" if m.server.kind == "ollama" else "vllm"
+                info["loom_rev"] = f"p{price}"
             desired.append((alias.name, params, info))
             active.add(alias.name)
     fallbacks = []

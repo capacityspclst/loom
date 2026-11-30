@@ -200,3 +200,33 @@ the admin console owns the gateway's models.
 {{- end }}
 {{- dict "servers" $servers "aliases" $aliases "fallbacks" $fallbacks | toJson }}
 {{- end -}}
+
+{{/* Connector Hub */}}
+{{- define "loom.connectorsEnabled" -}}
+{{- if and (include "loom.platformEnabled" .) .Values.connectors.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{- define "loom.connectorsUrl" -}}
+http://{{ include "loom.name" (dict "root" . "component" "connectors") }}:8080
+{{- end -}}
+
+{{/*
+Starter connections to the mock SaaS systems (JSON for LOOM_CONNECTORS_SEED).
+Demo credentials only; they are documented in platform-api/loom_platform/mock_saas.py.
+*/}}
+{{- define "loom.connectorsSeed" -}}
+{{- $c := .Values.connectors -}}
+{{- if and $c.enabled $c.mockSaas.enabled $c.mockSaas.seedConnections -}}
+{{- $m := printf "http://%s:8080" (include "loom.name" (dict "root" . "component" "mock-saas")) -}}
+{{- $demo := dict "client_id" "loom-demo" "client_secret" "loom-demo-secret" -}}
+{{- list
+  (dict "type" "microsoft-graph" "name" "Entra ID (demo)" "settings" (merge (dict "tenant_id" "acme" "graph_url" (printf "%s/graph" $m) "login_url" (printf "%s/entra" $m)) $demo))
+  (dict "type" "servicenow" "name" "ServiceNow (demo)" "settings" (merge (dict "instance_url" (printf "%s/servicenow" $m) "auth" "oauth2_client_credentials") $demo))
+  (dict "type" "workday" "name" "Workday (demo)" "settings" (merge (dict "host" (printf "%s/workday" $m) "tenant" "acme" "auth" "oauth2_refresh_token" "refresh_token" "demo-refresh-token" "allowed_reports" "lmcneil/Headcount_by_Org") $demo))
+  (dict "type" "salesforce" "name" "Salesforce (demo)" "settings" (merge (dict "login_url" (printf "%s/salesforce" $m)) $demo))
+  (dict "type" "mcp" "name" "Status page (demo MCP)" "settings" (dict "url" (printf "%s/mcp" $m) "auth" "bearer" "token" "demo-mcp-token"))
+  | toJson -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end -}}

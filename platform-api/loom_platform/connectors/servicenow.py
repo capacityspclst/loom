@@ -1,0 +1,276 @@
+"""ServiceNow through the Table API: incidents, knowledge and governed table reads.
+
+Use a dedicated integration user with only the roles the enabled actions need
+(for example itil for incidents, knowledge for articles). OAuth client
+credentials needs an OAuth application in System OAuth > Application Registry
+(Washington DC release or later); basic auth works on every release.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from .auth import auth_settings, sign, signer
+from .base import Action, ActionContext, Connector, ConnectorError, Setting, param, schema
+
+INCIDENT_FIELDS = (
+    "number,sys_id,short_description,description,state,urgency,impact,priority,assigned_to,assignment_group,"
+    "caller_id,opened_at,sys_updated_on"
+)
+STATES = {"new": "1", "in progress": "2", "on hold": "3", "resolved": "6", "closed": "7", "canceled": "8"}
+SAFE = re.compile(r"[\^\n\r]")
+TABLE = re.compile(r"^[a-z0-9_]{1,80}$")
+
+
+def _base(ctx: ActionContext) -> str:
+    ctx.require("instance_url")
+    return ctx.get("instance_url").rstrip("/")
+
+
+async def _call(ctx: ActionContext, method: str, path: str, **kw: Any) -> Any:
+    token_url = f"{_base(ctx)}/oauth_token.do"
+    headers = await sign(ctx, token_url)
+    return await ctx.request(method, _base(ctx) + path, headers=headers, retry_auth=signer(ctx, token_url), **kw)
+
+
+def _q(text: str) -> str:
+    """Values go into an encoded query; strip the operators' separators."""
+    return SAFE.sub(" ", (text or "").strip())
+
+
+def _limit(a: dict[str, Any], default: int = 10) -> str:
+    return str(max(1, min(int(a.get("limit") or default), 100)))
+
+
+async def _incident_by_number(ctx: ActionContext, number: str) -> dict[str, Any]:
+    number = _q(number).upper()
+    if not number:
+        raise ConnectorError("Give the incident number, for example INC0010001.")
+    body = await _call(
+        ctx,
+        "GET",
+        "/api/now/table/incident",
+        params={
+            "sysparm_query": f"number={number}",
+            "sysparm_limit": "1",
+            "sysparm_fields": INCIDENT_FIELDS,
+            "sysparm_display_value": "true",
+        },
+    )
+    rows = body.get("result") or []
+    if not rows:
+        raise ConnectorError(f"No incident {number} was found.", 404)
+    return rows[0]
+
+
+async def search_incidents(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    parts = []
+    if a.get("query"):
+        q = _q(a["query"])
+        parts.append(f"short_descriptionLIKE{q}^ORdescriptionLIKE{q}")
+    if a.get("active_only", True):
+        parts.append("active=true")
+    if a.get("caller"):
+        parts.append(f"caller_id.email={_q(a['caller'])}^ORcaller_id.user_name={_q(a['caller'])}")
+    parts.append("ORDERBYDESCsys_updated_on")
+    return await _call(
+        ctx,
+        "GET",
+        "/api/now/table/incident",
+        params={
+            "sysparm_query": "^".join(parts),
+            "sysparm_limit": _limit(a),
+            "sysparm_fields": INCIDENT_FIELDS,
+            "sysparm_display_value": "true",
+        },
+    )
+
+
+async def get_incident(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    return {"result": await _incident_by_number(ctx, a.get("number", ""))}
+
+
+async def create_incident(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    if not (a.get("short_description") or "").strip():
+        raise ConnectorError("Give the incident a short description.")
+    body: dict[str, Any] = {
+        "short_description": a["short_description"].strip()[:160],
+        "description": (a.get("description") or "").strip(),
+        "urgency": str(a.get("urgency") or "3"),
+        "impact": str(a.get("impact") or "3"),
+    }
+    if a.get("caller"):
+        body["caller_id"] = a["caller"]
+    if ctx.get("assignment_group"):
+        body["assignment_group"] = ctx.get("assignment_group")
+    out = await _call(ctx, "POST", "/api/now/table/incident", json=body, params={"sysparm_fields": INCIDENT_FIELDS})
+    row = out.get("result") or {}
+    return {"result": row, "link": f"{_base(ctx)}/nav_to.do?uri=incident.do?sys_id={row.get('sys_id', '')}"}
+
+
+async def update_incident(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    row = await _incident_by_number(ctx, a.get("number", ""))
+    body: dict[str, Any] = {}
+    if a.get("work_notes"):
+        body["work_notes"] = a["work_notes"]
+    if a.get("comments"):
+        body["comments"] = a["comments"]
+    if a.get("state"):
+        state = STATES.get(str(a["state"]).strip().lower(), str(a["state"]))
+        body["state"] = state
+        if state == "6":
+            body.setdefault("close_code", "Solution provided")
+            body.setdefault("close_notes", a.get("work_notes") or a.get("comments") or "Resolved by a Loom agent.")
+    if not body:
+        raise ConnectorError("Say what to change: work notes, comments or state.")
+    out = await _call(
+        ctx, "PATCH", f"/api/now/table/incident/{row['sys_id']}", json=body, params={"sysparm_fields": INCIDENT_FIELDS}
+    )
+    return out
+
+
+async def search_knowledge(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    q = _q(a.get("query", ""))
+    if not q:
+        raise ConnectorError("Say what to look for in the knowledge base.")
+    return await _call(
+        ctx,
+        "GET",
+        "/api/now/table/kb_knowledge",
+        params={
+            "sysparm_query": f"workflow_state=published^short_descriptionLIKE{q}^ORtextLIKE{q}",
+            "sysparm_limit": _limit(a, 5),
+            "sysparm_fields": "number,short_description,text,kb_category,sys_updated_on",
+        },
+    )
+
+
+async def query_table(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    table = (a.get("table") or "").strip().lower()
+    allowed = [t.strip().lower() for t in ctx.get("allowed_tables").replace("\n", ",").split(",") if t.strip()]
+    if not TABLE.match(table):
+        raise ConnectorError("Give a table name, for example sc_req_item.")
+    if table not in allowed:
+        raise ConnectorError(
+            f"The {table} table isn't allowed on this connection. Allowed: {', '.join(allowed) or 'none'}.",
+            403,
+        )
+    params = {"sysparm_limit": _limit(a), "sysparm_display_value": "true"}
+    if a.get("query"):
+        params["sysparm_query"] = str(a["query"]).replace("\n", " ")
+    if a.get("fields"):
+        params["sysparm_fields"] = re.sub(r"[^a-zA-Z0-9_,.]", "", str(a["fields"]))
+    return await _call(ctx, "GET", f"/api/now/table/{table}", params=params)
+
+
+async def test(ctx: ActionContext) -> str:
+    await _call(ctx, "GET", "/api/now/table/sys_user", params={"sysparm_limit": "1", "sysparm_fields": "sys_id"})
+    return f"Signed in to {_base(ctx)} and read the user table."
+
+
+CONNECTOR = Connector(
+    type="servicenow",
+    name="ServiceNow",
+    vendor="ServiceNow",
+    description="IT service management: search, open and update incidents, search the knowledge base and read "
+    "other tables an admin allows.",
+    icon="ticket",
+    docs="docs/connectors/servicenow.md",
+    settings=[
+        Setting("instance_url", "Instance URL", kind="url", placeholder="https://yourcompany.service-now.com"),
+        *auth_settings(
+            ("oauth2_client_credentials", "basic"),
+            token_url_help="Leave empty to use <instance>/oauth_token.do.",
+        ),
+        Setting(
+            "assignment_group",
+            "Assignment group for new incidents",
+            required=False,
+            help="sys_id or name of the group new incidents go to. Leave empty for ServiceNow's own rules.",
+        ),
+        Setting(
+            "allowed_tables",
+            "Tables the generic query may read",
+            kind="list",
+            required=False,
+            default="sc_req_item,change_request,problem,cmdb_ci",
+            help="Comma-separated. The generic query refuses every other table.",
+        ),
+    ],
+    actions=[
+        Action(
+            "search_incidents",
+            "Search incidents",
+            "Find incidents by text, optionally only open ones or only those a person raised.",
+            schema(
+                query=param("string", "Words to look for in the incident."),
+                caller=param("string", "Email or user name of the person who raised it."),
+                active_only=param("boolean", "Only open incidents (default true)."),
+                limit=param("integer", "Max results (default 10)."),
+            ),
+            run=search_incidents,
+        ),
+        Action(
+            "get_incident",
+            "Get an incident",
+            "Details of one incident by number.",
+            schema(["number"], number=param("string", "Incident number, for example INC0010001.")),
+            run=get_incident,
+        ),
+        Action(
+            "create_incident",
+            "Open an incident",
+            "Open a new incident.",
+            schema(
+                ["short_description"],
+                short_description=param("string", "One line summary."),
+                description=param("string", "Full description."),
+                urgency=param("string", "1 (high), 2 (medium) or 3 (low).", enum=["1", "2", "3"]),
+                impact=param("string", "1 (high), 2 (medium) or 3 (low).", enum=["1", "2", "3"]),
+                caller=param("string", "sys_id, user name or email of the affected person."),
+            ),
+            write=True,
+            run=create_incident,
+        ),
+        Action(
+            "update_incident",
+            "Update an incident",
+            "Add work notes or comments to an incident, or change its state (for example resolve it).",
+            schema(
+                ["number"],
+                number=param("string", "Incident number."),
+                work_notes=param("string", "Internal note."),
+                comments=param("string", "Comment the caller can see."),
+                state=param("string", "New state.", enum=list(STATES)),
+            ),
+            write=True,
+            run=update_incident,
+        ),
+        Action(
+            "search_knowledge",
+            "Search knowledge articles",
+            "Find published knowledge articles.",
+            schema(
+                ["query"],
+                query=param("string", "What to look for."),
+                limit=param("integer", "Max results (default 5)."),
+            ),
+            run=search_knowledge,
+        ),
+        Action(
+            "query_table",
+            "Query a table",
+            "Read records from a table the admin allowed, using a ServiceNow encoded query.",
+            schema(
+                ["table"],
+                table=param("string", "Table name, for example sc_req_item."),
+                query=param("string", "Encoded query, for example active=true^priority=1."),
+                fields=param("string", "Comma-separated fields to return."),
+                limit=param("integer", "Max results (default 10)."),
+            ),
+            run=query_table,
+        ),
+    ],
+    test=test,
+)

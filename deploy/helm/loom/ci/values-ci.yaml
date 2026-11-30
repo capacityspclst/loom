@@ -28,3 +28,9 @@ litellm:
     requests: { cpu: 100m, memory: 256Mi }
 smokeTest:
   model: agent-fast
+
+# Mock Entra ID, ServiceNow, Workday and Salesforce with starter connections,
+# so the Connections page and the IT help desk template work out of the box.
+connectors:
+  mockSaas:
+    enabled: true

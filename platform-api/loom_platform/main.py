@@ -17,7 +17,21 @@ from .config import get_settings
 from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
 from .gateway import reconcile, seed
-from .routers import agents, gateway, health, misc, models, studio, users
+from .records import prepare_store
+from .routers import (
+    agents,
+    connections,
+    discovery,
+    gateway,
+    health,
+    hub,
+    keys,
+    misc,
+    models,
+    providers,
+    studio,
+    users,
+)
 
 log = logging.getLogger("loom")
 
@@ -29,6 +43,8 @@ async def _startup_sync() -> None:
     async with sessions()() as s:
         if await seed(s, settings.seed):
             log.info("loaded the starter model aliases from the chart")
+        if n := await keys.migrate_budgets(s):
+            log.info("converted %s agent token budget(s) to dollars", n)
     delay = 3
     while True:
         try:
@@ -47,12 +63,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     init_engine(settings.database_url)
     await create_schema()
+    await prepare_store(settings.discovery_embedding_dims)
     set_adapters(Adapters.from_settings(settings))
+    async with sessions()() as s:
+        try:
+            if n := await connections.seed(s, settings, settings.connectors_seed):
+                log.info("created %s starter connections from the chart", n)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("starter connections not created: %s", exc)
     tasks = [
         asyncio.create_task(_startup_sync()),
         asyncio.create_task(models.track_deployments()),
         asyncio.create_task(studio.startup_apply()),
+        asyncio.create_task(keys.sweep_loop()),
     ]
+    if settings.discovery_enabled:
+        tasks += [asyncio.create_task(discovery.index_loop()), asyncio.create_task(discovery.retention_loop())]
     yield
     for t in tasks:
         t.cancel()
@@ -73,8 +99,23 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
-    for r in (gateway.router, models.router, users.router, health.router, agents.router, studio.router, misc.router):
+    for r in (
+        gateway.router,
+        models.router,
+        users.router,
+        health.router,
+        agents.router,
+        studio.router,
+        misc.router,
+        providers.router,
+        keys.router,
+        discovery.router,
+        connections.router,
+    ):
         app.include_router(r)
+    if not get_settings().connector_hub_url:
+        # No separate Connector Hub (development, tests): serve its routes here.
+        app.include_router(hub.router)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
@@ -88,6 +129,9 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def studio_prefix(request: Request, call_next):  # type: ignore[no-untyped-def]
         path = request.scope["path"]
+        # Legal discovery is console-only: never reachable through Studio's host.
+        if path.startswith("/loom-api/discovery"):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
         if path.startswith("/loom-api/"):
             request.scope["path"] = "/api/" + path[len("/loom-api/") :]
         return await call_next(request)
@@ -108,4 +152,46 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+@contextlib.asynccontextmanager
+async def hub_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    init_engine(settings.database_url)
+    await create_schema()
+    yield
+
+
+def create_hub_app() -> FastAPI:
+    """The Connector Hub: runs connector actions for Studio flows, MCP clients
+    and the console. It is the only Loom service that reaches business systems."""
+    root = logging.getLogger("loom")
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        root.addHandler(handler)
+        root.setLevel(logging.INFO)
+    app = FastAPI(
+        title="Loom Connector Hub", version=__version__, lifespan=hub_lifespan, docs_url=None, openapi_url=None
+    )
+    app.include_router(hub.router)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+
+    return app
+
+
+def __getattr__(name: str) -> FastAPI:
+    # Built on first use so `loom-platform connectors` doesn't also build the API.
+    global app, hub_app
+    if name == "app":
+        app = create_app()
+        return app
+    if name == "hub_app":
+        hub_app = create_hub_app()
+        return hub_app
+    raise AttributeError(name)
