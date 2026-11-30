@@ -8,6 +8,14 @@ The Loom Admin Console shows this history on its **Releases** page, and the vers
 
 ## Unreleased
 
+### Changed
+
+- **One Loom sign-in for the admin tools.** The gateway admin UI (LiteLLM) and Keycloak's admin console now open from the console's **Tools** menu with your Loom sign-in, like Studio, Grafana and Langfuse already did. No master key or `kcadmin` password to type. Platform admins get `realm-admin` in the Loom realm (set by `keycloak.adminConsole`), and each gateway UI sign-in is in the audit log as `gateway.ui_sign_in`. The master key and `kcadmin` stay as break-glass sign-ins.
+
+### Upgrade notes
+
+- Nothing to do: the next `helm upgrade` (or `make up`) gives the `loom-platform-admins` group its Keycloak admin roles on existing installs.
+
 ## 0.3.0 - 2026-11-30 · Observability and operations
 
 End-to-end tracing on OpenTelemetry with Grafana and AIOps destinations, a Health page to see and restart every service, and the fixes found running 0.2.0 on the DGX Spark.

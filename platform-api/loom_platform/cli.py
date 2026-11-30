@@ -13,7 +13,9 @@
    - the 'basic' client scope (access tokens carry 'sub'),
    - the /workspaces parent group,
    - the loom-compliance role and the loom-compliance-officers group for
-     legal discovery (granted to named people, not to platform admins).
+     legal discovery (granted to named people, not to platform admins),
+   - realm-management roles for the groups that use the Loom realm's own
+     admin console with their Loom sign-in (KC_ADMIN_CONSOLE_GROUPS/ROLES).
 3. Adds pgvector to the Platform API database (legal discovery topic search).
 The long-running API never holds the Keycloak bootstrap admin password.
 """
@@ -237,6 +239,25 @@ def ensure_keycloak() -> None:
         if role not in have:
             kc.call("POST", f"/groups/{gid}/role-mappings/realm", json=[role_rep])
             print(f"gave the {group} group the {role} role")
+
+    # 5. Keycloak's admin console with the Loom sign-in: the Loom realm's own
+    #    console (/admin/<realm>/console/) admits users holding
+    #    realm-management roles. Adds only; kcadmin stays the break-glass.
+    console_groups = [g for g in os.environ.get("KC_ADMIN_CONSOLE_GROUPS", "").split(",") if g.strip()]
+    console_roles = [r for r in os.environ.get("KC_ADMIN_CONSOLE_ROLES", "").split(",") if r.strip()]
+    if console_groups and console_roles and rm:
+        available = {r["name"]: r for r in kc.call("GET", f"/clients/{rm['id']}/roles") or []}
+        groups = {g["name"]: g for g in kc.call("GET", "/groups") or []}
+        for name in (g.strip() for g in console_groups):
+            if name not in groups:
+                print(f"group {name} not found; it cannot open the Keycloak admin console")
+                continue
+            gid = groups[name]["id"]
+            have = {r["name"] for r in kc.call("GET", f"/groups/{gid}/role-mappings/clients/{rm['id']}") or []}
+            missing = [available[r.strip()] for r in console_roles if r.strip() in available and r.strip() not in have]
+            if missing:
+                kc.call("POST", f"/groups/{gid}/role-mappings/clients/{rm['id']}", json=missing)
+                print(f"gave the {name} group", ", ".join(r["name"] for r in missing), "(Keycloak admin console)")
     print("Keycloak realm is up to date")
 
 

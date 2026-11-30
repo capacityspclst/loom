@@ -51,8 +51,9 @@ def tools(settings: Settings) -> list[dict[str, str]]:
         {
             "id": "gateway",
             "name": "Gateway (LiteLLM)",
-            "description": "LiteLLM's own admin UI: keys, spend logs and models. Sign in as admin with the master key.",
-            "url": url(settings.gateway_public_url, "/ui"),
+            "description": "LiteLLM's own admin UI: keys, spend logs and models. Opens with your Loom sign-in.",
+            # Loom opens the UI session for the signed-in admin (tool_sign_in.py).
+            "url": url(settings.gateway_public_url, "/loom-sso/gateway-ui"),
         },
         {
             "id": "grafana",
@@ -69,8 +70,10 @@ def tools(settings: Settings) -> list[dict[str, str]]:
         {
             "id": "keycloak",
             "name": "Sign-in admin (Keycloak)",
-            "description": "Keycloak's admin console for advanced identity settings. Sign in as kcadmin.",
-            "url": url(settings.auth_public_url, f"/admin/master/console/#/{settings.keycloak_realm}"),
+            "description": "Keycloak's admin console for the Loom realm. Opens with your Loom sign-in.",
+            # The Loom realm's own admin console: platform admins hold realm-admin
+            # there. kcadmin (master realm) stays the break-glass sign-in.
+            "url": url(settings.auth_public_url, f"/admin/{settings.keycloak_realm}/console/"),
         },
     ]
     return [t for t in out if t["url"]]

@@ -86,6 +86,15 @@ keycloak:
       username: builder
       email: builder@loom.local
       groups: [loom-builders]
+  # One sign-in for Keycloak's admin console: members of these groups open the
+  # Loom realm's own admin console (auth host, /admin/<realm>/console/) with
+  # their Loom sign-in, holding these realm-management roles. realm-admin is
+  # full control of the Loom realm (users, groups, roles, sign-in settings).
+  # kcadmin in the master realm stays the break-glass sign-in. Roles are added
+  # on every upgrade; removing a group or role here does not revoke it.
+  adminConsole:
+    groups: [loom-platform-admins]
+    roles: [realm-admin]
   # Microsoft Entra ID as an OIDC identity provider brokered by Keycloak.
   # Disabled for the local POC. See docs/runbooks/entra-id.md.
   entraId:
