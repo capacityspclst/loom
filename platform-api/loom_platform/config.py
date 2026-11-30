@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     connectors_public_url: str = "http://connectors.loom.localtest.me"
     # Keycloak identity provider alias for Entra ID sign-in (matches the chart)
     connectors_entra_alias: str = "entra"
+    # Connections created once on first start (JSON list, same shape as
+    # POST /api/connections). The chart uses it for the demo connections to
+    # the mock systems.
+    connectors_seed: str = "[]"
     # Public Keycloak URL, for the redirect URI shown in the Entra ID wizard
     auth_public_url: str = "http://auth.loom.localtest.me"
 

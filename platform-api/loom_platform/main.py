@@ -48,6 +48,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_engine(settings.database_url)
     await create_schema()
     set_adapters(Adapters.from_settings(settings))
+    async with sessions()() as s:
+        try:
+            if n := await connections.seed(s, settings, settings.connectors_seed):
+                log.info("created %s starter connections from the chart", n)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("starter connections not created: %s", exc)
     tasks = [
         asyncio.create_task(_startup_sync()),
         asyncio.create_task(models.track_deployments()),
@@ -137,8 +143,9 @@ def create_hub_app() -> FastAPI:
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
         root.addHandler(handler)
         root.setLevel(logging.INFO)
-    app = FastAPI(title="Loom Connector Hub", version=__version__, lifespan=hub_lifespan, docs_url=None,
-                  openapi_url=None)
+    app = FastAPI(
+        title="Loom Connector Hub", version=__version__, lifespan=hub_lifespan, docs_url=None, openapi_url=None
+    )
     app.include_router(hub.router)
 
     @app.get("/healthz", include_in_schema=False)

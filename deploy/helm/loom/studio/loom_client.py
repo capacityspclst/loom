@@ -8,6 +8,7 @@ Environment (set by the Helm chart):
   LOOM_GATEWAY_URL      OpenAI-compatible gateway base URL, ending in /v1
   LOOM_PLATFORM_URL     Platform API base URL
   LOOM_INTERNAL_TOKEN   shared secret for the Platform API's /internal routes
+  LOOM_CONNECTOR_HUB_URL  Connector Hub base URL (defaults to the Platform API)
 """
 
 from __future__ import annotations
@@ -34,8 +35,8 @@ def gateway_url() -> str:
     return url
 
 
-def _platform(path: str, method: str = "GET", json: Any = None, timeout: float = 15.0) -> Any:
-    base = os.environ.get("LOOM_PLATFORM_URL", "").rstrip("/")
+def _platform(path: str, method: str = "GET", json: Any = None, timeout: float = 15.0, base: str | None = None) -> Any:
+    base = (base or os.environ.get("LOOM_PLATFORM_URL", "")).rstrip("/")
     token = os.environ.get("LOOM_INTERNAL_TOKEN", "")
     if not base or not token:
         raise LoomError("Loom Studio isn't connected to the Loom platform. Ask your admin.")
@@ -116,3 +117,21 @@ def session_id_of(component: Any) -> str | None:
     graph = getattr(component, "graph", None)
     sid = getattr(graph, "session_id", None) if graph is not None else None
     return str(sid) if sid else None
+
+
+# ------------------------------------------------------------ connections
+def _hub() -> str:
+    return os.environ.get("LOOM_CONNECTOR_HUB_URL") or os.environ.get("LOOM_PLATFORM_URL", "")
+
+
+def connections(flow_id: str | None) -> list[dict[str, Any]]:
+    """Connections and actions this flow may use (the Hub applies the admin's rules)."""
+    fid = str(flow_id or "")
+    return _platform(f"/internal/connectors/tools?flow_id={fid}", base=_hub())
+
+
+def run_connector(conn_id: str, action: str, args: dict[str, Any], flow_id: str | None) -> Any:
+    body = {"action": action, "args": args, "flow_id": str(flow_id or "")}
+    return _platform(f"/internal/connectors/{conn_id}/run", method="POST", json=body, timeout=120.0, base=_hub())[
+        "result"
+    ]

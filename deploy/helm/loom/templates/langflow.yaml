@@ -156,14 +156,19 @@ spec:
             - name: LANGFLOW_SSRF_ALLOWED_HOSTS
               value: {{ include "loom.name" (dict "root" . "component" "litellm") | quote }}
             # Loom components (studio/components): Loom Model, Loom Knowledge,
-            # Loom Agent Call. They ask the Platform API for the running
-            # agent's gateway key at run time.
+            # Loom Agent Call, Loom Connector. They ask the Platform API for
+            # the running agent's gateway key at run time.
             - name: LANGFLOW_COMPONENTS_PATH
               value: /opt/loom-components
             {{- if include "loom.platformEnabled" . }}
             - name: LOOM_PLATFORM_URL
               value: {{ include "loom.platformUrl" . | quote }}
             {{- include "loom.secretEnv" (dict "root" . "name" "LOOM_INTERNAL_TOKEN" "key" "platform-internal-token") | nindent 12 }}
+            {{- if include "loom.connectorsEnabled" . }}
+            # Loom Connector runs connector actions through the Connector Hub.
+            - name: LOOM_CONNECTOR_HUB_URL
+              value: {{ include "loom.connectorsUrl" . | quote }}
+            {{- end }}
             {{- end }}
             {{- if .Values.langfuse.enabled }}
             - name: LANGFUSE_HOST

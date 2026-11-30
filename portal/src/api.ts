@@ -170,3 +170,91 @@ export interface AuditEntry {
   outcome: string;
   detail: Record<string, unknown>;
 }
+
+// ---- connections (Connector Hub)
+export interface ConnectorSetting {
+  name: string;
+  label: string;
+  help: string;
+  secret: boolean;
+  required: boolean;
+  default: string;
+  placeholder: string;
+  kind: "text" | "url" | "select" | "textarea" | "list";
+  options: string[];
+  when?: { setting: string; values: string[] };
+}
+
+export interface ConnectorAction {
+  name: string;
+  title: string;
+  description: string;
+  params: { type: "object"; properties?: Record<string, { type?: string; description?: string; enum?: string[] }>; required?: string[] };
+  write: boolean;
+}
+
+export interface ConnectorType {
+  type: string;
+  name: string;
+  vendor: string;
+  description: string;
+  icon: string;
+  settings: ConnectorSetting[];
+  actions: ConnectorAction[];
+  dynamic: boolean;
+  docs: string;
+}
+
+export interface ConnectionEntry {
+  id: string;
+  name: string;
+  type: string;
+  connector: string;
+  icon: string;
+  description: string;
+  settings: Record<string, string>;
+  secrets: Record<string, "" | "set" | "reference">;
+  secret_refs: Record<string, string>;
+  enabled: boolean;
+  enabled_actions: string[];
+  allow_write: boolean;
+  workspaces: string[];
+  draft_access: "none" | "read" | "full";
+  rate_limit: number;
+  actions: ConnectorAction[];
+  status: "untested" | "ok" | "failed";
+  status_detail: string;
+  tested_at: string | null;
+  created_by: string;
+  updated_at: string;
+  mcp_url: string;
+  calls_24h?: number;
+}
+
+export interface ConnectorCallEntry {
+  id: number;
+  at: string;
+  connection: string;
+  action: string;
+  write: boolean;
+  via: "flow" | "mcp" | "console";
+  caller: string;
+  agent: string;
+  workspace: string;
+  outcome: "ok" | "failed" | "denied";
+  status_code: number;
+  duration_ms: number;
+  error: string;
+  trace_id: string;
+}
+
+export interface EntraStatus {
+  configured: boolean;
+  alias: string;
+  enabled?: boolean;
+  display_name?: string;
+  tenant_id?: string;
+  client_id?: string;
+  group_mappings?: { entra_group_id: string; loom_group: string }[];
+  redirect_uri: string;
+}

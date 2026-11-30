@@ -7,6 +7,7 @@ reaches business systems), or in this process when no Hub URL is configured.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -162,6 +163,35 @@ async def _hub_post(settings: Settings, path: str, body: dict[str, Any] | None, 
             detail = r.text
         raise HTTPException(r.status_code, str(detail)[:500])
     return r.json()
+
+
+async def seed(session: AsyncSession, settings: Settings, raw: str) -> int:
+    """Create the chart's starter connections, once (only into an empty table)."""
+    items = json.loads(raw or "[]")
+    if not items or await session.scalar(select(func.count()).select_from(Connection)):
+        return 0
+    for item in items:
+        body = ConnectionCreate(**item)
+        c = catalog.get(body.type)
+        if c is None:
+            continue
+        conn = Connection(
+            id=body.id or _slug(body.name),
+            type=body.type,
+            name=body.name,
+            created_by="chart",
+            config={},
+            enabled_actions=[],
+            workspaces=[],
+            discovered=[],
+        )
+        if body.enabled_actions is None:
+            body.enabled_actions = [a.name for a in c.actions if not a.write]
+        _apply(conn, body, settings)
+        session.add(conn)
+    await audit.record("chart", "connection.seed", "", {"count": len(items)}, session=session)
+    await session.commit()
+    return len(items)
 
 
 # ------------------------------------------------------------------ catalog

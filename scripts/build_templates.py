@@ -9,7 +9,9 @@ upgrading Langflow or changing a Loom component:
         python scripts/build_templates.py
 
 The token is a builder's access token (Studio accepts it in the
-X-Forwarded-Access-Token header, as behind oauth2-proxy).
+X-Forwarded-Access-Token header, as behind oauth2-proxy). Name templates as
+arguments to rebuild only those, for example `python scripts/build_templates.py
+it-help-desk`.
 
 Every template uses only approved components and the Loom Model, so it runs
 with the agent's own gateway key once published. Prompts are short and
@@ -33,13 +35,17 @@ TOKEN = os.environ.get("STUDIO_TOKEN", "")
 LOOM_MODEL = "ext:loom:LoomModelComponent@extra"
 LOOM_KNOWLEDGE = "ext:loom:LoomKnowledgeComponent@extra"
 LOOM_AGENT_CALL = "ext:loom:LoomAgentCallComponent@extra"
+LOOM_CONNECTOR = "ext:loom:LoomConnectorComponent@extra"
+# Local testing against a Studio without Keycloak: STUDIO_AUTH_HEADER=Authorization
+# and STUDIO_TOKEN="Bearer <Langflow token>".
+AUTH_HEADER = os.environ.get("STUDIO_AUTH_HEADER", "X-Forwarded-Access-Token")
 
 
 def call(path: str, body: dict | None = None) -> dict:
     req = urllib.request.Request(
         URL + path,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"X-Forwarded-Access-Token": TOKEN, "Content-Type": "application/json"},
+        headers={AUTH_HEADER: TOKEN, "Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.load(r)
@@ -347,16 +353,70 @@ def agent_team() -> None:
     f.dump("agent-team.json")
 
 
+def it_help_desk() -> None:
+    f = Flow(
+        "IT help desk",
+        "Answers IT questions from the ServiceNow knowledge base, checks tickets and looks people up in Entra ID.",
+        "LifeBuoy",
+        ["agents", "it", "connectors", "loom"],
+    )
+    chat = f.node("ChatInput", 0, 200)
+    model = f.node(LOOM_MODEL, 0, -160)
+    tickets = f.node(LOOM_CONNECTOR, 0, 560, tool=True)
+    people = f.node(LOOM_CONNECTOR, 0, 960, tool=True)
+    agent = f.node(
+        "Agent",
+        460,
+        80,
+        {
+            "system_prompt": (
+                "You are the IT help desk. First search the knowledge base for an answer. "
+                "If someone asks about a ticket, look it up. Look people up in the directory when you need "
+                "their manager or groups. Only open a new incident if the person asks you to. "
+                "Answer briefly and say which article or ticket you used."
+            )
+        },
+    )
+    out = f.node("ChatOutput", 920, 180)
+    f.link(model, "model_output", agent, "model")
+    f.link(tickets, "component_as_tool", agent, "tools")
+    f.link(people, "component_as_tool", agent, "tools")
+    f.link(chat, "message", agent, "input_value")
+    f.link(agent, "response", out, "input_value")
+    f.note(
+        "## IT help desk\n\n1. In the first **Loom Connector**, pick your ServiceNow connection, and in the "
+        "second your Entra ID connection. Click the refresh button if the list is empty.\n"
+        "2. Pick the **Actions** the agent may use, or leave them empty for all it's allowed.\n"
+        "3. Try it in the **Playground**, for example *my VPN keeps dropping*.\n\n"
+        "While the agent is a draft it can only read. Publish it to let it open incidents, "
+        "if your admin allows changes.",
+        -40,
+        -500,
+    )
+    f.dump("it-help-desk.json")
+
+
+TEMPLATES = {
+    "ask-your-documents": ask_your_documents,
+    "assistant-with-tools": assistant_with_tools,
+    "email-triage": email_triage,
+    "summarize-a-web-page": web_page_summary,
+    "agent-team": agent_team,
+    "it-help-desk": it_help_desk,
+}
+
+
 def main() -> None:
     if not TOKEN:
         sys.exit("Set STUDIO_TOKEN to a builder's access token.")
+    wanted = sys.argv[1:] or list(TEMPLATES)
+    unknown = [w for w in wanted if w not in TEMPLATES]
+    if unknown:
+        sys.exit(f"Unknown templates: {', '.join(unknown)}. Choose from {', '.join(TEMPLATES)}.")
     CATALOG.update(call("/api/v1/all"))
     OUT.mkdir(parents=True, exist_ok=True)
-    ask_your_documents()
-    assistant_with_tools()
-    email_triage()
-    web_page_summary()
-    agent_team()
+    for name in wanted:
+        TEMPLATES[name]()
 
 
 if __name__ == "__main__":

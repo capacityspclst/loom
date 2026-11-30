@@ -253,6 +253,17 @@ spec:
               value: {{ $p.agentDefaults.tpm | quote }}
             - name: LOOM_AGENT_DEFAULT_RPM
               value: {{ $p.agentDefaults.rpm | quote }}
+            {{- if include "loom.connectorsEnabled" . }}
+            # Connection tests and "try it" run in the Connector Hub.
+            - name: LOOM_CONNECTOR_HUB_URL
+              value: {{ include "loom.connectorsUrl" . | quote }}
+            - name: LOOM_CONNECTORS_PUBLIC_URL
+              value: {{ include "loom.url" (dict "root" . "name" "connectors") | quote }}
+            - name: LOOM_CONNECTORS_SEED
+              value: {{ include "loom.connectorsSeed" . | quote }}
+            {{- end }}
+            - name: LOOM_AUTH_PUBLIC_URL
+              value: {{ include "loom.url" (dict "root" . "name" "auth") | quote }}
           ports:
             - name: http
               containerPort: 8080

@@ -472,3 +472,16 @@ async def test_entra_sign_in_wizard_reuses_graph_app(api):
         json={"tenant_id": "t", "client_id": "c", "group_mappings": [{"entra_group_id": "x", "loom_group": "root"}]},
     )
     assert r.status_code == 400
+
+
+async def test_seed_from_chart_once(api):
+    import json
+
+    from loom_platform.routers.connections import seed
+
+    items = [{"type": "microsoft-graph", "name": "Entra ID (demo)", "settings": GRAPH}]
+    async with db.sessions()() as s:
+        assert await seed(s, config.get_settings(), json.dumps(items)) == 1
+        assert await seed(s, config.get_settings(), json.dumps(items)) == 0
+    conns = (await api.get("/api/connections", headers=ADMIN)).json()
+    assert [c["id"] for c in conns] == ["entra-id-demo"] and conns[0]["secrets"]["client_secret"] == "set"

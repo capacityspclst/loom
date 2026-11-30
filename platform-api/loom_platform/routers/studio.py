@@ -99,6 +99,7 @@ DEFAULT_CATALOG: dict[str, list[str]] = {
         "email_triage",
         "summarize_a_web_page",
         "agent_team",
+        "it_help_desk",
     ],
     "providers": ["openai-compatible"],
 }
