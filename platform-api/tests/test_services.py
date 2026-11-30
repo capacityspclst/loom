@@ -359,4 +359,8 @@ async def test_admins_get_links_to_installed_tools(client):
     assert ids == ["studio", "gateway", "keycloak"]  # no Grafana or Langfuse URL configured
     assert next(t for t in tools if t["id"] == "gateway")["url"].endswith("/ui")
     assert "/admin/master/console/#/loom" in tools[-1]["url"]
-    assert (await client.get("/api/me", headers=BUILDER)).json()["tools"] == []
+    me = (await client.get("/api/me", headers=BUILDER)).json()
+    assert me["tools"] == []
+    # Studio links back to the console for admins (read through /loom-api)
+    me = (await client.get("/loom-api/me", headers=ADMIN)).json()
+    assert me["console_url"] == "http://console.loom.localtest.me" and me["is_admin"] is True

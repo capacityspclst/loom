@@ -255,6 +255,8 @@ spec:
               value: {{ include "loom.url" (dict "root" . "name" "studio") | quote }}
             - name: LOOM_GATEWAY_PUBLIC_URL
               value: {{ include "loom.url" (dict "root" . "name" "gateway") | quote }}
+            - name: LOOM_CONSOLE_PUBLIC_URL
+              value: {{ include "loom.url" (dict "root" . "name" "console") | quote }}
             - name: LOOM_NAMESPACE
               valueFrom:
                 fieldRef:

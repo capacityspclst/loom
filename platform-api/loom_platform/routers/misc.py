@@ -27,6 +27,7 @@ async def me(who: Principal = Depends(current_principal), settings: Settings = D
         "is_compliance": settings.discovery_enabled and is_compliance(who, settings),
         "studio_url": settings.studio_public_url,
         "gateway_url": settings.gateway_public_url,
+        "console_url": settings.console_public_url,
         "version": __version__,
         # Admins get links to the underlying tools' own UIs
         "tools": tools(settings) if who.has(settings.admin_role) else [],

@@ -6,7 +6,9 @@
  *  - no links to Langflow's GitHub and Discord,
  *  - "Sign out" ends the Loom session (oauth2-proxy), not only Langflow's,
  *  - a Publish button that publishes the open agent through the Loom
- *    platform (its own gateway key, endpoint and embed code).
+ *    platform (its own gateway key, endpoint and embed code),
+ *  - an "Admin console" link in the header for platform admins (and
+ *    compliance officers), back to the Loom console.
  * No colors here: styling lives in loom-theme.css and studio.css.
  */
 (function () {
@@ -275,6 +277,27 @@
     }
   }
 
+  // Who is signed in, asked once: admins get a link back to the console.
+  var me = null;
+  request("GET", "/me")
+    .then(function (data) {
+      me = data;
+      schedule();
+    })
+    .catch(function () {
+      /* Loom platform not reachable: no console link */
+    });
+
+  function consoleLink() {
+    if (!me || !me.console_url || !(me.is_admin || me.is_compliance)) return;
+    var right = document.querySelector('[data-testid="header_right_section_wrapper"]');
+    if (!right || right.querySelector(".loom-console-link")) return;
+    var a = el("a", "loom-btn loom-btn-ghost loom-console-link", "Admin console");
+    a.href = me.console_url;
+    a.title = "Back to the Loom admin console";
+    right.insertBefore(a, right.firstChild);
+  }
+
   var queued = false;
   function apply() {
     queued = false;
@@ -282,6 +305,7 @@
     brandHeader();
     hideLinks();
     publishButton();
+    consoleLink();
     if (document.body) rewriteText(document.body);
   }
   function schedule() {

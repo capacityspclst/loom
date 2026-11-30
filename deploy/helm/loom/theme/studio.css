@@ -156,6 +156,10 @@ h3 {
 .loom-publish {
   margin-right: 0.5rem;
 }
+.loom-console-link {
+  margin-right: 0.5rem;
+  text-decoration: none;
+}
 .loom-dialog-backdrop {
   position: fixed;
   inset: 0;

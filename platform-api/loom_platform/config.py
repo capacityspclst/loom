@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # "providers": [...]}. Empty means the built-in default (catalog.py).
     studio_catalog: str = ""
     studio_public_url: str = "http://studio.loom.localtest.me"
+    # This console, linked from Studio's header for admins
+    console_public_url: str = "http://console.loom.localtest.me"
     gateway_public_url: str = "http://gateway.loom.localtest.me"
 
     # Kubernetes (model deployments and health)
