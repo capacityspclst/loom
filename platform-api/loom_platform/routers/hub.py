@@ -49,7 +49,7 @@ class InvokeIn(BaseModel):
 
 
 def _status(exc: ConnectorError) -> int:
-    if exc.status in (400, 403, 404, 429):
+    if exc.status in (400, 403, 404, 429, 503):
         return exc.status
     return 502
 

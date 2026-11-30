@@ -197,7 +197,7 @@ async def scan_entra(
         session.add(scan)
         await session.commit()
         await audit.record(who.username, "estate.scan", conn.id, {"error": str(exc)}, "failed")
-        raise HTTPException(exc.status if exc.status in (400, 403, 404, 429) else 502, str(exc)) from exc
+        raise HTTPException(exc.status if exc.status in (400, 403, 404, 429, 503) else 502, str(exc)) from exc
     except HTTPException as exc:
         scan.outcome, scan.message, scan.finished_at = "failed", str(exc.detail), now()
         session.add(scan)

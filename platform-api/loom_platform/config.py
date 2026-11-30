@@ -103,12 +103,13 @@ class Settings(BaseSettings):
     # Connector Hub. Empty URL: the Platform API runs connector actions itself
     # (development and tests). In the cluster the Hub is its own Deployment and
     # the only Loom service allowed to reach business systems.
-    # Policies: the OPA server (a sidecar) that runs them. Empty runs them
-    # in-process on rego-cpp (development and tests).
-    opa_url: str = ""
-    # Most past calls one replay looks at (the newest first).
-    policy_replay_max_records: int = 20000
     connector_hub_url: str = ""
+    # Where the Connector Hub asks for policy decisions before each action: the
+    # Platform API. Empty decides in-process (no separate Hub).
+    policy_check_url: str = ""
+    # What the Hub does when the policy check can't answer: run the action
+    # anyway (true) or refuse it.
+    policy_fail_open: bool = True
     # Mounted Secret with values that connections reference as ${secret:name}
     connector_secret_dir: str = "/var/run/loom/connector-secrets"
     # Where MCP clients reach the Hub (shown on the Connections page)
@@ -121,6 +122,12 @@ class Settings(BaseSettings):
     connectors_seed: str = "[]"
     # Public Keycloak URL, for the redirect URI shown in the Entra ID wizard
     auth_public_url: str = "http://auth.loom.localtest.me"
+
+    # Policies: the OPA server (a sidecar) that runs them. Empty runs them
+    # in-process on rego-cpp (development and tests).
+    opa_url: str = ""
+    # Most past calls one replay looks at (the newest first).
+    policy_replay_max_records: int = 20000
 
     # Observability (docs/observability.md). The chart turns it on together
     # with the OpenTelemetry Collector; tracing itself is configured by the

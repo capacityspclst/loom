@@ -298,6 +298,8 @@ class ConnectorCall(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     # W3C trace id of the request that made the call (from traceparent)
     trace_id: Mapped[str] = mapped_column(String(32), default="", index=True)
+    # Studio agents: published | draft
+    agent_stage: Mapped[str] = mapped_column(String(20), default="")
 
 
 # ---------------------------------------------------------------------------
@@ -598,8 +600,11 @@ class Policy(Base):
     rego: Mapped[str] = mapped_column(Text, default="")
     # draft (never published) | monitor (log only) | enforce | off
     mode: Mapped[str] = mapped_column(String(20), default="draft")
-    # Where it applies: gateway (connector, mcp and agent follow)
+    # Where the published version applies: gateway (model calls) and/or
+    # connector (Connector Hub actions from agents, MCP clients and the console)
     points: Mapped[list[Any]] = mapped_column(default=lambda: ["gateway"])
+    # Where the draft would apply, published with it
+    draft_points: Mapped[list[Any]] = mapped_column(default=lambda: ["gateway"])
     version: Mapped[int] = mapped_column(Integer, default=0)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     published_by: Mapped[str] = mapped_column(String(200), default="")
@@ -630,6 +635,8 @@ class PolicyDecision(Base):
     workspace: Mapped[str] = mapped_column(String(200), default="")
     agent: Mapped[str] = mapped_column(String(300), default="")
     model: Mapped[str] = mapped_column(String(300), default="")
+    # Connector point: connection.action
+    target: Mapped[str] = mapped_column(String(300), default="")
 
 
 _engine: AsyncEngine | None = None

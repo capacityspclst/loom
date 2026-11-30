@@ -22,3 +22,11 @@ The architecture names Open Policy Agent as Loom's policy engine. The roadmap (i
 - Each chat call gets one extra in-cluster hop (gateway → Platform API → OPA on localhost) when at least one policy is live. With none live, the Platform API answers at once.
 - Regex detectors miss what they don't pattern-match, such as names and addresses. A Presidio analyzer can add types later without policy changes.
 - rego-cpp and OPA can differ at the edges (rego-cpp has no regex flags). Production uses OPA, and the dual CI run catches drift in Loom's own modules.
+
+## Addendum: connector actions (#17)
+
+- **One more point, not three.** Connector Hub actions, MCP tool calls and Studio agents' tool calls all go through `hub.invoke`, so that is the second enforcement point (`point: connector`), with `via` (`flow`, `mcp`, `console`) and `agent_stage` telling them apart. Published agents' model calls already reach the gateway point with the agent on the key.
+- **Policies choose their points.** Each policy has `points` (`gateway`, `connector`), saved with the draft and applied on publish. Rules written for model calls, such as models per workspace, would misfire on actions (no model), so templates default to the point they were written for.
+- **The Hub asks the Platform API**, like the gateway, because OPA runs next to the Platform API and the detectors live there. It fails open or closed with the same setting.
+- **Deny only at the connector point.** Rewriting arguments would change what the action does without the caller knowing, so redaction applies to model calls only.
+- **Replay uses the Hub's call log**, which keeps no arguments by design. Replays of connector rules on `text` or `detections` find nothing; the page says so.

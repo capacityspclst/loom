@@ -13,6 +13,7 @@ goes through invoke(), which:
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -22,6 +23,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import telemetry
+from ..config import get_settings
 from ..crypto import decrypt, encrypt
 from ..db import Connection, ConnectorCall
 from ..telemetry import pseudo_id
@@ -184,6 +186,71 @@ def usable(conn: Connection, caller: Caller) -> list[Action]:
     return out
 
 
+log = logging.getLogger("loom.connectors")
+
+
+def policy_request(conn: Connection, action: Action, caller: Caller, args: dict[str, Any]) -> dict[str, Any]:
+    """What the policies see of a connector action (POST /internal/policy/check)."""
+    return {
+        "point": "connector",
+        "user": caller.name if caller.via != "flow" else "",
+        "workspace": caller.workspace,
+        "agent": caller.agent if caller.via == "flow" else "",
+        "connection": conn.id,
+        "connector": conn.type,
+        "action": action.name,
+        "access": "write" if action.write else "read",
+        "via": caller.via,
+        "agent_stage": ("published" if caller.published else "draft") if caller.via == "flow" else "",
+        # The arguments, for the built-in detectors and input.text. Never stored.
+        "text": json.dumps(args, ensure_ascii=False, default=str) if args else "",
+    }
+
+
+async def _decide_remote(url: str, body: dict[str, Any], trace: dict[str, str]) -> dict[str, Any]:
+    settings = get_settings()
+    headers = {"X-Loom-Internal-Token": settings.internal_token, **trace_headers(trace)}
+    async with httpx.AsyncClient(timeout=5) as client:
+        r = await client.post(f"{url.rstrip('/')}/internal/policy/check", json=body, headers=headers)
+    r.raise_for_status()
+    return r.json()
+
+
+async def _decide_here(session: AsyncSession, body: dict[str, Any]) -> dict[str, Any]:
+    from ..policy import service
+
+    live = await service.sync(session)
+    if not service.applies(live, "connector"):
+        return {"action": "allow"}
+    inp = service.build_input(**body)
+    d = await service.decide(session, inp)
+    await service.log_decision(session, inp, d)
+    return {"action": d.action, "reasons": d.reasons}
+
+
+async def enforce_policies(
+    session: AsyncSession, conn: Connection, action: Action, caller: Caller, args: dict[str, Any]
+) -> None:
+    """Ask Loom's policies about this action; raise Denied if an enforced one says no.
+    The Hub in its own pod asks the Platform API (where OPA runs); otherwise it
+    decides in-process."""
+    settings = get_settings()
+    body = policy_request(conn, action, caller, args)
+    try:
+        if settings.policy_check_url:
+            verdict = await _decide_remote(settings.policy_check_url, body, caller.trace)
+        else:
+            verdict = await _decide_here(session, body)
+    except Exception as exc:  # noqa: BLE001 - any failure is "the check is unavailable"
+        if settings.policy_fail_open:
+            log.warning("policy check unavailable (%s); running the action", exc.__class__.__name__)
+            return
+        raise Denied("Loom's policy check is unavailable. Try again shortly.", 503) from exc
+    if verdict.get("action") == "deny":
+        reasons = "; ".join(verdict.get("reasons") or []) or "a Loom policy"
+        raise Denied(f"Blocked by Loom policy: {reasons}", 403)
+
+
 def _rate(conn: Connection) -> None:
     if not conn.rate_limit:
         return
@@ -276,12 +343,14 @@ async def invoke(
             workspace=caller.workspace[:200],
             # The span's trace when tracing is on, else the caller's traceparent
             trace_id=telemetry.current_trace_id() or caller.trace_id,
+            agent_stage=("published" if caller.published else "draft") if caller.via == "flow" else "",
         )
         try:
             check(conn, action, caller)
             assert action is not None and action.run is not None
-            _rate(conn)
             clean = validate(action, args or {})
+            await enforce_policies(session, conn, action, caller, clean)
+            _rate(conn)
             result = trim(await action.run(context(conn, key, secret_dir, caller.trace), clean))
             record.outcome = "ok"
             return result

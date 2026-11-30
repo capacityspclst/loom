@@ -15,7 +15,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import get_settings
-from ..db import Alias, Model, ModelServer, Policy, PolicyDecision, PromptRecord, now, sessions
+from ..db import (
+    Alias,
+    Connection,
+    ConnectorCall,
+    Model,
+    ModelServer,
+    Policy,
+    PolicyDecision,
+    PromptRecord,
+    now,
+    sessions,
+)
 from ..usage.store import _provider
 from . import detect
 from .engine import NotLoaded, Opa, PolicyError, RegoCpp, package_name
@@ -23,13 +34,17 @@ from .engine import NotLoaded, Opa, PolicyError, RegoCpp, package_name
 log = logging.getLogger("loom.policy")
 
 LIVE = ("enforce", "monitor")
+# gateway: model calls through the LiteLLM gateway. connector: Connector Hub
+# actions, from Studio agents (via flow), MCP clients (via mcp) and the console.
+POINTS = ("gateway", "connector")
+CONNECTOR_FIELDS = ("connection", "connector", "action", "access", "via", "agent_stage")
 SYNC_SECONDS = 5.0
 LOCATION_SECONDS = 30.0
 MAX_EXAMPLES = 200
 
 _engine: Opa | RegoCpp | None = None
 _loaded: str | None = None
-_live: dict[str, tuple[str, int]] = {}  # id -> (mode, version)
+_live: dict[str, tuple[str, int, tuple[str, ...]]] = {}  # id -> (mode, version, points)
 _checked = 0.0
 _lock = asyncio.Lock()
 _locations: dict[str, tuple[float, str, list[str]]] = {}
@@ -52,7 +67,7 @@ def set_engine(e: Opa | RegoCpp | None) -> None:
     _locations.clear()
 
 
-async def sync(session: AsyncSession, force: bool = False) -> dict[str, tuple[str, int]]:
+async def sync(session: AsyncSession, force: bool = False) -> dict[str, tuple[str, int, tuple[str, ...]]]:
     """Load live policies into the evaluator when they changed (checked every few seconds)."""
     global _loaded, _checked
     if not force and time.monotonic() - _checked < SYNC_SECONDS and _loaded is not None:
@@ -60,16 +75,17 @@ async def sync(session: AsyncSession, force: bool = False) -> dict[str, tuple[st
     async with _lock:
         rows = (
             await session.execute(
-                select(Policy.id, Policy.mode, Policy.version, Policy.rego).where(
+                select(Policy.id, Policy.mode, Policy.version, Policy.points, Policy.rego).where(
                     Policy.mode.in_(LIVE), Policy.rego != ""
                 )
             )
         ).all()
-        sig = hashlib.sha256(repr(sorted((r.id, r.mode, r.version) for r in rows)).encode()).hexdigest()
+        live = {r.id: (r.mode, r.version, tuple(r.points or ["gateway"])) for r in rows}
+        sig = hashlib.sha256(repr(sorted(live.items())).encode()).hexdigest()
         if force or sig != _loaded:
             await engine().load({r.id: r.rego for r in rows})
             _live.clear()
-            _live.update({r.id: (r.mode, r.version) for r in rows})
+            _live.update(live)
             _loaded = sig
         _checked = time.monotonic()
     return _live
@@ -133,7 +149,11 @@ def build_input(
     providers: list[str] | None = None,
     call_type: str = "",
     findings: detect.Findings | None = None,
+    **connector: str,
 ) -> dict[str, Any]:
+    """The policy input. At the connector point, `connector` adds connection,
+    connector, action, access (read|write), via (flow|mcp|console) and
+    agent_stage (published|draft, for Studio agents)."""
     f = findings or detect.scan(text)
     return {
         "point": point,
@@ -145,6 +165,7 @@ def build_input(
         "model_location": model_location,
         "providers": providers or [],
         "call_type": call_type,
+        **{k: str(connector.get(k, "")) for k in CONNECTOR_FIELDS},
         "text": text[: detect.MAX_TEXT],
         "detections": f.as_input(),
     }
@@ -161,9 +182,9 @@ class Decision:
 async def decide(session: AsyncSession, inp: dict[str, Any]) -> Decision:
     live = await sync(session)
     d = Decision()
-    if not live:
-        return d
     point = inp.get("point", "gateway")
+    if not applies(live, point):
+        return d
     try:
         results = await engine().evaluate(inp)
     except NotLoaded:
@@ -172,8 +193,8 @@ async def decide(session: AsyncSession, inp: dict[str, Any]) -> Decision:
     by_package = {package_name(pid): pid for pid in live}
     for pkg, r in sorted(results.items()):
         pid = by_package.get(pkg, pkg)
-        mode, version = live.get(pid, ("", 0))
-        if not mode or not (r["deny"] or r["redact"]):
+        mode, version, points = live.get(pid, ("", 0, ()))
+        if not mode or point not in points or not (r["deny"] or r["redact"]):
             continue
         d.hits.append({"policy": pid, "version": version, "mode": mode, "deny": r["deny"], "redact": r["redact"]})
         if mode != "enforce":
@@ -186,6 +207,14 @@ async def decide(session: AsyncSession, inp: dict[str, Any]) -> Decision:
     elif d.redact:
         d.action = "redact"
     return d
+
+
+def decision_target(inp: dict[str, Any]) -> str:
+    return f"{inp['connection']}.{inp['action']}" if inp.get("connection") else ""
+
+
+def applies(live: dict[str, tuple[str, int, tuple[str, ...]]], point: str) -> bool:
+    return any(point in pts for _, _, pts in live.values())
 
 
 async def log_decision(session: AsyncSession, inp: dict[str, Any], d: Decision) -> None:
@@ -205,6 +234,7 @@ async def log_decision(session: AsyncSession, inp: dict[str, Any], d: Decision) 
                         workspace=inp.get("workspace", "")[:200],
                         agent=inp.get("agent", "")[:300],
                         model=inp.get("model", "")[:300],
+                        target=decision_target(inp)[:300],
                     )
                 )
     if d.hits:
@@ -235,30 +265,101 @@ def record_input(r: PromptRecord) -> dict[str, Any] | None:
     )
 
 
-async def run_replay(policy_id: str, body: str, days: int, by: str) -> dict[str, Any]:
-    """Evaluate a draft against the prompt record for the last `days` days."""
-    settings = get_settings()
+def call_input(c: ConnectorCall, connector: str) -> dict[str, Any]:
+    """A past Connector Hub action as policy input. The call log keeps no
+    arguments, so text is empty and nothing is detected."""
+    return build_input(
+        point="connector",
+        text="",
+        user=c.caller if c.via != "flow" else "",
+        workspace=c.workspace,
+        agent=c.agent,
+        connection=c.connection_id,
+        connector=connector,
+        action=c.action,
+        access="write" if c.write else "read",
+        via=c.via,
+        agent_stage=c.agent_stage or "",
+    )
+
+
+async def _replay_items(days: int, points: list[str]) -> tuple[list[dict[str, Any]], int, bool, datetime]:
+    """Past calls at the policy's points, newest first: (items, purged, capped, oldest)."""
+    cap = get_settings().policy_replay_max_records
     since = datetime.now(UTC) - timedelta(days=days)
+    items: list[dict[str, Any]] = []
+    purged = 0
+    capped = False
     async with sessions()() as session:
-        q = (
-            select(PromptRecord)
-            .where(PromptRecord.received_at >= since)
-            .order_by(PromptRecord.received_at.desc())
-            .limit(settings.policy_replay_max_records + 1)
-        )
-        records = list((await session.scalars(q)).all())
-    capped = len(records) > settings.policy_replay_max_records
-    records = records[: settings.policy_replay_max_records]
-    usable = [(r, inp) for r in records if (inp := record_input(r)) is not None]
-    results = await engine().try_draft(policy_id, body, [inp for _, inp in usable]) if usable else []
+        if "gateway" in points:
+            q = (
+                select(PromptRecord)
+                .where(PromptRecord.received_at >= since)
+                .order_by(PromptRecord.received_at.desc())
+                .limit(cap + 1)
+            )
+            records = list((await session.scalars(q)).all())
+            capped |= len(records) > cap
+            for r in records[:cap]:
+                inp = record_input(r)
+                if inp is None:
+                    purged += 1
+                    continue
+                items.append(
+                    {
+                        "source": "gateway",
+                        "record_id": r.record_id,
+                        "at": r.received_at,
+                        "user": r.user,
+                        "key": r.key_alias,
+                        "workspace": r.workspace,
+                        "agent": r.agent_name,
+                        "model": r.model_alias or r.model,
+                        "target": "",
+                        "input": inp,
+                    }
+                )
+        if "connector" in points:
+            types = dict((await session.execute(select(Connection.id, Connection.type))).all())
+            q2 = select(ConnectorCall).where(ConnectorCall.at >= since).order_by(ConnectorCall.at.desc()).limit(cap + 1)
+            calls = list((await session.scalars(q2)).all())
+            capped |= len(calls) > cap
+            for c in calls[:cap]:
+                inp = call_input(c, types.get(c.connection_id, ""))
+                items.append(
+                    {
+                        "source": "connector",
+                        "record_id": c.id,
+                        "at": c.at,
+                        "user": inp["user"],
+                        "key": "",
+                        "workspace": c.workspace,
+                        "agent": c.agent,
+                        "model": "",
+                        "target": decision_target(inp),
+                        "via": c.via,
+                        "input": inp,
+                    }
+                )
+    oldest = min((i["at"] for i in items if i["at"]), default=since)
+    return items, purged, capped, oldest
+
+
+async def run_replay(policy_id: str, body: str, days: int, by: str, points: list[str] | None = None) -> dict[str, Any]:
+    """Evaluate a draft against the last `days` days of calls at its points:
+    the prompt record (gateway) and the Connector Hub call log (connector)."""
+    points = list(points or ["gateway"])
+    items, purged, capped, oldest = await _replay_items(days, points)
+    results = await engine().try_draft(policy_id, body, [i["input"] for i in items]) if items else []
 
     denied = redacted = 0
     reasons: Counter[str] = Counter()
     entities: Counter[str] = Counter()
     by_user: Counter[str] = Counter()
     by_workspace: Counter[str] = Counter()
+    by_source: Counter[str] = Counter()
     examples = []
-    for (r, _), res in zip(usable, results, strict=True):
+    for item, res in zip(items, results, strict=True):
         if not (res["deny"] or res["redact"]):
             continue
         if res["deny"]:
@@ -267,36 +368,33 @@ async def run_replay(policy_id: str, body: str, days: int, by: str) -> dict[str,
         else:
             redacted += 1
         entities.update(res["redact"])
-        by_user[r.user or r.key_alias or "(unknown)"] += 1
-        by_workspace[r.workspace or "(none)"] += 1
+        by_user[item["user"] or item["key"] or item["agent"] or "(unknown)"] += 1
+        by_workspace[item["workspace"] or "(none)"] += 1
+        by_source[item["source"]] += 1
         if len(examples) < MAX_EXAMPLES:
             examples.append(
                 {
-                    "record_id": r.record_id,
-                    "at": r.received_at.isoformat() if r.received_at else None,
-                    "user": r.user,
-                    "key": r.key_alias,
-                    "workspace": r.workspace,
-                    "agent": r.agent_name,
-                    "model": r.model_alias or r.model,
+                    **{k: v for k, v in item.items() if k not in ("input", "at")},
+                    "at": item["at"].isoformat() if item["at"] else None,
                     "deny": res["deny"],
                     "redact": res["redact"],
                 }
             )
-    oldest = min((r.received_at for r in records), default=None)
     return {
         "status": "done",
         "sha": draft_sha(body),
+        "points": points,
         "days": days,
         "by": by,
         "finished_at": now().isoformat(),
-        "from": oldest.isoformat() if oldest else since.isoformat(),
-        "records": len(records),
-        "evaluated": len(usable),
-        "purged": len(records) - len(usable),
+        "from": oldest.isoformat(),
+        "records": len(items) + purged,
+        "evaluated": len(items),
+        "purged": purged,
         "capped": capped,
         "denied": denied,
         "redacted": redacted,
+        "by_source": dict(by_source),
         "reasons": [{"reason": k, "count": v} for k, v in reasons.most_common(20)],
         "entities": [{"entity": k, "count": v} for k, v in entities.most_common(20)],
         "by_user": [{"name": k, "count": v} for k, v in by_user.most_common(10)],
@@ -305,12 +403,12 @@ async def run_replay(policy_id: str, body: str, days: int, by: str) -> dict[str,
     }
 
 
-def start_replay(policy_id: str, body: str, days: int, by: str) -> None:
+def start_replay(policy_id: str, body: str, days: int, by: str, points: list[str] | None = None) -> None:
     """Run a replay in the background; the result lands on the policy."""
 
     async def job() -> None:
         try:
-            result = await run_replay(policy_id, body, days, by)
+            result = await run_replay(policy_id, body, days, by, points)
         except PolicyError as exc:
             result = {"status": "failed", "sha": draft_sha(body), "days": days, "by": by, "message": str(exc)}
         except Exception as exc:  # keep the policy usable whatever happened

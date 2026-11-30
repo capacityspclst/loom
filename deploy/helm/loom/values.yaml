@@ -343,14 +343,16 @@ platform:
     # volume, little discovery value.
     recordEmbeddingCalls: false
     exportMaxRecords: 5000
-  # Policies (Rego) checked by the gateway before every chat call: block,
-  # redact or just log. Written and replayed on the console's Policies page
+  # Policies (Rego) checked by the gateway before every chat call and by the
+  # Connector Hub before every action: block, redact or just log.
+  # Written and replayed on the console's Policies page
   # (docs/policies.md). They run on an Open Policy Agent sidecar.
   policy:
     enabled: true
-    # If the Platform API doesn't answer within timeoutSeconds, let the call
-    # through (true) or refuse it (false). Refusing is safer and stops all
-    # model calls while the Platform API is down.
+    # If the Platform API doesn't answer within timeoutSeconds, let the model
+    # call or connector action through (true) or refuse it (false). Refusing
+    # is safer and stops all model calls and connector actions while the
+    # Platform API is down.
     failOpen: true
     timeoutSeconds: 3
     opa:
