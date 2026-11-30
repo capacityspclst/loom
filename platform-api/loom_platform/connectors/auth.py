@@ -33,7 +33,7 @@ def auth_settings(methods: tuple[str, ...], token_url_help: str = "", default: s
             kind="select",
             options=m,
             default=default or m[0],
-            help=" · ".join(f"{k}: {AUTH_LABELS[k]}" for k in m),
+            help="OAuth is preferred where the system offers it: no password is stored and tokens are short-lived.",
         )
     ]
     oauth = tuple(x for x in m if x.startswith("oauth2"))

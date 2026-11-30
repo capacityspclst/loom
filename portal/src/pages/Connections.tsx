@@ -18,6 +18,15 @@ const STATUS: Record<string, { tone: "ok" | "bad" | "warn"; label: string }> = {
   untested: { tone: "warn", label: "Not tested" },
 };
 
+const OPTION_LABELS: Record<string, string> = {
+  oauth2_client_credentials: "OAuth 2.0 client credentials (recommended)",
+  oauth2_refresh_token: "OAuth 2.0 refresh token",
+  basic: "Username and password",
+  bearer: "Bearer token",
+  api_key: "API key in a header",
+  none: "No sign-in",
+};
+
 const LOOM_GROUPS = ["loom-viewers", "loom-builders", "loom-workspace-owners", "loom-reviewers", "loom-platform-admins"];
 
 // ------------------------------------------------------------------ helpers
@@ -77,7 +86,7 @@ function SettingsForm({
                   <select value={value || s.default} onChange={(e) => set(e.target.value)}>
                     {s.options.map((o) => (
                       <option key={o} value={o}>
-                        {o}
+                        {OPTION_LABELS[o] ?? o}
                       </option>
                     ))}
                   </select>
@@ -324,7 +333,10 @@ function ConnectionDetail({
                     }}
                   />
                   <span className="action-text">
-                    <strong>{a.title}</strong> <Badge tone={a.write ? "warn" : "muted"}>{a.write ? "Makes changes" : "Read"}</Badge>
+                    <span className="row" style={{ gap: 8 }}>
+                      <strong>{a.title}</strong>
+                      <Badge tone={a.write ? "warn" : "muted"}>{a.write ? "Makes changes" : "Read"}</Badge>
+                    </span>
                     <span className="muted small">{a.description}</span>
                   </span>
                   {connector.dynamic && (

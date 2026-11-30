@@ -82,16 +82,17 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 **Goal:** safe enough for a pilot group of real business users.
 
 - [ ] **Entra ID sign-in:** Entra ID added as an OIDC identity provider in Keycloak, Entra groups mapped to platform roles, local accounts kept for break-glass admin. Tested against a test Entra tenant.
-- [ ] Activepieces deployed behind sign-in; first 10 approved connectors (for example M365, Teams, Jira, ServiceNow, Salesforce, SQL).
-- [ ] Approved connectors and workflows exposed as MCP tools; `Loom Tool` component in Langflow.
+- [x] Connector Hub ([ADR-0007](adr/0007-connector-hub.md)): first connectors are Entra ID (Graph), ServiceNow, Workday, Salesforce, any REST API and any MCP server. Admins set them up on the console's Connections page. A mock of the four systems is included for demos and CI.
+- [x] Connections exposed as MCP servers and through the `Loom Connector` component in Studio (IT help desk template).
+- [ ] More connectors as pilots ask for them (for example Teams/Outlook mail through Graph, Jira, SQL), and acting as the signed-in user (on-behalf-of) where systems support it.
 - [ ] Secrets: External Secrets Operator with OpenBao (self-hosted) or Azure Key Vault; rotation runbook.
 - [ ] Platform API v1: workspaces, catalogs (models, components, tools, knowledge), agent lifecycle (draft → submitted → approved → published → retired), versioning.
 - [ ] Reviewer approval flow with an automatic "what does this agent touch" summary.
 - [ ] OPA policies: role × model alias × data classification × tool.
 - [ ] Code sandbox for any code-execution tool (restricted pods locally, gVisor where available).
-- [ ] Egress NetworkPolicies so only the gateway reaches model servers and only Activepieces reaches SaaS.
+- [ ] Egress NetworkPolicies so only the gateway reaches model servers and only the Connector Hub reaches SaaS.
 - [ ] Audit log with SIEM export.
-- [ ] Admin console v2: Entra ID setup wizard, approved connectors and shared connections (Activepieces), component catalog and templates (Langflow), policy forms that generate OPA rules, secrets rotation, drift view (desired vs. actual state).
+- [ ] Admin console v2: Entra ID setup wizard (done, on the Connections page), connections (done), component catalog and templates (Langflow), policy forms that generate OPA rules, secrets rotation, drift view (desired vs. actual state).
 
 **Exit check:** a pilot user signs in with their Entra ID account and publishes an agent that reads tickets from a connected system and drafts replies, after reviewer approval, with every model call, tool call and admin action in the audit trail, and no path from an agent to a model server or SaaS API that bypasses the platform.
 
@@ -127,7 +128,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] Admin console folded into the portal's design system and navigation; usage, cost and trace dashboards (Langfuse, Grafana) embedded in it; upgrade view showing component versions.
 - [ ] Decision point: keep the embedded canvas or start our own React Flow canvas on Langflow's flow JSON (see ADR-0002).
 
-**Exit check:** neither a builder nor an admin needs to open a raw Langflow, LiteLLM, vLLM, Ollama, Keycloak, Activepieces or Langfuse screen to do their job.
+**Exit check:** neither a builder nor an admin needs to open a raw Langflow, LiteLLM, vLLM, Ollama, Keycloak or Langfuse screen to do their job.
 
 ---
 

@@ -39,7 +39,7 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 | Agent runtime (durable multi-agent) | **LangGraph** library in our own runtime service | MIT | Stateful graphs, checkpointing, human-in-the-loop, supervisor/swarm patterns. We use the OSS library, not the commercial LangGraph Platform. |
 | AI gateway | **LiteLLM Proxy** (open source features only to start) | MIT (core) | OpenAI-compatible API over 100+ providers, virtual keys, model aliases, fallbacks, budgets, rate limits, logging callbacks. Enterprise features are a later To Do. |
 | Local model serving | **Ollama** (laptops, CPU or Apple GPU) and **vLLM** (NVIDIA GPU) | MIT (Ollama), Apache-2.0 (vLLM) | Open-weight chat and embedding models from **Hugging Face**, served locally and routed through the gateway like any other model. Frontier providers can be added later. |
-| Business integrations | **Activepieces** (recommended) | MIT (community edition) | 280+ connectors, visual workflow builder for citizen users, pieces exposed as MCP tools. See [ADR-0003](adr/0003-integration-layer.md). |
+| Business integrations | **Loom Connector Hub** (our own, in the Platform API image) | Ours | Governed connections to Entra ID, ServiceNow, Workday, Salesforce, REST APIs and MCP servers, configured in the admin console and exposed to agents as tools and MCP servers. See [ADR-0007](adr/0007-connector-hub.md). |
 | Identity / SSO | **Keycloak** | Apache-2.0 | Local user accounts for the POC. Federates to **Microsoft Entra ID** (or Okta, Google) over OIDC/SAML with no app changes. Groups map to platform roles. |
 | Policy | **Open Policy Agent (OPA)** | Apache-2.0 | One place for "who can use which model, tool, connector, data". |
 | Secrets | Kubernetes Secrets (personal profile); **OpenBao** or **Azure Key Vault** via External Secrets Operator (enterprise profile) | Apache-2.0 / MPL-2.0 | Provider keys and connector credentials never stored in flows. |
@@ -47,7 +47,7 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 | PII / content guardrails | **Microsoft Presidio** + LiteLLM guardrail hooks | MIT | Redact or block PII before it leaves for a frontier model. |
 | Data stores | **PostgreSQL** (+ **pgvector**), **Redis**, S3-compatible object storage | PostgreSQL / BSD | Keep the footprint small. Qdrant can be added if vector scale demands it. |
 | Portal UI (Phase 4) | **React + TypeScript** (Vite), React Flow where needed | MIT | Custom shell for catalogs, governance and dashboards that embeds the Langflow canvas. |
-| Deployment | **Kubernetes + Helm everywhere**: k3d/kind or Docker Desktop locally, AKS (or EKS, GKE, on-prem) for enterprise | Apache-2.0 | One umbrella chart with `personal` and `enterprise` profiles. Langflow, LiteLLM, Keycloak, Langfuse and Activepieces all ship container images and Helm charts. |
+| Deployment | **Kubernetes + Helm everywhere**: k3d/kind or Docker Desktop locally, AKS (or EKS, GKE, on-prem) for enterprise | Apache-2.0 | One umbrella chart with `personal` and `enterprise` profiles. Langflow, LiteLLM, Keycloak and Langfuse all ship container images and Helm charts; the Platform API and Connector Hub are our own images. |
 
 **Not chosen as core:** n8n. Its Sustainable Use License is not an open source license and restricts offering it as part of a product. It can still be used internally behind the integration layer if the organization already runs it, but the platform must not depend on it.
 
@@ -100,7 +100,7 @@ flowchart LR
     end
 
     subgraph Integrations["Integration layer"]
-        AP[Activepieces<br/>connectors as MCP tools]
+        AP[Connector Hub<br/>connections as tools and MCP servers]
         SaaS[(SaaS and internal systems)]
     end
 
@@ -171,7 +171,7 @@ sequenceDiagram
     participant GW as LiteLLM gateway
     participant G as Guardrails
     participant M as Model (alias "agent-default")
-    participant T as Activepieces tool (MCP)
+    participant T as Connector Hub (tool / MCP)
     participant O as Langfuse
 
     C->>LF: POST /api/v1/run/{flow} (agent API key)
@@ -199,7 +199,7 @@ sequenceDiagram
 - **MVP approach (ADR-0006):** the stock Langflow image, pinned to a tested 1.x release, with Loom added through Langflow's own extension points instead of a source fork: single sign-in through a trusted-identity resolver, the Loom theme as a frontend overlay, Loom components from a mounted folder, and the approved catalog written into Langflow's catalog policy by the Platform API. Upgrades take upstream security fixes without merging code.
 - **Custom component bundle (`loom-components`)** installed into Langflow:
   - `Loom Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
-  - `Loom Tool`: lists approved Activepieces connectors and MCP servers from the catalog.
+  - `Loom Connector`: gives an agent the approved actions of a connection (Entra ID, ServiceNow, Workday, Salesforce, REST, MCP) as tools, through the Connector Hub.
   - `Loom Knowledge`: retrieval over the agent's documents. Phase 1 indexes the connected files per agent with the gateway's `embed-default` alias (keyword search if no embedding model is available); governed shared collections in pgvector follow in Phase 2.
   - `Loom Agent Call`: calls another published agent, so agents can be composed into teams.
 - **Publishing:** a Publish button in Studio calls the Platform API, which creates the agent's own gateway key (budget, rate limits, allowed aliases) and a Studio API key for its endpoint, and returns the endpoint, a curl example and the embed code.
@@ -238,13 +238,28 @@ The gateway is a separate service with its own database. It is the only componen
 
 The LangGraph runtime is a small Python service we own (FastAPI + LangGraph library). A citizen user designs the team on the canvas using a restricted set of "team" nodes. The platform compiles that design into a LangGraph graph and runs it in the runtime service. This keeps the canvas simple while giving production multi-agent workloads checkpointing, retries and human-in-the-loop.
 
-### 4.4 Integration layer: Activepieces
+### 4.4 Integration layer: Loom Connector Hub
 
-Recommended over n8n (see [ADR-0003](adr/0003-integration-layer.md)).
+See [ADR-0007](adr/0007-connector-hub.md), which replaces the Activepieces proposal in ADR-0003. Setup guides are in [docs/connectors](connectors/README.md).
 
-- Runs as its own service. Citizen users can build simple business workflows in it, and admins approve connectors and connections.
-- Approved pieces and workflows are exposed to agents as **MCP tools**, which Langflow agents can call through `Loom Tool`.
-- Connection credentials live in the integration layer (backed by the secrets store), not in agent flows.
+- **The Hub.** A small service built from the Platform API image (`loom-platform connectors`). It is the only Loom service that should reach business systems.
+- **Connectors in the first batch:**
+  - Microsoft Entra ID (Microsoft Graph)
+  - ServiceNow
+  - Workday
+  - Salesforce
+  - Any REST API, limited to allowed paths
+  - Any external MCP server, such as the vendors' own MCP servers
+- **Connections are set up once by admins**, on the console's Connections page:
+  - settings and encrypted, write-only secrets, or `${secret:name}` references to a mounted Secret,
+  - approved actions, each marked read or write, and whether changes are allowed,
+  - the workspaces that may use it, what draft agents may do, and a rate limit.
+- **Every call goes through the Hub.** The Hub checks those rules, signs the request (OAuth 2.0 where the system offers it), and records the call with its trace id. Data is never recorded.
+- **Agents use connections as tools:**
+  - in Studio, through the **Loom Connector** component (Tool Mode), with the **IT help desk** template as a starting point,
+  - from any MCP client: each connection is an MCP server at `connectors.<domain>/mcp/<id>`, signed in with a Loom token.
+- **Entra ID sign-in** is still a Keycloak identity provider. The Connections page can now set it up, reusing the Graph connection's app registration.
+- Activepieces can be added later for citizen-built workflows, behind the MCP connector.
 
 ### 4.5 Local models: Ollama and vLLM
 
@@ -281,14 +296,14 @@ A small service (Python/FastAPI, to share code with the runtime) that owns the t
 - Agent lifecycle: draft → submitted → approved → published → retired, with versioning.
 - Publishing: creates the agent's gateway key, registers its API endpoint, applies policy.
 - Audit log of every admin and lifecycle action.
-- Admin adapters that configure LiteLLM, vLLM/Ollama, Keycloak, Langflow, Activepieces and Langfuse on the admin's behalf (§4.7).
+- Admin adapters that configure LiteLLM, vLLM/Ollama, Keycloak, Langflow and Langfuse, plus the Connector Hub's connections, on the admin's behalf (§4.7).
 - Policy checks delegated to OPA.
 
 It starts in Phase 1 as the backend of the admin console (§4.7) and becomes the backend of the full React portal in Phase 4.
 
 ### 4.7 Unified admin console
 
-Admins run the whole stack from **one place in the Loom UI**. Nobody has to sign in to LiteLLM, vLLM, Ollama, Keycloak, Langflow, Activepieces or Langfuse separately to do routine work. See [ADR-0005](adr/0005-unified-admin-console.md).
+Admins run the whole stack from **one place in the Loom UI**. Nobody has to sign in to LiteLLM, vLLM, Ollama, Keycloak, Langflow or Langfuse separately, or into any connected business system's admin UI for Loom's connections, to do routine work. See [ADR-0005](adr/0005-unified-admin-console.md).
 
 **How it works**
 
@@ -318,7 +333,7 @@ flowchart LR
     A2 -->|Hub API| HFH[Hugging Face Hub]
     A3 -->|Keycloak Admin REST API| KCA[Keycloak]
     A4 -->|Langflow API| LFA[Langflow]
-    A5 -->|Activepieces API| APA[Activepieces]
+    A5 -->|connections| APA[Connector Hub]
     A6 -->|Langfuse API + Prometheus| OBS[Langfuse / Prometheus]
     A7 -->|Kubernetes API| K8S[Pods, nodes, GPU]
 ```
@@ -331,7 +346,7 @@ flowchart LR
 | Gateway | Create and edit model aliases, fallback chains and routing; manage agent keys, budgets and rate limits; see spend and errors per key, workspace and model | Gateway adapter uses LiteLLM's open source management API (models, keys, teams, spend) |
 | Users and sign-in | Manage local users and groups; map groups to Loom roles; set up Entra ID with a guided wizard (tenant, client ID, secret, group mapping) and test it | Identity adapter uses the Keycloak Admin REST API |
 | Builder | Manage the approved component catalog, templates and workspaces; see and retire agents | Builder adapter uses the Langflow API and the component package registry |
-| Integrations | Approve connectors, manage shared connections and their credentials | Integrations adapter uses the Activepieces API; credentials go to the secrets store |
+| Integrations | Set up connections, approve actions, allow changes, pick workspaces, see every call, set up Entra ID sign-in | The Connector Hub (our own); Entra ID sign-in through the Keycloak admin API |
 | Policies | Edit data classifications and model/tool access rules from forms, not policy code | Platform API generates OPA policy bundles |
 | Observability | Usage, cost, latency and error dashboards; trace search | Embedded Langfuse and Grafana views, or charts built from their APIs |
 | Platform health | Status of every component, GPU and memory use, versions and available upgrades | Kubernetes API, Prometheus, Helm release metadata |
@@ -342,7 +357,7 @@ flowchart LR
 2. **Desired state, then apply.** The console never just "clicks buttons" in a component. It records intent, applies it and checks the result, so the setup can be rebuilt from the Platform API (or Git) after a reinstall.
 3. **Least privilege for adapters.** Each adapter has its own scoped credential (a LiteLLM admin key, a Keycloak service account limited to the Loom realm, a Kubernetes service account limited to the `loom-models` namespace for model deployments).
 4. **Same console on a DGX Spark and on AKS.** Cluster-level tasks that differ (node pools, managed databases) are read-only in the console and handled by infrastructure as code.
-5. **Open source APIs only.** Where a component keeps an admin feature in a paid edition (some LiteLLM and Activepieces admin features), the console relies on the open source API and our own Platform API instead.
+5. **Open source APIs only.** Where a component keeps an admin feature in a paid edition (some LiteLLM admin features), the console relies on the open source API and our own Platform API instead.
 
 ---
 
@@ -350,7 +365,7 @@ flowchart LR
 
 ### 5.1 Identity and access
 
-- **One sign-in everywhere.** Keycloak is the single identity broker. Langflow, the portal, Langfuse, Activepieces and the LiteLLM admin UI sit behind oauth2-proxy, so nothing is reachable without a Keycloak session.
+- **One sign-in everywhere.** Keycloak is the single identity broker. Langflow, the portal, Langfuse and the LiteLLM admin UI sit behind oauth2-proxy (the Connector Hub's MCP endpoint checks Loom tokens itself), so nothing is reachable without a Keycloak session.
 - **Local sign-in to start, Entra ID ready.** The POC uses Keycloak's own user accounts (with MFA available). For an enterprise, Microsoft Entra ID is added as an OIDC identity provider in Keycloak, and Entra security groups are mapped to platform roles. Because every app trusts Keycloak, switching to Entra ID is a configuration change with no app changes. Local accounts can stay enabled for break-glass admin access.
 - **Roles** (mapped from IdP groups):
 
@@ -373,7 +388,7 @@ flowchart LR
 
 ### 5.3 Data protection
 
-- **Secrets** live in Kubernetes Secrets for the personal profile, and in OpenBao or Azure Key Vault (synced by External Secrets Operator) for the enterprise profile. Provider keys are injected into LiteLLM, connector credentials into Activepieces. Flows reference credentials by name and never contain them.
+- **Secrets** live in Kubernetes Secrets for the personal profile, and in OpenBao or Azure Key Vault (synced by External Secrets Operator) for the enterprise profile. Provider keys are injected into LiteLLM, connector credentials into the Connector Hub (encrypted in its database, or mounted from a Secret). Flows reference credentials by name and never contain them.
 - **Data classification** on knowledge collections and connectors (for example Public / Internal / Confidential / Restricted). Policy decides which model aliases may receive which class. Restricted data can be limited to local models that never leave the cluster.
 - **PII redaction** at the gateway before calls to external providers (relevant once frontier models are added; the local-only POC keeps all data on the machine or cluster).
 - **Encryption** in transit (TLS everywhere, mTLS inside the mesh as a later hardening step) and at rest (database and object storage).
@@ -381,7 +396,7 @@ flowchart LR
 ### 5.4 Network
 
 - Only the ingress is public. Internal services talk over cluster networking with Kubernetes NetworkPolicies.
-- **Egress control:** agent runtime pods can reach only the gateway, the integration layer and internal stores. Only LiteLLM may call model providers and only Activepieces may call SaaS systems. This makes the gateway a real choke point, not a convention.
+- **Egress control:** agent runtime pods can reach only the gateway, the integration layer and internal stores. Only LiteLLM may call model providers and only the Connector Hub may call SaaS systems. This makes the gateway a real choke point, not a convention.
 
 ### 5.5 Audit and monitoring
 
@@ -429,7 +444,7 @@ Kubernetes is the only deployment target, from a laptop to AKS. The same Helm um
 | Object storage | MinIO, single node | Azure Blob Storage (or S3/GCS) |
 | Secrets | Kubernetes Secrets, generated at install | Azure Key Vault or OpenBao via External Secrets Operator |
 | Ingress / TLS | ingress-nginx, `*.localtest.me` hostnames, self-signed cert | ingress-nginx or Application Gateway for Containers, cert-manager with a real CA |
-| Optional components | Activepieces, Langfuse and OPA can be switched off to save memory | All on |
+| Optional components | Langfuse, OPA and the mock SaaS systems can be switched off to save memory | All on (mock systems off) |
 | Code sandbox | Restricted pods with no network and tight limits (gVisor usually unavailable on desktops) | gVisor runtime class on a dedicated node pool (AKS supports sandboxed node pools) |
 | HA and scaling | Single replica of everything | 2+ replicas, HPA, pod disruption budgets, zone-spread node pools |
 | GitOps | `helm install` / a one-command bootstrap script | Argo CD or Flux |
@@ -476,7 +491,7 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 | `loom-app` | Portal, Platform API, Langflow frontend and backend (backend scales horizontally, with separate pods for building vs. serving published agents) |
 | `loom-runtime` | LangGraph runtime, code sandbox pods |
 | `loom-gateway` | LiteLLM Proxy (2+ replicas in enterprise), guardrail services |
-| `loom-integrations` | Activepieces (optional in personal) |
+| `loom-integrations` | Connector Hub (and the mock SaaS systems in personal) |
 | `loom-models` | vLLM on GPU nodes, in-cluster Ollama (optional) |
 | `loom-data` | PostgreSQL, Redis, MinIO (or managed swap-ins), OpenBao (enterprise, optional) |
 | `loom-observability` | Langfuse, OTel collector, Prometheus, Grafana (optional in personal) |
@@ -521,5 +536,5 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 ### Still open
 
 1. **Theme.** What colors, typography and tone should the Loom UI use?
-2. **Integration layer.** Confirm Activepieces, or does the organization already run n8n internally?
+2. **Integration layer.** Decided: Loom Connector Hub ([ADR-0007](adr/0007-connector-hub.md)).
 3. **Scale.** Expected number of builders, published agents and requests per day in year one.
