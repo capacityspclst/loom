@@ -357,8 +357,8 @@ async def test_admins_get_links_to_installed_tools(client):
     tools = (await client.get("/api/me", headers=ADMIN)).json()["tools"]
     ids = [t["id"] for t in tools]
     assert ids == ["studio", "gateway", "keycloak"]  # no Grafana or Langfuse URL configured
-    assert next(t for t in tools if t["id"] == "gateway")["url"].endswith("/ui")
-    assert "/admin/master/console/#/loom" in tools[-1]["url"]
+    assert next(t for t in tools if t["id"] == "gateway")["url"].endswith("/loom-sso/gateway-ui")
+    assert tools[-1]["url"].endswith("/admin/loom/console/")
     me = (await client.get("/api/me", headers=BUILDER)).json()
     assert me["tools"] == []
     # Studio links back to the console for admins (read through /loom-api)

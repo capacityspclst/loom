@@ -38,6 +38,7 @@ class LiteLLM:
             timeout=30,
             transport=transport,
         )
+        self._master_key = master_key
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -56,6 +57,16 @@ class LiteLLM:
         data = await self._call("POST", "/v1/embeddings", json={"model": model, "input": inputs})
         items = sorted((data or {}).get("data") or [], key=lambda d: d.get("index", 0))
         return [list(map(float, d["embedding"])) for d in items]
+
+    # ---- admin UI sign-in
+    async def ui_session_token(self, username: str = "admin") -> str:
+        """A session for LiteLLM's own admin UI, from the master key (its
+        built-in admin sign-in). The UI keeps it in its 'token' cookie."""
+        data = await self._call("POST", "/v2/login", json={"username": username, "password": self._master_key})
+        token = (data or {}).get("token") or ""
+        if not token:
+            raise GatewayError("The gateway did not return an admin UI session.")
+        return str(token)
 
     # ---- health
     async def ready(self) -> dict[str, Any]:

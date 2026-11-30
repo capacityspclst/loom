@@ -15,10 +15,15 @@ The Loom Admin Console shows this history on its **Releases** page, and the vers
 - **AI usage** page: all AI usage and spend across providers and gateways, next to Loom's own, with the share that goes through Loom by cost or tokens, daily, by provider and by the biggest keys, users and apps outside Loom. Sources: **OpenAI** and **Anthropic** organisation usage and cost reports (synced hourly with an admin key), **OpenTelemetry** GenAI spans pushed by another gateway or app to a per-source ingest URL and token, and **CSV** usage exports. When a provider organisation also holds Loom's key, Loom takes its own traffic back out so nothing is counted twice. ([docs](docs/ai-usage.md), ADR-0012) (#14)
 - The mock SaaS tenant has AI apps, consent grants and a week of sign-ins to try the AI estate page. (#13)
 
+### Changed
+
+- **One Loom sign-in for the admin tools.** The gateway admin UI (LiteLLM) and Keycloak's admin console now open from the console's **Tools** menu with your Loom sign-in, like Studio, Grafana and Langfuse already did. No master key or `kcadmin` password to type. Platform admins get `realm-admin` in the Loom realm (set by `keycloak.adminConsole`), and each gateway UI sign-in is in the audit log as `gateway.ui_sign_in`. The master key and `kcadmin` stay as break-glass sign-ins. (#12)
+
 ### Upgrade notes
 
 - The console's oauth2-proxy now lets `POST /ingest/usage/<source>/v1/traces` through without a Keycloak sign-in; the Platform API checks that source's ingest token instead. (#14)
 - To scan Entra ID, give the Entra ID connection's app registration `Application.Read.All` and `DelegatedPermissionGrant.Read.All`, and `AuditLog.Read.All` for sign-ins. To block from Loom, add `Application.ReadWrite.All` and approve the new action ([connector guide](docs/connectors/microsoft-graph.md)).
+- One Loom sign-in needs no step: the next `helm upgrade` (or `make up`) gives the `loom-platform-admins` group its Keycloak admin roles on existing installs.
 
 ## 0.3.0 - 2026-11-30 · Observability and operations
 
