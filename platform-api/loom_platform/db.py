@@ -686,6 +686,64 @@ class InventoryAgent(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class ShadowTest(Base):
+    """A shadow test: a sample of real calls to one model alias is replayed on
+    a cheaper or local candidate in the background and judged side by side,
+    to show what switching would save and what it would cost in quality."""
+
+    __tablename__ = "shadow_tests"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    source_alias: Mapped[str] = mapped_column(String(100), index=True)
+    candidate_alias: Mapped[str] = mapped_column(String(100))
+    judge_alias: Mapped[str] = mapped_column(String(100))
+    # Share of eligible calls to shadow (0-1) and when to stop
+    sample_rate: Mapped[float] = mapped_column(Float, default=0.1)
+    max_samples: Mapped[int] = mapped_column(Integer, default=200)
+    # Only calls from these workspaces (empty: all)
+    workspaces: Mapped[list[Any]] = mapped_column(default=list)
+    # Mean judge score (0-1) the candidate needs before Loom recommends switching
+    quality_bar: Mapped[float] = mapped_column(Float, default=0.9)
+    # running | paused | done
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    message: Mapped[str] = mapped_column(Text, default="")
+    # Prompt record id: only calls after it are shadowed
+    cursor: Mapped[int] = mapped_column(Integer, default=0)
+    samples: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Route change: the aliases as they were, to undo it
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_by: Mapped[str] = mapped_column(String(200), default="")
+    applied_before: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ShadowSample(Base):
+    """One real call replayed on the candidate, and the judge's verdict. Holds
+    the candidate's answer for review; the original stays in the prompt record."""
+
+    __tablename__ = "shadow_samples"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    test_id: Mapped[str] = mapped_column(String(40), index=True)
+    record_id: Mapped[str] = mapped_column(String(32), default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    workspace: Mapped[str] = mapped_column(String(200), default="")
+    baseline_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    candidate_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    baseline_ms: Mapped[int] = mapped_column(Integer, default=0)
+    candidate_ms: Mapped[int] = mapped_column(Integer, default=0)
+    baseline_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    candidate_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    candidate_answer: Mapped[str] = mapped_column(Text, default="")
+    # 0-1: 1 as good as or better than the current model, 0 clearly worse
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # better_or_same | acceptable | worse | error
+    verdict: Mapped[str] = mapped_column(String(20), default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+
+
 _engine: AsyncEngine | None = None
 _sessions: async_sessionmaker[AsyncSession] | None = None
 

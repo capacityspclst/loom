@@ -8,6 +8,7 @@ import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
 import Policies from "./pages/Policies";
 import Inventory, { MyAgents } from "./pages/Inventory";
+import Savings from "./pages/Savings";
 import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
 import Models from "./pages/Models";
@@ -24,6 +25,7 @@ type PageId =
   | "ledger"
   | "policies"
   | "inventory"
+  | "savings"
   | "models"
   | "gateway"
   | "studio"
@@ -47,6 +49,7 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "ledger", label: "AI ledger", icon: icon("M4 4h16v16H4zM4 9h16M9 9v11") },
   { id: "policies", label: "Policies", icon: icon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4") },
   { id: "inventory", label: "Agents", icon: icon("M9 3h6M12 3v3M5 9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM9.5 12h.01M14.5 12h.01M9 16h6") },
+  { id: "savings", label: "Savings", icon: icon("M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6") },
   { id: "models", label: "Models", icon: icon("M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4") },
   { id: "gateway", label: "Gateway", icon: icon("M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3") },
   { id: "studio", label: "Studio", icon: icon("M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z") },
@@ -178,6 +181,7 @@ export default function App() {
             {page === "ledger" && <Ledger />}
             {page === "policies" && <Policies />}
             {page === "inventory" && <Inventory />}
+            {page === "savings" && <Savings />}
             {page === "models" && <Models />}
             {page === "gateway" && <Gateway />}
             {page === "studio" && <Studio />}
