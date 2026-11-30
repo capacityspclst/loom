@@ -194,6 +194,8 @@ def ensure_keycloak() -> None:
         redirects = set(proxy.get("redirectUris") or [])
         origins = set(proxy.get("webOrigins") or [])
         want_redirects = {f"{u}/oauth2/callback" for u in app_urls}
+        if grafana_url := os.environ.get("GRAFANA_URL", "").rstrip("/"):
+            want_redirects.add(f"{grafana_url}/login/generic_oauth")  # Grafana's own Keycloak sign-in
         if not want_redirects <= redirects or not set(app_urls) <= origins:
             proxy["redirectUris"] = sorted(redirects | want_redirects)
             proxy["webOrigins"] = sorted(origins | set(app_urls))

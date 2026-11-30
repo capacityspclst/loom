@@ -9,6 +9,7 @@
 {{- if include "loom.otelMetricsStack" . }}{{- $proxyUrls = append $proxyUrls (include "loom.url" (dict "root" . "name" "grafana")) }}{{- end }}
 {{- $proxyRedirects := list }}
 {{- range $proxyUrls }}{{- $proxyRedirects = append $proxyRedirects (printf "%s/oauth2/callback" .) }}{{- end }}
+{{- if include "loom.otelMetricsStack" . }}{{- $proxyRedirects = append $proxyRedirects (printf "%s/login/generic_oauth" (include "loom.url" (dict "root" . "name" "grafana"))) }}{{- end }}
 {{- /* ---------- Realm definition (imported on first start only) ---------- */}}
 {{- $roles := list
   (dict "name" "loom-viewer" "description" "Use published agents they are granted")

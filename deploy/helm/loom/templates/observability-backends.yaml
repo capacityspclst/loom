@@ -3,8 +3,8 @@ Built-in open source backends (docs/observability.md §6), by tier:
   minimal:  Prometheus (metrics, rules), Alertmanager (to the Platform API,
             which forwards to ServiceNow, PagerDuty, Teams...), Grafana
   standard: + Loki (logs) and Tempo (traces)
-Grafana sits behind the sign-in proxy and reads the Keycloak access token it
-forwards (JWT auth): platform admins are Grafana admins, others viewers.
+Grafana sits behind the sign-in proxy and signs people in with Keycloak
+(OpenID Connect): platform admins are Grafana admins, others viewers.
 */ -}}
 {{- if include "loom.otelMetricsStack" . }}
 {{- $o := .Values.observability }}
@@ -15,6 +15,7 @@ forwards (JWT auth): platform admins are Grafana admins, others viewers.
 {{- $loki := include "loom.name" (dict "root" . "component" "loki") }}
 {{- $tempo := include "loom.name" (dict "root" . "component" "tempo") }}
 {{- $a := $o.alerts }}
+{{- $kcInternal := printf "http://%s:8080/realms/%s" (include "loom.name" (dict "root" . "component" "keycloak")) .Values.keycloak.realm }}
 {{- $rules := .Files.Get "observability/rules/loom-alerts.yaml"
   | replace "__GATEWAY_SLO__" (toString $a.gatewayAvailability)
   | replace "__AGENT_SLO__" (toString $a.agentAvailability)
@@ -380,17 +381,29 @@ spec:
             - { name: GF_SECURITY_COOKIE_SECURE, value: {{ .Values.global.tls.enabled | quote }} }
             - { name: GF_SECURITY_ADMIN_USER, value: admin }
             {{- include "loom.secretEnv" (dict "root" . "name" "GF_SECURITY_ADMIN_PASSWORD" "key" "grafana-admin-password") | nindent 12 }}
-            # Sign-in: the sign-in proxy forwards the person's Keycloak access token.
-            - { name: GF_AUTH_JWT_ENABLED, value: "true" }
-            - { name: GF_AUTH_JWT_HEADER_NAME, value: X-Forwarded-Access-Token }
-            - name: GF_AUTH_JWT_JWK_SET_URL
-              value: {{ printf "http://%s:8080/realms/%s/protocol/openid-connect/certs" (include "loom.name" (dict "root" . "component" "keycloak")) .Values.keycloak.realm | quote }}
-            - { name: GF_AUTH_JWT_USERNAME_CLAIM, value: preferred_username }
-            - { name: GF_AUTH_JWT_EMAIL_CLAIM, value: email }
-            - { name: GF_AUTH_JWT_AUTO_SIGN_UP, value: "true" }
-            - name: GF_AUTH_JWT_ROLE_ATTRIBUTE_PATH
+            # Sign-in: Keycloak (OpenID Connect) with the sign-in proxy's client.
+            # The sign-in proxy in front already checked the group, so this is
+            # a silent redirect. Grafana requires https for JWT key URLs, which
+            # an in-cluster Keycloak doesn't have, so JWT auth isn't used.
+            - { name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_ENABLED, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_NAME, value: Loom }
+            - { name: GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_CLIENT_ID, value: loom-oauth2-proxy }
+            {{- include "loom.secretEnv" (dict "root" . "name" "GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET" "key" "oauth2-proxy-client-secret") | nindent 12 }}
+            - { name: GF_AUTH_GENERIC_OAUTH_SCOPES, value: "openid email profile" }
+            - { name: GF_AUTH_GENERIC_OAUTH_USE_PKCE, value: "true" }
+            - { name: GF_AUTH_GENERIC_OAUTH_AUTH_URL, value: {{ printf "%s/protocol/openid-connect/auth" (include "loom.issuerUrl" .) | quote }} }
+            - { name: GF_AUTH_GENERIC_OAUTH_TOKEN_URL, value: {{ printf "%s/protocol/openid-connect/token" $kcInternal | quote }} }
+            - { name: GF_AUTH_GENERIC_OAUTH_API_URL, value: {{ printf "%s/protocol/openid-connect/userinfo" $kcInternal | quote }} }
+            - { name: GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH, value: preferred_username }
+            - { name: GF_AUTH_GENERIC_OAUTH_EMAIL_ATTRIBUTE_PATH, value: email }
+            - { name: GF_AUTH_GENERIC_OAUTH_NAME_ATTRIBUTE_PATH, value: name }
+            - name: GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH
               value: "contains(roles[*], 'loom-platform-admin') && 'Admin' || 'Viewer'"
-            - { name: GF_AUTH_JWT_ROLE_ATTRIBUTE_STRICT, value: "false" }
+            - { name: GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT, value: "false" }
+            - { name: GF_AUTH_SIGNOUT_REDIRECT_URL, value: {{ printf "%s/oauth2/sign_out" (include "loom.url" (dict "root" . "name" "grafana")) | quote }} }
           ports:
             - { name: http, containerPort: 3000 }
           readinessProbe:
