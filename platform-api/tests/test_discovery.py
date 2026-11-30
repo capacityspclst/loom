@@ -304,6 +304,9 @@ async def test_search_view_hold_export_flow_is_audited(client):
     custody = json.loads(z.read("custody.json"))
     assert [c["action"] for c in custody][-1] == "discovery.export"
     assert {"discovery.search", "discovery.view", "discovery.hold.create"} <= {c["action"] for c in custody}
+    # The console's audit trail for the matter shows the same actions as custody.json
+    trail = (await client.get("/api/discovery/audit?matter=M-7", headers=OFFICER)).json()
+    assert {c["action"] for c in custody} <= {e["action"] for e in trail}
 
     r = await client.post(
         "/api/discovery/exports/verify",
