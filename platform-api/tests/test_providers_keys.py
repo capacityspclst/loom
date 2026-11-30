@@ -65,7 +65,15 @@ class FakeLiteLLM:
         if path == "/key/info":
             return httpx.Response(200, json={"info": self.keys.get(request.url.params["key"], {})})
         if path == "/key/list":
-            return httpx.Response(200, json={"keys": list(self.keys.values())})
+            # Like the real gateway: at most 100 per page.
+            size, page = int(request.url.params.get("size", 10)), int(request.url.params.get("page", 1))
+            if size > 100:
+                return httpx.Response(422, json={"detail": "size must be <= 100"})
+            rows = list(self.keys.values())
+            pages = max(1, -(-len(rows) // size))
+            return httpx.Response(
+                200, json={"keys": rows[(page - 1) * size : page * size], "total_pages": pages, "current_page": page}
+            )
         if path == "/team/info":
             tid = request.url.params["team_id"]
             if tid not in self.teams:
@@ -463,3 +471,13 @@ async def test_non_admin_refused(env):
     assert r.status_code == 403
     r = await client.get("/api/providers", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
+
+
+async def test_list_keys_pages_through_the_gateway():
+    """The gateway serves at most 100 keys per page (it refuses larger pages)."""
+    fake = FakeLiteLLM()
+    fake.keys = {f"hash{i}": {"token": f"hash{i}", "key_alias": f"k{i}"} for i in range(250)}
+    gw = LiteLLM("http://litellm", "master", transport=httpx.MockTransport(fake.handler))
+    keys = await gw.list_keys()
+    assert len(keys) == 250
+    assert {k["key_alias"] for k in keys} == {f"k{i}" for i in range(250)}

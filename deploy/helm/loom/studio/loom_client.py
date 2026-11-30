@@ -35,13 +35,32 @@ def gateway_url() -> str:
     return url
 
 
+def trace_headers(flow_id: str | None = None) -> dict[str, str]:
+    """W3C trace context of the running step, so the gateway's and the Connector
+    Hub's spans join this agent run's trace (docs/observability.md §4).
+    Only the trace ids and the agent id travel; nothing about the user."""
+    headers: dict[str, str] = {}
+    try:
+        from opentelemetry import baggage, context, propagate
+
+        ctx = context.get_current()
+        if flow_id:
+            ctx = baggage.set_baggage("loom.agent.id", str(flow_id), context=ctx)
+        propagate.inject(headers, context=ctx)
+    except Exception:  # noqa: BLE001 - tracing is best effort, never break a run
+        return {}
+    return {k: v for k, v in headers.items() if k in ("traceparent", "tracestate", "baggage")}
+
+
 def _platform(path: str, method: str = "GET", json: Any = None, timeout: float = 15.0, base: str | None = None) -> Any:
     base = (base or os.environ.get("LOOM_PLATFORM_URL", "")).rstrip("/")
     token = os.environ.get("LOOM_INTERNAL_TOKEN", "")
     if not base or not token:
         raise LoomError("Loom Studio isn't connected to the Loom platform. Ask your admin.")
+    flow_id = json.get("flow_id") if isinstance(json, dict) else None
+    headers = {"X-Loom-Internal-Token": token, **trace_headers(flow_id)}
     try:
-        r = httpx.request(method, f"{base}{path}", headers={"X-Loom-Internal-Token": token}, json=json, timeout=timeout)
+        r = httpx.request(method, f"{base}{path}", headers=headers, json=json, timeout=timeout)
     except httpx.HTTPError as exc:
         raise LoomError(f"The Loom platform didn't answer ({exc.__class__.__name__}). Try again in a minute.") from exc
     if r.status_code >= 400:

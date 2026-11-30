@@ -21,8 +21,10 @@ from typing import Any
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import telemetry
 from ..crypto import decrypt, encrypt
 from ..db import Connection, ConnectorCall
+from ..telemetry import pseudo_id
 from . import catalog, mcp_remote
 from .base import Action, ActionContext, Connector, ConnectorError, forget_tokens, resolve_secret, trim
 
@@ -246,37 +248,60 @@ async def invoke(
 ) -> Any:
     started = time.monotonic()
     action = next((a for a in actions_of(conn) if a.name == action_name), None)
-    record = ConnectorCall(
-        connection_id=conn.id,
-        action=action_name[:100],
-        write=bool(action and action.write),
-        via=caller.via,
-        caller=caller.name[:200],
-        agent=caller.agent[:300],
-        workspace=caller.workspace[:200],
-        trace_id=caller.trace_id,
-    )
-    try:
-        check(conn, action, caller)
-        assert action is not None and action.run is not None
-        _rate(conn)
-        clean = validate(action, args or {})
-        result = trim(await action.run(context(conn, key, secret_dir, caller.trace), clean))
-        record.outcome = "ok"
-        return result
-    except Denied as exc:
-        record.outcome, record.status_code, record.error = "denied", exc.status, str(exc)[:500]
-        raise
-    except ConnectorError as exc:
-        record.outcome, record.status_code, record.error = "failed", exc.status, str(exc)[:500]
-        raise
-    except Exception as exc:  # noqa: BLE001
-        record.outcome, record.error = "failed", f"{exc.__class__.__name__}: {exc}"[:500]
-        raise ConnectorError("The connector failed unexpectedly. Your admin can see the details.", 502) from exc
-    finally:
-        record.duration_ms = int((time.monotonic() - started) * 1000)
-        session.add(record)
-        await session.commit()
+    # OTel GenAI execute_tool span (docs/observability.md §3). The SaaS calls
+    # the action makes are its children (httpx instrumentation). Never the
+    # arguments or the result: those can hold business data.
+    attrs = {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": f"{conn.id}.{action_name}"[:200],
+        "gen_ai.tool.type": "extension",
+        "loom.connector.id": conn.type,
+        "loom.connection.id": conn.id,
+        "loom.connector.action": action_name[:100],
+        "loom.connector.access": "write" if action and action.write else "read",
+        "loom.connector.via": caller.via,
+        "loom.agent.id": caller.agent[:200] if caller.via == "flow" else "",
+        "loom.agent.stage": ("published" if caller.published else "draft") if caller.via == "flow" else "",
+        "loom.workspace.id": caller.workspace[:200],
+        "loom.user.pseudo_id": pseudo_id(caller.name) if caller.via in ("mcp", "console") else "",
+    }
+    with telemetry.span(f"execute_tool {conn.id}.{action_name}", attrs, carrier=caller.trace) as span:
+        record = ConnectorCall(
+            connection_id=conn.id,
+            action=action_name[:100],
+            write=bool(action and action.write),
+            via=caller.via,
+            caller=caller.name[:200],
+            agent=caller.agent[:300],
+            workspace=caller.workspace[:200],
+            # The span's trace when tracing is on, else the caller's traceparent
+            trace_id=telemetry.current_trace_id() or caller.trace_id,
+        )
+        try:
+            check(conn, action, caller)
+            assert action is not None and action.run is not None
+            _rate(conn)
+            clean = validate(action, args or {})
+            result = trim(await action.run(context(conn, key, secret_dir, caller.trace), clean))
+            record.outcome = "ok"
+            return result
+        except Denied as exc:
+            record.outcome, record.status_code, record.error = "denied", exc.status, str(exc)[:500]
+            telemetry.set_error(span, "denied")
+            raise
+        except ConnectorError as exc:
+            record.outcome, record.status_code, record.error = "failed", exc.status, str(exc)[:500]
+            telemetry.set_error(span, f"failed ({exc.status})")
+            raise
+        except Exception as exc:  # noqa: BLE001
+            record.outcome, record.error = "failed", f"{exc.__class__.__name__}: {exc}"[:500]
+            telemetry.set_error(span, exc.__class__.__name__)
+            raise ConnectorError("The connector failed unexpectedly. Your admin can see the details.", 502) from exc
+        finally:
+            record.duration_ms = int((time.monotonic() - started) * 1000)
+            span.set_attribute("loom.connector.outcome", record.outcome or "")
+            session.add(record)
+            await session.commit()
 
 
 async def test(conn: Connection, key: str, secret_dir: str) -> tuple[bool, str, list[dict[str, Any]] | None]:

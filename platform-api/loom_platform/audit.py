@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db import AuditEvent, sessions
+from .telemetry import current_trace_id, pseudo_id
+
+# Every audit event is also a log record (never sampled): with observability
+# on, it reaches Loki and the SIEM over OTLP with the same trace id.
+log = logging.getLogger("loom.audit")
 
 
 async def record(
@@ -19,7 +25,26 @@ async def record(
 ) -> None:
     """Write an audit event. Uses its own transaction unless a session is given,
     so a failed change is still recorded."""
-    event = AuditEvent(actor=actor, action=action, target=target, outcome=outcome, detail=_clean(detail or {}))
+    trace_id = current_trace_id() or None
+    event = AuditEvent(
+        actor=actor, action=action, target=target, outcome=outcome, detail=_clean(detail or {}), trace_id=trace_id
+    )
+    # Legal discovery targets (matters, people under investigation) stay in
+    # the database only: admins and AIOps tools see that discovery happened.
+    shown = "" if action.startswith("discovery.") else target
+    log.info(
+        "%s %s %s",
+        action,
+        shown,
+        outcome,
+        extra={
+            "loom.audit.action": action,
+            "loom.audit.target": shown[:300],
+            "loom.audit.outcome": outcome,
+            # The actor is a person's name: the log carries the pseudonym only.
+            "loom.user.pseudo_id": pseudo_id(actor),
+        },
+    )
     if session is not None:
         session.add(event)
         return

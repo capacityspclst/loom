@@ -53,6 +53,7 @@ async def audit_log(
             "action": e.action,
             "target": e.target if sees_discovery or not e.action.startswith("discovery.") else "",
             "outcome": e.outcome,
+            "trace_id": e.trace_id or "",
             "detail": e.detail if sees_discovery or not e.action.startswith("discovery.") else {},
         }
         for e in (await session.scalars(q)).all()

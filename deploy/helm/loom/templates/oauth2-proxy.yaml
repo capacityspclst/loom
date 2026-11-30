@@ -31,6 +31,13 @@ auth annotations). Sign-in is always through Keycloak.
     "groups" (ternary (concat .Values.platform.adminGroups (list .Values.platform.discovery.group)) .Values.platform.adminGroups .Values.platform.discovery.enabled)
     "skipAuthRoutes" (list "^/healthz$")) }}
 {{- end }}
+{{- if include "loom.otelMetricsStack" . }}
+{{- $apps = append $apps (dict
+    "host" "grafana"
+    "upstreams" (list (printf "http://%s:3000/" (include "loom.name" (dict "root" . "component" "grafana"))))
+    "groups" .Values.observability.grafana.allowedGroups
+    "skipAuthRoutes" (list "^/api/health$")) }}
+{{- end }}
 {{- range $app := $apps }}
 {{- $component := printf "oauth2-proxy-%s" $app.host }}
 {{- $name := include "loom.name" (dict "root" $ "component" $component) }}
