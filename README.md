@@ -12,6 +12,7 @@ A themed, low-code/no-code platform for building AI agents and multi-agent ecosy
 - **Local models first**: open models from [Hugging Face](https://huggingface.co) served by [Ollama](https://github.com/ollama/ollama) or [vLLM](https://github.com/vllm-project/vllm). Frontier models can be added later behind the same aliases.
 - **Portable on Kubernetes**: one Helm chart that runs on a single machine (k3s on an NVIDIA DGX Spark for the POC, or k3d on a laptop) for an individual, or on AKS and any other cluster for an enterprise.
 - **Business integrations** through [Activepieces](https://github.com/activepieces/activepieces) (MIT), exposed to agents as MCP tools.
+- **One admin console** in the Loom UI to manage models (vLLM, Ollama), the LiteLLM gateway, users and sign-in (Keycloak), connectors and platform health, so nobody administers each component separately.
 - **Governance:** sign-in and roles (Keycloak, local accounts to start, Entra ID ready), approved catalogs, policy (OPA), secrets vault, sandboxed code, PII guardrails, full audit and tracing (Langfuse).
 
 ## Architecture at a glance
@@ -44,7 +45,7 @@ flowchart LR
 | Phase | Theme |
 |---|---|
 | 0 | Local Kubernetes foundations: one-command install on a laptop, local sign-in, local model |
-| 1 | **MVP / POC**: themed builder, per-agent gateway keys, model switching and fallbacks, publishing, all local |
+| 1 | **MVP / POC**: themed builder, per-agent gateway keys, model switching and fallbacks, unified admin console, publishing, all local |
 | 2 | Governance, integrations and Entra ID sign-in |
 | 3 | Enterprise deployment on AKS (same chart, `enterprise` profile) |
 | 4 | React portal shell: catalogs, marketplace, dashboards, embedded canvas |

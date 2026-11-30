@@ -9,7 +9,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 | Phase | Theme | Rough duration | Outcome |
 |---|---|---|---|
 | 0 | Local Kubernetes foundations | 1–2 weeks | Whole stack installs on a laptop with one command, local sign-in, local model. |
-| 1 | **MVP / POC**: builder + gateway, all local | 4–6 weeks | A person builds and publishes governed agents on their own machine; every model call goes through the gateway. |
+| 1 | **MVP / POC**: builder + gateway + admin console, all local | 6–8 weeks | A person builds and publishes governed agents on their own machine; every model call goes through the gateway; the whole stack is run from one admin console. |
 | 2 | Governance, integrations, Entra ID | 4–6 weeks | Approvals, connectors, secrets, sandboxing, audit; Entra ID sign-in works. |
 | 3 | Enterprise deployment on AKS | 2–4 weeks | Same chart runs on AKS with the `enterprise` profile, GPU vLLM, managed data options. |
 | 4 | React portal shell | 6–8 weeks | Branded portal with catalogs, marketplace, dashboards; Langflow canvas embedded. |
@@ -37,7 +37,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 
 ---
 
-## Phase 1: MVP / POC (builder + gateway, all local)
+## Phase 1: MVP / POC (builder + gateway + admin console, all local)
 
 **Goal:** the smallest product a citizen developer can actually use safely, entirely on their own machine.
 
@@ -53,6 +53,15 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] Budgets (tokens) and rate limits per agent key and per workspace.
 - [ ] Usage per agent visible in Langfuse.
 
+**Admin console v1 (first piece of the Loom UI)**
+- [ ] Platform API with admin adapters for LiteLLM, vLLM, Ollama and Keycloak, storing desired state and writing an audit log.
+- [ ] Loom Admin Console (React + TypeScript, Platform admin role only) with:
+  - **Models:** pick a Hugging Face or Ollama model, deploy or remove it on vLLM or Ollama, see its status and memory use.
+  - **Gateway:** model aliases, fallback chains, agent keys, budgets, spend per agent.
+  - **Users:** local users, groups and role mapping in Keycloak.
+  - **Health:** status of every component and GPU/memory use on the Spark.
+- [ ] Native admin UIs (LiteLLM, Keycloak, Langflow admin) made internal-only, kept for break-glass.
+
 **Publishing**
 - [ ] Publish an agent as a REST endpoint (Langflow flow API) secured with an API key.
 - [ ] Embeddable chat widget for a published agent.
@@ -62,7 +71,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 1. A builder signs in with a local account and sees only approved components.
 2. They build a document Q&A agent from a template in under 30 minutes, without code.
 3. They publish it; it receives its own gateway key automatically.
-4. An admin switches `agent-default` from one local model to another. The agent keeps working with no change.
+4. From the Loom Admin Console only, an admin deploys a new model on vLLM and switches `agent-default` to it. The agent keeps working with no change, and the admin never opens the LiteLLM, vLLM or Keycloak tools directly.
 5. The primary model server is stopped; the fallback serves the request.
 6. Usage and traces for that agent are visible per key.
 
@@ -82,6 +91,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] Code sandbox for any code-execution tool (restricted pods locally, gVisor where available).
 - [ ] Egress NetworkPolicies so only the gateway reaches model servers and only Activepieces reaches SaaS.
 - [ ] Audit log with SIEM export.
+- [ ] Admin console v2: Entra ID setup wizard, approved connectors and shared connections (Activepieces), component catalog and templates (Langflow), policy forms that generate OPA rules, secrets rotation, drift view (desired vs. actual state).
 
 **Exit check:** a pilot user signs in with their Entra ID account and publishes an agent that reads tickets from a connected system and drafts replies, after reviewer approval, with every model call, tool call and admin action in the audit trail, and no path from an agent to a model server or SaaS API that bypasses the platform.
 
@@ -95,6 +105,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] Terraform or Bicep in `deploy/infra/azure/`: AKS (system, workload, GPU and sandboxed node pools), ACR, Key Vault, optional Azure Database for PostgreSQL and Azure Cache for Redis, Blob Storage.
 - [ ] Azure Workload Identity for Key Vault and Blob access; no static cloud credentials.
 - [ ] vLLM on the GPU node pool serving the approved open models; Ollama optional.
+- [ ] Admin console works unchanged on AKS (model deployments land on the GPU node pool); cluster-level settings shown read-only.
 - [ ] cert-manager with a real CA, private cluster and private endpoints as hardening options.
 - [ ] GitOps with Argo CD or Flux.
 - [ ] Security review and penetration test of the AKS environment.
@@ -113,10 +124,10 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] Approvals inbox for reviewers.
 - [ ] Usage and cost dashboards per user, workspace and agent (from LiteLLM and Langfuse data).
 - [ ] Langflow canvas embedded on the same domain with the same sign-in session.
-- [ ] Admin screens for catalogs, model aliases and policies (wrapping Platform API and LiteLLM admin API).
+- [ ] Admin console folded into the portal's design system and navigation; usage, cost and trace dashboards (Langfuse, Grafana) embedded in it; upgrade view showing component versions.
 - [ ] Decision point: keep the embedded canvas or start our own React Flow canvas on Langflow's flow JSON (see ADR-0002).
 
-**Exit check:** a builder never needs to see a raw Langflow, LiteLLM or Activepieces admin screen to do their job.
+**Exit check:** neither a builder nor an admin needs to open a raw Langflow, LiteLLM, vLLM, Ollama, Keycloak, Activepieces or Langfuse screen to do their job.
 
 ---
 
