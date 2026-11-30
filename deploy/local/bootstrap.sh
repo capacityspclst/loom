@@ -25,7 +25,7 @@
 #   PULL_MODELS     1 to pull missing Ollama models on the host (default: 1)
 #   EXTRA_VALUES    extra values file(s), space separated
 #   HELM_TIMEOUT    helm --timeout (default: 20m, 60m for dgx-spark)
-#   LOOM_BASE_DOMAIN  public base domain (default: from the values, loom.localtest.me).
+#   LOOM_BASE_DOMAIN  public base domain (default: the one the release already uses, else loom.localtest.me).
 #                   For access from other machines use <ip-with-dashes>.sslip.io.
 #   K3D_HTTP_BIND   host address for Traefik's port 80 (default: all addresses).
 #                   Set it to a Tailscale or LAN IP to limit who can reach Loom.
@@ -68,8 +68,9 @@ case "$PROFILE" in
              VALUES+=(-f "$CHART/values-dgx-spark-shared.yaml") ;;
   *) die "Unknown PROFILE '$PROFILE' (use personal, dgx-spark or dgx-spark-shared)" ;;
 esac
-for f in ${EXTRA_VALUES:-}; do VALUES+=(-f "$f"); done
-[[ -n "${LOOM_BASE_DOMAIN:-}" ]] && VALUES+=(--set "global.baseDomain=$LOOM_BASE_DOMAIN")
+USER_VALUES=()
+for f in ${EXTRA_VALUES:-}; do USER_VALUES+=(-f "$f"); done
+[[ -n "${LOOM_BASE_DOMAIN:-}" ]] && USER_VALUES+=(--set "global.baseDomain=$LOOM_BASE_DOMAIN")
 bold "Profile: $PROFILE on $CLUSTER_TYPE ($(uname -s) $(uname -m))"
 
 # ---------------------------------------------------------------- prerequisites
@@ -90,10 +91,10 @@ case "$CLUSTER_TYPE" in
 esac
 
 # Render the gateway config once to learn which Ollama models the profile uses.
-OLLAMA_MODELS="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" --set platform.enabled=false \
+OLLAMA_MODELS="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" "${USER_VALUES[@]}" --set platform.enabled=false \
   --show-only templates/litellm.yaml 2>/dev/null \
   | sed -n 's#^ *model: ollama\(_chat\)\{0,1\}/\(.*\)$#\2#p' | sort -u || true)"
-OLLAMA_MODE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" --set platform.enabled=false \
+OLLAMA_MODE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" "${USER_VALUES[@]}" --set platform.enabled=false \
   --show-only templates/litellm.yaml 2>/dev/null | grep -c 'host.k3d.internal:11434' || true)"
 
 # ---------------------------------------------------------------- Ollama on the host
@@ -148,6 +149,23 @@ else
   kubectl config use-context "k3d-$CLUSTER_NAME" >/dev/null
 fi
 kubectl wait --for=condition=Ready node --all --timeout=180s >/dev/null
+
+# On an upgrade, keep the base domain the release already uses (for example
+# one set by an earlier EXTRA_VALUES file), so re-running this script never
+# moves Loom back to the default address. EXTRA_VALUES and LOOM_BASE_DOMAIN
+# still win because they come after it.
+if helm status "$RELEASE" -n "$NAMESPACE" >/dev/null 2>&1; then
+  prev_domain="$(helm get values "$RELEASE" -n "$NAMESPACE" -a -o yaml 2>/dev/null \
+    | awk '/^global:/{g=1;next} /^[^ ]/{g=0} g && /^  baseDomain:/{print $2; exit}' | tr -d "\"'")"
+  if [[ -n "$prev_domain" ]]; then
+    prev_values="$(mktemp)"
+    trap 'rm -f "$prev_values"' EXIT
+    printf 'global:\n  baseDomain: "%s"\n' "$prev_domain" > "$prev_values"
+    VALUES+=(-f "$prev_values")
+    info "Upgrade: keeping base domain $prev_domain"
+  fi
+fi
+VALUES+=("${USER_VALUES[@]}")
 
 # In-cluster DNS: *.<baseDomain> -> Traefik, so pods can use the public URLs.
 BASE_DOMAIN="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \

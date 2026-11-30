@@ -120,6 +120,13 @@ spec:
               value: postgresql://litellm:$(LITELLM_DB_PASSWORD)@{{ include "loom.postgresHost" . }}:{{ include "loom.postgresPort" . }}/litellm{{ include "loom.postgresSslQuery" . }}
             {{- include "loom.secretEnv" (dict "root" . "name" "LITELLM_MASTER_KEY" "key" "litellm-master-key") | nindent 12 }}
             {{- include "loom.secretEnv" (dict "root" . "name" "LITELLM_SALT_KEY" "key" "litellm-salt-key") | nindent 12 }}
+            {{- if include "loom.platformEnabled" . }}
+            # Also set in general_settings, but LiteLLM only reads that once the
+            # config is loaded; the env var makes /model/new work from the first
+            # request, so the Platform API's first gateway sync isn't refused.
+            - name: STORE_MODEL_IN_DB
+              value: "True"
+            {{- end }}
             - name: REDIS_HOST
               value: {{ include "loom.valkeyHost" . | quote }}
             - name: REDIS_PORT
