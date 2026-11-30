@@ -96,8 +96,88 @@ class Agent(Base):
     budget_duration: Mapped[str] = mapped_column(String(20), default="30d")
     tpm_limit: Mapped[int] = mapped_column(Integer, default=0)
     rpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    # Budget in US dollars per budget_duration (0 = none). Replaces token_budget,
+    # which counted tokens at a nominal $1 per million.
+    budget_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    last_rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     endpoint: Mapped[str] = mapped_column(String(500), default="")
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ProviderConfig(Base):
+    """A cloud LLM provider account (Anthropic, Azure OpenAI, Bedrock, ...).
+
+    One row per ModelServer of kind "cloud". Non-secret settings (endpoint,
+    region, project) are in config; secrets are one Fernet-encrypted JSON blob
+    that the API never returns. revision goes up on every credential or
+    setting change so the gateway's deployments are replaced.
+    """
+
+    __tablename__ = "provider_configs"
+    server_id: Mapped[str] = mapped_column(ForeignKey("model_servers.id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    config: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    credentials_encrypted: Mapped[str] = mapped_column(Text, default="")
+    # Last 4 characters of each secret, for "•••• abcd" hints.
+    secret_hints: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_message: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ApiKey(Base):
+    """A gateway key an admin issued to a person, a workspace or a service.
+
+    (Agent keys live on Agent; the key service presents both as one list.)
+    The key itself is shown once and never stored, only LiteLLM's hashed id.
+    """
+
+    __tablename__ = "api_keys"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # user | workspace | service
+    owner_type: Mapped[str] = mapped_column(String(20))
+    # Keycloak username, workspace name, or a free-text service name
+    owner: Mapped[str] = mapped_column(String(200))
+    # Workspace whose LiteLLM team (and team budget) the key counts against
+    workspace: Mapped[str] = mapped_column(String(200), default="")
+    key_token: Mapped[str] = mapped_column(String(200), default="", index=True)
+    key_hint: Mapped[str] = mapped_column(String(40), default="")
+    models: Mapped[list[Any]] = mapped_column(default=list)
+    budget_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    budget_duration: Mapped[str] = mapped_column(String(20), default="30d")
+    tpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    rpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # active | blocked | revoked | retiring (replaced by a rotation, ends at revoke_at)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    revoke_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    replaced_by: Mapped[str] = mapped_column(String(40), default="")
+    rotated_from: Mapped[str] = mapped_column(String(40), default="")
+    # Same for every rotation of a key (the first key's id); LiteLLM metadata loom_key_id
+    lineage_id: Mapped[str] = mapped_column(String(40), default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TeamPolicy(Base):
+    """Budget, limits and allowed aliases for a workspace (a LiteLLM team)."""
+
+    __tablename__ = "team_policies"
+    workspace: Mapped[str] = mapped_column(String(200), primary_key=True)
+    team_id: Mapped[str] = mapped_column(String(100))
+    models: Mapped[list[Any]] = mapped_column(default=list)
+    budget_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    budget_duration: Mapped[str] = mapped_column(String(20), default="30d")
+    tpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    rpm_limit: Mapped[int] = mapped_column(Integer, default=0)
+    updated_by: Mapped[str] = mapped_column(String(200), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
@@ -241,6 +321,27 @@ async def create_schema() -> None:
     assert _engine is not None
     async with _engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_add_missing_columns)
+
+
+def _add_missing_columns(conn: Any) -> None:
+    """create_all() makes new tables but never new columns on existing ones.
+    Add any column the models have and the database lacks (new columns are
+    nullable or have a server default, so this is always safe)."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(conn)
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have:
+                continue
+            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(dialect=conn.dialect)}"
+            if col.server_default is not None:
+                ddl += f" DEFAULT {col.server_default.arg}"
+            conn.execute(text(ddl))
 
 
 def sessions() -> async_sessionmaker[AsyncSession]:

@@ -68,7 +68,9 @@ class Settings(BaseSettings):
 
     # Agent defaults on publish
     agent_default_models: list[str] = Field(default_factory=lambda: ["agent-default", "agent-fast", "embed-default"])
-    # 0 = no budget. Tokens per budget period.
+    # 0 = no budget. US dollars per budget period.
+    agent_default_budget_usd: float = 0.0
+    # Deprecated: tokens at the old nominal $1 per million (used if budget_usd is 0).
     agent_default_token_budget: int = 0
     agent_default_budget_duration: str = "30d"
     agent_default_tpm: int = 0

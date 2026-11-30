@@ -1,4 +1,4 @@
-"""Gateway: model aliases, fallback chains, agent keys, budgets and spend."""
+"""Gateway: model aliases, fallback chains and recent calls."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit
-from ..adapters.litellm import GatewayError, spend_to_tokens, tokens_to_budget
+from ..adapters.litellm import GatewayError
 from ..auth import Principal, require_admin
 from ..config import Settings, get_settings
 from ..db import Agent, Alias, Model, get_session
@@ -30,15 +30,6 @@ class AliasIn(BaseModel):
     description: str = ""
     model_ids: list[str] = Field(default_factory=list)
     fallbacks: list[str] = Field(default_factory=list)
-
-
-class KeyLimitsIn(BaseModel):
-    token_budget: int | None = Field(default=None, ge=0)
-    budget_duration: str | None = Field(default=None, pattern=r"^\d+[smhd]$")
-    tpm_limit: int | None = Field(default=None, ge=0)
-    rpm_limit: int | None = Field(default=None, ge=0)
-    models: list[str] | None = None
-    blocked: bool | None = None
 
 
 def _alias_out(a: Alias, models: dict[str, Model], live: dict[str, int]) -> dict[str, Any]:
@@ -212,79 +203,7 @@ async def test_alias(
     }
 
 
-# ---------------------------------------------------------------- agent keys
-@router.get("/keys")
-async def keys(
-    session: AsyncSession = Depends(get_session), _: Principal = Depends(require_admin)
-) -> list[dict[str, Any]]:
-    agents = (await session.scalars(select(Agent).order_by(Agent.published_at.desc()))).all()
-    out = []
-    gw = adapters().gateway
-    for a in agents:
-        info: dict[str, Any] = {}
-        if a.key_token and a.status == "published":
-            try:
-                info = await gw.key_info(a.key_token)
-            except GatewayError:
-                info = {}
-        out.append(
-            {
-                "flow_id": a.flow_id,
-                "agent": a.name,
-                "owner": a.owner,
-                "workspace": a.workspace,
-                "status": a.status,
-                "key_alias": a.key_alias,
-                "models": a.models,
-                "tokens_used": spend_to_tokens(info.get("spend")),
-                "token_budget": a.token_budget,
-                "budget_duration": a.budget_duration,
-                "budget_resets_at": info.get("budget_reset_at"),
-                "tpm_limit": a.tpm_limit,
-                "rpm_limit": a.rpm_limit,
-                "blocked": bool(info.get("blocked")),
-                "published_at": a.published_at,
-            }
-        )
-    return out
-
-
-@router.patch("/keys/{flow_id}")
-async def update_key(
-    flow_id: str,
-    body: KeyLimitsIn,
-    session: AsyncSession = Depends(get_session),
-    who: Principal = Depends(require_admin),
-) -> dict[str, Any]:
-    agent = await session.get(Agent, flow_id)
-    if agent is None or not agent.key_token:
-        raise HTTPException(404, "This agent has no gateway key.")
-    update: dict[str, Any] = {"key": agent.key_token}
-    if body.token_budget is not None:
-        agent.token_budget = body.token_budget
-        update["max_budget"] = tokens_to_budget(body.token_budget)
-    if body.budget_duration is not None:
-        agent.budget_duration = body.budget_duration
-        update["budget_duration"] = body.budget_duration
-    if body.tpm_limit is not None:
-        agent.tpm_limit = body.tpm_limit
-        update["tpm_limit"] = body.tpm_limit or None
-    if body.rpm_limit is not None:
-        agent.rpm_limit = body.rpm_limit
-        update["rpm_limit"] = body.rpm_limit or None
-    if body.models is not None:
-        agent.models = body.models
-        update["models"] = body.models
-    if body.blocked is not None:
-        update["blocked"] = body.blocked
-    try:
-        await adapters().gateway.update_key(update)
-    except GatewayError as exc:
-        await audit.record(who.username, "gateway.key.update", agent.name, body.model_dump(exclude_none=True), "failed")
-        raise HTTPException(502, str(exc)) from exc
-    await session.commit()
-    await audit.record(who.username, "gateway.key.update", agent.name, body.model_dump(exclude_none=True))
-    return {"updated": flow_id}
+# Agent keys, user keys, budgets and limits: see routers/keys.py (/api/keys).
 
 
 @router.get("/spend")
@@ -310,6 +229,7 @@ async def spend(
             "model": r.get("model"),
             "key_alias": (r.get("metadata") or {}).get("user_api_key_alias"),
             "tokens": r.get("total_tokens"),
+            "spend_usd": r.get("spend"),
             "prompt_tokens": r.get("prompt_tokens"),
             "completion_tokens": r.get("completion_tokens"),
             "status": (r.get("metadata") or {}).get("status") or r.get("status"),

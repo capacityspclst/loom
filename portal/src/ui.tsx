@@ -61,10 +61,10 @@ export function Badge({ tone = "muted", children }: { tone?: Tone; children: Rea
 }
 
 export function statusTone(status: string): Tone {
-  if (["ready", "up", "published", "Running", "ok", "Serving"].includes(status)) return "ok";
+  if (["ready", "up", "published", "Running", "ok", "Serving", "active"].includes(status)) return "ok";
   if (["pulling", "deploying", "requested", "starting", "Pending"].includes(status)) return "info";
-  if (["stopped", "retired", "draft"].includes(status)) return "muted";
-  if (["failed", "down", "missing"].includes(status)) return "bad";
+  if (["stopped", "retired", "draft", "revoked", "retiring"].includes(status)) return "muted";
+  if (["failed", "down", "missing", "blocked", "expired"].includes(status)) return "bad";
   return "warn";
 }
 
@@ -191,4 +191,10 @@ export function Copy({ text, label = "Copy" }: { text: string; label?: string })
       {done ? "Copied" : label}
     </Button>
   );
+}
+
+export function usd(n: number | null | undefined): string {
+  if (n == null) return "n/a";
+  if (n > 0 && n < 0.01) return "<$0.01";
+  return `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

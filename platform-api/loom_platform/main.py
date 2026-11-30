@@ -18,7 +18,7 @@ from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
 from .gateway import reconcile, seed
 from .records import prepare_store
-from .routers import agents, discovery, gateway, health, misc, models, studio, users
+from .routers import agents, discovery, gateway, health, keys, misc, models, providers, studio, users
 
 log = logging.getLogger("loom")
 
@@ -30,6 +30,8 @@ async def _startup_sync() -> None:
     async with sessions()() as s:
         if await seed(s, settings.seed):
             log.info("loaded the starter model aliases from the chart")
+        if n := await keys.migrate_budgets(s):
+            log.info("converted %s agent token budget(s) to dollars", n)
     delay = 3
     while True:
         try:
@@ -54,6 +56,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(_startup_sync()),
         asyncio.create_task(models.track_deployments()),
         asyncio.create_task(studio.startup_apply()),
+        asyncio.create_task(keys.sweep_loop()),
     ]
     if settings.discovery_enabled:
         tasks += [asyncio.create_task(discovery.index_loop()), asyncio.create_task(discovery.retention_loop())]
@@ -85,6 +88,8 @@ def create_app() -> FastAPI:
         agents.router,
         studio.router,
         misc.router,
+        providers.router,
+        keys.router,
         discovery.router,
     ):
         app.include_router(r)
