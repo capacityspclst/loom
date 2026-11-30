@@ -13,6 +13,8 @@ dependencies = [
   "pyjwt[crypto]==2.10.1",
   "pydantic-settings==2.12.0",
   "cryptography==46.0.3",
+  # Form parsing for the mock SaaS token endpoints
+  "python-multipart==0.0.20",
 ]
 
 [project.optional-dependencies]

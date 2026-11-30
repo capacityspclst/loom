@@ -18,3 +18,9 @@ models:
   ollama:
     mode: host
     hostUrl: http://host.k3d.internal:11434
+
+# Mock Entra ID, ServiceNow, Workday and Salesforce with starter connections,
+# so the Connections page and the IT help desk template work out of the box.
+connectors:
+  mockSaas:
+    enabled: true

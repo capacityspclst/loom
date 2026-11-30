@@ -43,6 +43,7 @@ hosts:
   gateway: gateway # LiteLLM gateway (admin UI behind oauth2-proxy, /v1 API by key)
   traces: traces   # Langfuse (Keycloak SSO built in)
   console: console # Loom Admin Console (behind oauth2-proxy, platform admins)
+  connectors: connectors # Connector Hub MCP endpoint (Loom access token required)
 
 # Look and feel, shared by Studio and the admin console. The tokens live in
 # deploy/helm/loom/theme/loom-theme.css (Indigo Thread). To rebrand without
@@ -325,6 +326,27 @@ platform:
   resources:
     requests: { cpu: 50m, memory: 192Mi }
     limits: { memory: 512Mi }
+
+# ---------------------------------------------------------------------------
+# Connector Hub: governed connections to business systems (Entra ID,
+# ServiceNow, Workday, Salesforce, REST APIs, MCP servers). Admins set them up
+# on the console's Connections page. See docs/connectors/.
+# ---------------------------------------------------------------------------
+connectors:
+  enabled: true
+  replicas: 1
+  # Secret with values that connections reference as ${secret:<key>} (for
+  # example a ServiceNow password synced from Key Vault). Mounted read-only.
+  existingSecret: ""
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  # Stand-ins for Entra ID / Graph, ServiceNow, Workday and Salesforce, for
+  # demos before real tenants exist. With seedConnections, the console starts
+  # with one connection to each (first install only).
+  mockSaas:
+    enabled: false
+    seedConnections: true
 
 # ---------------------------------------------------------------------------
 # Tracing: Langfuse v3 (web + worker, ClickHouse, Valkey, S3-compatible storage)

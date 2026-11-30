@@ -28,7 +28,15 @@ from typing import Any
 
 import httpx
 
-REALM_MGMT_ROLES = ["manage-users", "view-users", "query-users", "query-groups", "view-realm"]
+REALM_MGMT_ROLES = [
+    "manage-users",
+    "view-users",
+    "query-users",
+    "query-groups",
+    "view-realm",
+    # Entra ID sign-in set up from the console (Connections page)
+    "manage-identity-providers",
+]
 
 
 def env(name: str, default: str | None = None) -> str:
@@ -245,7 +253,21 @@ def main() -> None:
             "loom_platform.main:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8080")), proxy_headers=True
         )
         return
-    sys.exit("usage: loom-platform bootstrap | serve")
+    if cmd == "connectors":
+        # The Connector Hub: the only Loom service that reaches business systems.
+        import uvicorn
+
+        uvicorn.run(
+            "loom_platform.main:hub_app", host="0.0.0.0", port=int(os.environ.get("PORT", "8080")), proxy_headers=True
+        )
+        return
+    if cmd == "mock-saas":
+        # Stand-ins for Entra ID / Graph, ServiceNow, Workday and Salesforce (demos, CI).
+        import uvicorn
+
+        uvicorn.run("loom_platform.mock_saas:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))
+        return
+    sys.exit("usage: loom-platform bootstrap | serve | connectors | mock-saas")
 
 
 if __name__ == "__main__":

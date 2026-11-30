@@ -8,6 +8,7 @@ groups under /workspaces.
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -151,6 +152,125 @@ class Keycloak:
 
     async def remove_from_group(self, user_id: str, group_id: str) -> None:
         await self._call("DELETE", f"/users/{user_id}/groups/{group_id}")
+
+    # ---- identity providers (Entra ID sign-in)
+    async def entra_status(self, alias: str) -> dict[str, Any]:
+        idp = await self._idp(alias)
+        if idp is None:
+            return {"configured": False, "alias": alias}
+        cfg = idp.get("config") or {}
+        tenant = cfg.get("issuer", "").split("login.microsoftonline.com/")[-1].split("/")[0]
+        mappers = await self._call("GET", f"/identity-provider/instances/{alias}/mappers") or []
+        groups = []
+        for m in mappers:
+            if m.get("identityProviderMapper") != "oidc-advanced-group-idp-mapper":
+                continue
+            try:
+                claims = json.loads((m.get("config") or {}).get("claims") or "[]")
+            except ValueError:
+                claims = []
+            gid = next((c.get("value") for c in claims if c.get("key") == "groups"), "")
+            groups.append({"entra_group_id": gid, "loom_group": (m.get("config") or {}).get("group", "").lstrip("/")})
+        return {
+            "configured": True,
+            "alias": alias,
+            "enabled": bool(idp.get("enabled")),
+            "display_name": idp.get("displayName") or "",
+            "tenant_id": tenant,
+            "client_id": cfg.get("clientId", ""),
+            "group_mappings": groups,
+            "redirect_uri_path": f"/realms/{self.realm}/broker/{alias}/endpoint",
+        }
+
+    async def _idp(self, alias: str) -> dict[str, Any] | None:
+        try:
+            return await self._call("GET", f"/identity-provider/instances/{alias}")
+        except IdentityError as exc:
+            if " 404 " in str(exc):
+                return None
+            raise
+
+    async def configure_entra(
+        self,
+        alias: str,
+        enabled: bool,
+        tenant_id: str,
+        client_id: str,
+        client_secret: str,
+        display_name: str,
+        group_mappings: list[tuple[str, str]],
+    ) -> dict[str, Any]:
+        """Create or update Entra ID as an OIDC identity provider, with the
+        same settings and mappers the chart's realm import uses."""
+        existing = await self._idp(alias)
+        if existing is None and not enabled:
+            return await self.entra_status(alias)
+        if existing is None and not client_secret:
+            raise IdentityError("Give the client secret (or reuse an Entra ID connection's app registration).")
+        base = f"https://login.microsoftonline.com/{tenant_id}"
+        rep = {
+            "alias": alias,
+            "displayName": display_name,
+            "providerId": "oidc",
+            "enabled": enabled,
+            "trustEmail": True,
+            "storeToken": False,
+            "firstBrokerLoginFlowAlias": "first broker login",
+            "syncMode": "FORCE",
+            "config": {
+                "issuer": f"{base}/v2.0",
+                "authorizationUrl": f"{base}/oauth2/v2.0/authorize",
+                "tokenUrl": f"{base}/oauth2/v2.0/token",
+                "jwksUrl": f"{base}/discovery/v2.0/keys",
+                "logoutUrl": f"{base}/oauth2/v2.0/logout",
+                "userInfoUrl": "https://graph.microsoft.com/oidc/userinfo",
+                "clientId": client_id,
+                # Keycloak keeps the stored secret when it gets its mask back.
+                "clientSecret": client_secret or "**********",
+                "clientAuthMethod": "client_secret_post",
+                "defaultScope": "openid profile email",
+                "validateSignature": "true",
+                "useJwksUrl": "true",
+                "pkceEnabled": "true",
+                "pkceMethod": "S256",
+                "syncMode": "FORCE",
+            },
+        }
+        if existing is None:
+            await self._call("POST", "/identity-provider/instances", json=rep)
+        else:
+            rep["internalId"] = existing.get("internalId")
+            await self._call("PUT", f"/identity-provider/instances/{alias}", json=rep)
+        # Mappers: email + one group mapper per mapping, replaced as a set.
+        current = await self._call("GET", f"/identity-provider/instances/{alias}/mappers") or []
+        for m in current:
+            if m.get("name", "").startswith(("group-", "email")):
+                await self._call("DELETE", f"/identity-provider/instances/{alias}/mappers/{m['id']}")
+        wanted = [
+            {
+                "name": "email",
+                "identityProviderAlias": alias,
+                "identityProviderMapper": "oidc-user-attribute-idp-mapper",
+                "config": {"claim": "email", "user.attribute": "email", "syncMode": "FORCE"},
+            }
+        ]
+        for i, (gid, group) in enumerate(group_mappings):
+            wanted.append(
+                {
+                    "name": f"group-{i}-{group.replace('/', '-')}",
+                    "identityProviderAlias": alias,
+                    "identityProviderMapper": "oidc-advanced-group-idp-mapper",
+                    "config": {
+                        "claims": json.dumps([{"key": "groups", "value": gid}]),
+                        "are.claim.values.regex": "false",
+                        "group": f"/{group}",
+                        "syncMode": "FORCE",
+                    },
+                }
+            )
+        for m in wanted:
+            await self._call("POST", f"/identity-provider/instances/{alias}/mappers", json=m)
+        return await self.entra_status(alias)
 
     async def ready(self) -> bool:
         await self._auth()

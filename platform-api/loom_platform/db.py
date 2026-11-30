@@ -201,6 +201,65 @@ class Setting(Base):
     number: Mapped[float] = mapped_column(Float, default=0.0)
 
 
+class Connection(Base):
+    """A configured connection to a business system (connectors/), with the
+    admin's rules for who may use it and how."""
+
+    __tablename__ = "connections"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    # Connector type: microsoft-graph | servicenow | workday | salesforce | rest | mcp
+    type: Mapped[str] = mapped_column(String(40))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Non-secret settings
+    config: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # Secret settings as an encrypted JSON object (never returned by the API)
+    secrets_encrypted: Mapped[str] = mapped_column(Text, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Actions agents may use. Writes also need allow_write.
+    enabled_actions: Mapped[list[Any]] = mapped_column(default=list)
+    allow_write: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Workspaces whose published agents may use it; empty = every workspace
+    workspaces: Mapped[list[Any]] = mapped_column(default=list)
+    # What draft (unpublished) flows may do: none | read | full
+    draft_access: Mapped[str] = mapped_column(String(10), default="read")
+    # Calls per minute across all agents; 0 = no limit
+    rate_limit: Mapped[int] = mapped_column(Integer, default=60)
+    # Tools discovered from an external MCP server
+    discovered: Mapped[list[Any]] = mapped_column(default=list)
+    # untested | ok | failed
+    status: Mapped[str] = mapped_column(String(20), default="untested")
+    status_detail: Mapped[str] = mapped_column(Text, default="")
+    tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ConnectorCall(Base):
+    """One action an agent or person ran through the Connector Hub. Records
+    who, what and the result, never the data that went in or out."""
+
+    __tablename__ = "connector_calls"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    connection_id: Mapped[str] = mapped_column(String(60), index=True)
+    action: Mapped[str] = mapped_column(String(100))
+    write: Mapped[bool] = mapped_column(Boolean, default=False)
+    # flow | mcp | console
+    via: Mapped[str] = mapped_column(String(20), default="flow")
+    caller: Mapped[str] = mapped_column(String(200), default="")
+    agent: Mapped[str] = mapped_column(String(300), default="")
+    workspace: Mapped[str] = mapped_column(String(200), default="")
+    # ok | failed | denied
+    outcome: Mapped[str] = mapped_column(String(20), default="ok")
+    status_code: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    # W3C trace id of the request that made the call (from traceparent)
+    trace_id: Mapped[str] = mapped_column(String(32), default="", index=True)
+
+
 # ---------------------------------------------------------------------------
 # Legal discovery: the system of record for prompts and responses
 # ---------------------------------------------------------------------------

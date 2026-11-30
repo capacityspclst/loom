@@ -18,7 +18,20 @@ from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
 from .gateway import reconcile, seed
 from .records import prepare_store
-from .routers import agents, discovery, gateway, health, keys, misc, models, providers, studio, users
+from .routers import (
+    agents,
+    connections,
+    discovery,
+    gateway,
+    health,
+    hub,
+    keys,
+    misc,
+    models,
+    providers,
+    studio,
+    users,
+)
 
 log = logging.getLogger("loom")
 
@@ -52,6 +65,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await create_schema()
     await prepare_store(settings.discovery_embedding_dims)
     set_adapters(Adapters.from_settings(settings))
+    async with sessions()() as s:
+        try:
+            if n := await connections.seed(s, settings, settings.connectors_seed):
+                log.info("created %s starter connections from the chart", n)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("starter connections not created: %s", exc)
     tasks = [
         asyncio.create_task(_startup_sync()),
         asyncio.create_task(models.track_deployments()),
@@ -91,8 +110,12 @@ def create_app() -> FastAPI:
         providers.router,
         keys.router,
         discovery.router,
+        connections.router,
     ):
         app.include_router(r)
+    if not get_settings().connector_hub_url:
+        # No separate Connector Hub (development, tests): serve its routes here.
+        app.include_router(hub.router)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
@@ -129,4 +152,46 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+@contextlib.asynccontextmanager
+async def hub_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    init_engine(settings.database_url)
+    await create_schema()
+    yield
+
+
+def create_hub_app() -> FastAPI:
+    """The Connector Hub: runs connector actions for Studio flows, MCP clients
+    and the console. It is the only Loom service that reaches business systems."""
+    root = logging.getLogger("loom")
+    if not root.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        root.addHandler(handler)
+        root.setLevel(logging.INFO)
+    app = FastAPI(
+        title="Loom Connector Hub", version=__version__, lifespan=hub_lifespan, docs_url=None, openapi_url=None
+    )
+    app.include_router(hub.router)
+
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+
+    return app
+
+
+def __getattr__(name: str) -> FastAPI:
+    # Built on first use so `loom-platform connectors` doesn't also build the API.
+    global app, hub_app
+    if name == "app":
+        app = create_app()
+        return app
+    if name == "hub_app":
+        hub_app = create_hub_app()
+        return hub_app
+    raise AttributeError(name)

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { api, type Me } from "./api";
 import Activity from "./pages/Activity";
+import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
 import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
@@ -9,7 +10,7 @@ import Studio from "./pages/Studio";
 import Users from "./pages/Users";
 import { Alert } from "./ui";
 
-type PageId = "health" | "models" | "gateway" | "studio" | "users" | "activity" | "discovery";
+type PageId = "health" | "models" | "gateway" | "studio" | "connections" | "users" | "activity" | "discovery";
 
 const icon = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -22,6 +23,7 @@ const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "models", label: "Models", icon: icon("M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4") },
   { id: "gateway", label: "Gateway", icon: icon("M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3") },
   { id: "studio", label: "Studio", icon: icon("M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z") },
+  { id: "connections", label: "Connections", icon: icon("M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5") },
   { id: "users", label: "Users", icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8") },
   { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z") },
   { id: "discovery", label: "Legal discovery", icon: icon("M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6l8-3zM10 11a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM13.5 12.5L16 15") },
@@ -122,6 +124,7 @@ export default function App() {
             {page === "models" && <Models />}
             {page === "gateway" && <Gateway />}
             {page === "studio" && <Studio />}
+            {page === "connections" && <Connections />}
             {page === "users" && <Users me={me} />}
             {page === "activity" && <Activity />}
             {page === "discovery" && <Discovery />}

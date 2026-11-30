@@ -94,6 +94,23 @@ class Settings(BaseSettings):
 
     console_dir: str = "/app/console"
 
+    # Connector Hub. Empty URL: the Platform API runs connector actions itself
+    # (development and tests). In the cluster the Hub is its own Deployment and
+    # the only Loom service allowed to reach business systems.
+    connector_hub_url: str = ""
+    # Mounted Secret with values that connections reference as ${secret:name}
+    connector_secret_dir: str = "/var/run/loom/connector-secrets"
+    # Where MCP clients reach the Hub (shown on the Connections page)
+    connectors_public_url: str = "http://connectors.loom.localtest.me"
+    # Keycloak identity provider alias for Entra ID sign-in (matches the chart)
+    connectors_entra_alias: str = "entra"
+    # Connections created once on first start (JSON list, same shape as
+    # POST /api/connections). The chart uses it for the demo connections to
+    # the mock systems.
+    connectors_seed: str = "[]"
+    # Public Keycloak URL, for the redirect URI shown in the Entra ID wizard
+    auth_public_url: str = "http://auth.loom.localtest.me"
+
 
 @lru_cache
 def get_settings() -> Settings:

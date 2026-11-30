@@ -114,6 +114,22 @@ jobs:
             sleep 10
           done
           kubectl -n loom logs deploy/loom-platform-api --tail=50; exit 1
+      - name: Connector Hub runs an action against the mock systems
+        run: |
+          kubectl -n loom logs deploy/loom-platform-api | grep "starter connections"
+          # Studio's view: what a draft flow may use, then one action, through the Hub.
+          kubectl -n loom exec deploy/loom-langflow -c langflow -- python -c '
+          import os, httpx
+          hub, h = os.environ["LOOM_CONNECTOR_HUB_URL"], {"X-Loom-Internal-Token": os.environ["LOOM_INTERNAL_TOKEN"]}
+          tools = httpx.get(f"{hub}/internal/connectors/tools", headers=h, timeout=30).json()
+          print([c["id"] for c in tools])
+          r = httpx.post(f"{hub}/internal/connectors/servicenow-demo/run", headers=h, timeout=60,
+                         json={"action": "search_knowledge", "args": {"query": "vpn"}, "flow_id": "ci"})
+          r.raise_for_status(); print(r.json()["result"]["result"][0]["number"])
+          '
+          # MCP clients need a Loom sign-in.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://connectors.loom.localtest.me/mcp)
+          echo "mcp -> $code"; [ "$code" = "401" ]
       - name: helm test (sign-in, builder, gateway, model call)
         run: helm test loom -n loom --logs --timeout 15m
       - name: Diagnostics
