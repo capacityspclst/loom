@@ -3,16 +3,31 @@ Copyright 2026 The Loom Authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-Loom installs and runs the following open source components as separate,
-unmodified container images. Each keeps its own licence:
+Loom's Helm chart installs the third-party software below as separate,
+unmodified container images. Each is licensed by its own authors under its
+own license, which is not changed by Loom's license.
 
-- Langflow, LiteLLM (open source features only), Langfuse (open source
-  features only), oauth2-proxy and Ollama: MIT
-- Keycloak, Open Policy Agent, vLLM, ClickHouse, SeaweedFS, Prometheus,
-  Alertmanager and the OpenTelemetry Collector: Apache-2.0
-- PostgreSQL with pgvector: PostgreSQL License
-- Valkey: BSD-3-Clause
-- Grafana, Loki and Tempo: AGPL-3.0, shipped unmodified
+  Langflow ................................ MIT
+  LiteLLM (open source parts only) ........ MIT
+  Langfuse (open source parts only) ....... MIT
+  Keycloak ................................ Apache-2.0
+  Open Policy Agent ....................... Apache-2.0
+  oauth2-proxy ............................ MIT
+  PostgreSQL / pgvector ................... PostgreSQL License
+  Valkey .................................. BSD-3-Clause
+  ClickHouse .............................. Apache-2.0
+  SeaweedFS ............................... Apache-2.0
+  Ollama .................................. MIT
+  vLLM .................................... Apache-2.0
+  OpenTelemetry Collector Contrib ......... Apache-2.0
+  Prometheus, Alertmanager ................ Apache-2.0
+  Grafana, Loki, Tempo .................... AGPL-3.0
+  AWS CLI ................................. Apache-2.0
+  curl .................................... curl License
 
-Loom does not include or enable the commercially licensed parts of LiteLLM
-(its enterprise directory) or Langfuse (its ee directories).
+Loom does not use, enable or redistribute code under the LiteLLM
+"enterprise/" directory or the Langfuse "ee/" directories, and sets no
+license key for either.
+
+The Platform API and the console bundle open source libraries under the MIT,
+BSD, Apache-2.0, PSF-2.0 and MPL-2.0 licenses. docs/licensing.md lists them.
