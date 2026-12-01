@@ -216,6 +216,8 @@ spec:
               value: {{ join "," .Values.keycloak.adminConsole.groups | quote }}
             - name: KC_ADMIN_CONSOLE_ROLES
               value: {{ join "," .Values.keycloak.adminConsole.roles | quote }}
+            - name: KC_REALM_DISPLAY_NAME
+              value: {{ .Values.theme.productName | quote }}
           resources:
             requests: { cpu: 20m, memory: 64Mi }
             limits: { memory: 256Mi }
