@@ -83,7 +83,7 @@
 {{- end }}
 {{- $realm := dict
   "realm" $kc.realm
-  "displayName" "Posterra"
+  "displayName" .Values.theme.productName
   "enabled" true
   "sslRequired" (ternary "external" "none" .Values.global.tls.enabled)
   "registrationAllowed" false

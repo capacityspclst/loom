@@ -15,7 +15,8 @@
    - the loom-compliance role and the loom-compliance-officers group for
      legal discovery (granted to named people, not to platform admins),
    - realm-management roles for the groups that use the Posterra realm's own
-     admin console with their Posterra sign-in (KC_ADMIN_CONSOLE_GROUPS/ROLES).
+     admin console with their Posterra sign-in (KC_ADMIN_CONSOLE_GROUPS/ROLES),
+   - the product name on the sign-in pages (KC_REALM_DISPLAY_NAME).
 3. Adds pgvector to the Platform API database (legal discovery topic search).
 The long-running API never holds the Keycloak bootstrap admin password.
 """
@@ -258,6 +259,15 @@ def ensure_keycloak() -> None:
             if missing:
                 kc.call("POST", f"/groups/{gid}/role-mappings/clients/{rm['id']}", json=missing)
                 print(f"gave the {name} group", ", ".join(r["name"] for r in missing), "(Keycloak admin console)")
+
+    # 6. The sign-in pages' product name. Keycloak imports the realm only once,
+    #    so an existing install keeps the name it was created with until now.
+    display = os.environ.get("KC_REALM_DISPLAY_NAME", "").strip()
+    if display:
+        realm = kc.call("GET", "") or {}
+        if realm.get("displayName") != display:
+            kc.call("PUT", "", json={"displayName": display})
+            print(f"set the sign-in pages' product name to {display}")
     print("Keycloak realm is up to date")
 
 

@@ -10,7 +10,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Changed
 
-- **Loom is now Posterra.** The product has a new name, offered by The Bayesian Group, because Atlassian owns the Loom trademark for software. The console, Studio, sign-in pages, Grafana and Langfuse, the docs and the GitHub repository (`capacityspclst/posterra`) use the new name. Internal names stay `loom` (Helm chart and release, namespace, Python package, `LOOM_*` settings, Keycloak realm, local hostnames), so upgrades need no step from you. (ADR-0021)
+- **Loom is now Posterra.** The product has a new name, offered by The Bayesian Group, because Atlassian owns the Loom trademark for software. The console, Studio, sign-in pages, Grafana and Langfuse, the docs and the GitHub repository (`capacityspclst/posterra`) use the new name. Internal names stay `loom` (Helm chart and release, namespace, Python package, `LOOM_*` settings, Keycloak realm, local hostnames), so upgrades need no step from you. An upgrade also renames the sign-in pages of an existing install, which Keycloak otherwise keeps from the first install. (ADR-0021)
 - Posterra is licensed under **Apache-2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE), [licensing](docs/licensing.md), ADR-0019).
 
 ### Added
