@@ -1,10 +1,10 @@
 # Service health and restarts
 
-The console's **Health** page shows every Loom service with its status, and lets platform admins restart one. It replaces running `kubectl get pods` and `kubectl rollout restart` by hand.
+The console's **Health** page shows every Posterra service with its status, and lets platform admins restart one. It replaces running `kubectl get pods` and `kubectl rollout restart` by hand.
 
 ## What the page shows
 
-One row per Deployment or StatefulSet of this Loom release (plus health targets that run outside the cluster, such as Ollama on the host):
+One row per Deployment or StatefulSet of this Posterra release (plus health targets that run outside the cluster, such as Ollama on the host):
 
 | Column | Where it comes from |
 |---|---|
@@ -14,7 +14,7 @@ One row per Deployment or StatefulSet of this Loom release (plus health targets 
 | Version, Memory, Restarts | Image tag, pod memory from metrics-server, container restart count |
 | Last restart | When it was last restarted from the console (or `kubectl rollout restart`) |
 
-**Details** lists the pods and the last Kubernetes events for the service (image pulls, back-offs, OOM kills, scheduling), so you can see why something is down before restarting it. **Open dashboards** goes to the Loom overview dashboard in Grafana when the observability stack is installed.
+**Details** lists the pods and the last Kubernetes events for the service (image pulls, back-offs, OOM kills, scheduling), so you can see why something is down before restarting it. **Open dashboards** goes to the Posterra overview dashboard in Grafana when the observability stack is installed.
 
 The page refreshes every 15 seconds, and every 3 seconds while a service is restarting.
 
@@ -26,7 +26,7 @@ Safeguards:
 
 - **Admins only.** The API requires the `loom-platform-admin` role.
 - **A reason is required** and is written to the audit log with the admin's name, the service and the outcome. Refused and failed restarts are audited too (`service.restart`, outcome `denied` or `failed`). The **Recent admin actions** card shows the latest ones, with the trace id of each request.
-- **Only this release's workloads**, in Loom's own namespace. Nothing else in the namespace or cluster can be restarted.
+- **Only this release's workloads**, in Posterra's own namespace. Nothing else in the namespace or cluster can be restarted.
 - **No double restarts.** A service that is already restarting, or was restarted less than a minute ago, is refused.
 - **Stopped services** (zero replicas) can't be restarted.
 - **Protected services.** List components to keep out of reach of the console:
@@ -46,7 +46,7 @@ Each restart is also an OpenTelemetry span (`loom.service.restart`) and an audit
 |---|---|
 | `GET /api/health` | Services (`services`), machine, pods, `recent_actions`, `service_actions` settings |
 | `GET /api/health/services/{name}/events` | Recent Kubernetes events for the workload and its pods |
-| `POST /api/health/services/{name}/restart` `{"reason": "..."}` | Rolling restart. 403 if protected or not part of Loom, 409 if stopped, already restarting or just restarted |
+| `POST /api/health/services/{name}/restart` `{"reason": "..."}` | Rolling restart. 403 if protected or not part of Posterra, 409 if stopped, already restarting or just restarted |
 
 `{name}` is the Deployment or StatefulSet name (the service's `id`).
 

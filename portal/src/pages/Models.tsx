@@ -52,7 +52,7 @@ export default function Models() {
     <>
       <PageHeader
         title="Models"
-        lead="The models Loom can use: local ones on your GPUs and frontier models from cloud providers. Builders never see these names, only the gateway aliases."
+        lead="The models Posterra can use: local ones on your GPUs and frontier models from cloud providers. Builders never see these names, only the gateway aliases."
         actions={
           tab === "local" && (
           <>
@@ -383,7 +383,7 @@ function AddModel({
         </div>
         {kind === "vllm-managed" && (
           <>
-            <Field label="Share of GPU memory" hint="0.3 = 30%. Leave room for the other models and Loom itself.">
+            <Field label="Share of GPU memory" hint="0.3 = 30%. Leave room for the other models and Posterra itself.">
               <input type="number" min="0.05" max="0.95" step="0.05" value={gpuShare} onChange={(e) => setGpuShare(e.target.value)} />
             </Field>
             <Field label="Context length (tokens)">

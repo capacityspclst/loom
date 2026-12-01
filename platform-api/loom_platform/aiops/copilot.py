@@ -1,6 +1,6 @@
-"""The AIOps copilot: a tool-calling loop over Loom's own records.
+"""The AIOps copilot: a tool-calling loop over Posterra's own records.
 
-The model (any chat alias on Loom's gateway, a local one by default if the
+The model (any chat alias on Posterra's gateway, a local one by default if the
 admin picks it) gets the question and read-only tools. It calls tools until it
 can answer, at most MAX_STEPS rounds. Every tool call and a short result are
 returned with the answer, so the admin sees the evidence. The copilot can
@@ -24,10 +24,10 @@ log = logging.getLogger("loom.copilot")
 MAX_STEPS = 6
 MAX_RESULT_CHARS = 12000
 
-SYSTEM = """You are Loom's AIOps copilot. Loom is the control plane for an organisation's AI use: a model gateway, \
+SYSTEM = """You are Posterra's AIOps copilot. Posterra is the control plane for an organisation's AI use: a model gateway, \
 keys and budgets, policies, a Connector Hub to business systems, an agent inventory and a legal record of calls.
 
-Answer the admin's question from Loom's own records, using the tools. Rules:
+Answer the admin's question from Posterra's own records, using the tools. Rules:
 - Call tools for facts. Never guess numbers; quote the numbers the tools return, in US dollars where it is money.
 - For "why did spend or errors change" questions, use explain_spend_change or failures first, then recent_changes.
 - Be brief: lead with the answer in one or two sentences, then up to five bullet points of evidence, \

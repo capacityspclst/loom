@@ -1,6 +1,6 @@
-"""Read-only tools the AIOps copilot uses to answer questions about Loom.
+"""Read-only tools the AIOps copilot uses to answer questions about Posterra.
 
-Each tool reads Loom's own records (the prompt record's metadata, the
+Each tool reads Posterra's own records (the prompt record's metadata, the
 Connector Hub call log, alerts, policy decisions, the audit log and the agent
 inventory) and returns a small JSON result. None of them reads prompt or
 response text, and none of them changes anything: the copilot can only
@@ -390,7 +390,7 @@ TOOLS: dict[str, tuple[Tool, str, dict[str, Any]]] = {
         "refused, and trace ids of recent failed actions.",
         {"days": DAYS},
     ),
-    "recent_alerts": (recent_alerts, "Alerts Loom raised (firing and resolved).", {"days": DAYS}),
+    "recent_alerts": (recent_alerts, "Alerts Posterra raised (firing and resolved).", {"days": DAYS}),
     "recent_changes": (
         recent_changes,
         "Admin changes from the audit log: aliases, keys, policies, models, connections, agents.",

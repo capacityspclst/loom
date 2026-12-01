@@ -1,4 +1,4 @@
-"""Loom Platform API: the backend of the Loom Admin Console and of publishing."""
+"""Posterra Platform API: the backend of the Posterra Admin Console and of publishing."""
 
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     telemetry.setup("loom-platform-api", get_settings().telemetry_salt or get_settings().internal_token)
     app = FastAPI(
-        title="Loom Platform API",
+        title="Posterra Platform API",
         version=__version__,
         lifespan=lifespan,
         docs_url="/api/docs",
@@ -187,10 +187,10 @@ async def hub_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_hub_app() -> FastAPI:
     """The Connector Hub: runs connector actions for Studio flows, MCP clients
-    and the console. It is the only Loom service that reaches business systems."""
+    and the console. It is the only Posterra service that reaches business systems."""
     telemetry.setup("loom-connector-hub", get_settings().telemetry_salt or get_settings().internal_token)
     app = FastAPI(
-        title="Loom Connector Hub", version=__version__, lifespan=hub_lifespan, docs_url=None, openapi_url=None
+        title="Posterra Connector Hub", version=__version__, lifespan=hub_lifespan, docs_url=None, openapi_url=None
     )
     app.include_router(hub.router)
     telemetry.instrument_app(app)

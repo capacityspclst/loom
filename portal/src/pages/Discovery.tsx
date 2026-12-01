@@ -344,7 +344,7 @@ function SearchTab({ matter, ready, maxExport, onChange }: { matter: string; rea
             <Field label="People" hint="Usernames, separated by commas">
               <input value={f.users} onChange={set("users")} list="disc-users" placeholder="alice, bob" />
             </Field>
-            <Field label="Keys" hint="Key name, Loom key id or LiteLLM key hash">
+            <Field label="Keys" hint="Key name, Posterra key id or LiteLLM key hash">
               <input value={f.keys} onChange={set("keys")} list="disc-keys" />
             </Field>
             <Field label="Agents" hint="Agent name or id">
@@ -542,7 +542,7 @@ function RecordModal({ id, matter, onClose, onChange }: { id: string; matter: st
                 [
                   ["When", new Date(r.received_at).toLocaleString()],
                   ["Person", r.user || "unknown"],
-                  ["Key", `${r.key_alias}${r.loom_key_id ? ` (Loom key ${r.loom_key_id})` : ""}${r.key_owner_type ? `, ${r.key_owner_type} key` : ""}`],
+                  ["Key", `${r.key_alias}${r.loom_key_id ? ` (Posterra key ${r.loom_key_id})` : ""}${r.key_owner_type ? `, ${r.key_owner_type} key` : ""}`],
                   ["Agent", r.agent_name ? `${r.agent_name} (${r.agent_id})` : r.agent_id || "none"],
                   ["Workspace", r.workspace || "none"],
                   ["Model", `${r.model_alias} → ${r.model}${r.provider ? ` (${r.provider})` : ""}`],
@@ -831,7 +831,7 @@ function ExportsTab() {
         )}
       </Card>
       <Card title="Check an export">
-        <p className="small">Paste manifest.json and manifest.sig from an export to confirm it was produced by this Loom and hasn't been changed.</p>
+        <p className="small">Paste manifest.json and manifest.sig from an export to confirm it was produced by this Posterra and hasn't been changed.</p>
         <div className="form-grid">
           <div className="full">
             <Field label="manifest.json">
@@ -854,7 +854,7 @@ function ExportsTab() {
               ? `Genuine and unchanged: export ${check.export_id} by ${check.exported_by}.`
               : check.signature_ok
                 ? "The signature is valid but this manifest isn't in the export register."
-                : "The signature doesn't match. The manifest was changed or didn't come from this Loom."}
+                : "The signature doesn't match. The manifest was changed or didn't come from this Posterra."}
           </Alert>
         )}
       </Card>

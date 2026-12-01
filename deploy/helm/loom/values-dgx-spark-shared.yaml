@@ -1,7 +1,7 @@
 # DGX Spark with a GPU that is already in use (apply on top of values-personal.yaml).
 #
 # For a Spark that already runs a vLLM server in Docker and has no room for
-# Loom's own GPU models. Loom runs on k3d (no sudo) and its gateway calls the
+# Posterra's own GPU models. Posterra runs on k3d (no sudo) and its gateway calls the
 # existing vLLM instead of starting another one:
 #
 #   PROFILE=dgx-spark-shared K3D_NETWORK=<vllm's docker network> \

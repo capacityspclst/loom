@@ -221,7 +221,7 @@ async def list_models(_: Principal = Depends(require_admin)) -> dict[str, Any]:
                 "error": live.get("error", ""),
                 "version": live.get("version", ""),
                 "models": models,
-                # Models the server has that Loom does not track yet (can be added in one click).
+                # Models the server has that Posterra does not track yet (can be added in one click).
                 "untracked": sorted(
                     n
                     for n in live["models"]
@@ -253,7 +253,7 @@ async def remove_server(server_id: str, who: Principal = Depends(require_admin))
         if server.kind == "vllm-managed":
             raise HTTPException(400, "The managed vLLM server is built in. Remove its models instead.")
         if server.models:
-            raise HTTPException(409, "Remove this server's models from Loom first.")
+            raise HTTPException(409, "Remove this server's models from Posterra first.")
         await s.delete(server)
         await s.commit()
     await audit.record(who.username, "models.server.remove", server.name)
@@ -281,7 +281,7 @@ async def add_model(
         )
         if server.kind == "vllm-managed":
             if not adapters().kube.available:
-                raise HTTPException(400, "Loom is not running in Kubernetes, so it cannot deploy vLLM models here.")
+                raise HTTPException(400, "Posterra is not running in Kubernetes, so it cannot deploy vLLM models here.")
             model.settings = {
                 k: v
                 for k, v in body.model_dump().items()
@@ -370,7 +370,7 @@ async def model_action(model_id: str, action: str, who: Principal = Depends(requ
         async with sessions()() as s:
             await reconcile(s, adapters().gateway)
     else:
-        raise HTTPException(400, "This model cannot be started or stopped from Loom.")
+        raise HTTPException(400, "This model cannot be started or stopped from Posterra.")
     await audit.record(who.username, f"models.{action}", source)
     return {"id": model_id, "action": action}
 
@@ -397,7 +397,7 @@ async def remove_model(model_id: str, who: Principal = Depends(require_admin)) -
             await adapters().kube.delete("Service", deployment)
     except Exception as exc:  # noqa: BLE001
         await audit.record(who.username, "models.remove", name, {"error": str(exc)}, "failed")
-        raise HTTPException(502, f"Removed from Loom, but the server did not delete it: {exc}") from exc
+        raise HTTPException(502, f"Removed from Posterra, but the server did not delete it: {exc}") from exc
     await audit.record(who.username, "models.remove", name, {"server_kind": kind})
     return {"deleted": model_id}
 

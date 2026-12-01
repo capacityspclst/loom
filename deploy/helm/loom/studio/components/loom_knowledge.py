@@ -77,7 +77,7 @@ def _keyword_score(query: str, text: str) -> float:
 
 
 class LoomKnowledgeComponent(Component):
-    display_name = "Loom Knowledge"
+    display_name = "Posterra Knowledge"
     description = (
         "Search your documents. Connect files (for example from Read File), then let an agent use it as a tool "
         "or pass it a question."
@@ -110,7 +110,7 @@ class LoomKnowledgeComponent(Component):
         DropdownInput(
             name="embedding_model",
             display_name="Embedding model",
-            info="Used to find passages by meaning. If it isn't available, Loom falls back to keyword search.",
+            info="Used to find passages by meaning. If it isn't available, Posterra falls back to keyword search.",
             options=["embed-default"],
             value="embed-default",
             refresh_button=True,

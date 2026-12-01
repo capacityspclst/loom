@@ -1,1 +1,1 @@
-"""Connector Hub: governed connections from Loom agents to business systems."""
+"""Connector Hub: governed connections from Posterra agents to business systems."""

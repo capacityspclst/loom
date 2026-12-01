@@ -121,7 +121,7 @@ async def update_incident(ctx: ActionContext, a: dict[str, Any]) -> Any:
         body["state"] = state
         if state == "6":
             body.setdefault("close_code", "Solution provided")
-            body.setdefault("close_notes", a.get("work_notes") or a.get("comments") or "Resolved by a Loom agent.")
+            body.setdefault("close_notes", a.get("work_notes") or a.get("comments") or "Resolved by a Posterra agent.")
     if not body:
         raise ConnectorError("Say what to change: work notes, comments or state.")
     out = await _call(

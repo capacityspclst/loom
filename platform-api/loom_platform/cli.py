@@ -8,14 +8,14 @@
    on first start, so additions are applied here, idempotently, with the
    Keycloak bootstrap admin:
    - the loom-platform-api client and its service account, limited to user
-     and group management in the Loom realm,
+     and group management in the Posterra realm,
    - the console's sign-in callback on the loom-oauth2-proxy client,
    - the 'basic' client scope (access tokens carry 'sub'),
    - the /workspaces parent group,
    - the loom-compliance role and the loom-compliance-officers group for
      legal discovery (granted to named people, not to platform admins),
-   - realm-management roles for the groups that use the Loom realm's own
-     admin console with their Loom sign-in (KC_ADMIN_CONSOLE_GROUPS/ROLES).
+   - realm-management roles for the groups that use the Posterra realm's own
+     admin console with their Posterra sign-in (KC_ADMIN_CONSOLE_GROUPS/ROLES).
 3. Adds pgvector to the Platform API database (legal discovery topic search).
 The long-running API never holds the Keycloak bootstrap admin password.
 """
@@ -155,7 +155,7 @@ def ensure_keycloak() -> None:
     existing = kc.client("loom-platform-api")
     body = {
         "clientId": "loom-platform-api",
-        "name": "Loom Platform API",
+        "name": "Posterra Platform API",
         "enabled": True,
         "protocol": "openid-connect",
         "publicClient": False,
@@ -240,7 +240,7 @@ def ensure_keycloak() -> None:
             kc.call("POST", f"/groups/{gid}/role-mappings/realm", json=[role_rep])
             print(f"gave the {group} group the {role} role")
 
-    # 5. Keycloak's admin console with the Loom sign-in: the Loom realm's own
+    # 5. Keycloak's admin console with the Posterra sign-in: the Posterra realm's own
     #    console (/admin/<realm>/console/) admits users holding
     #    realm-management roles. Adds only; kcadmin stays the break-glass.
     console_groups = [g for g in os.environ.get("KC_ADMIN_CONSOLE_GROUPS", "").split(",") if g.strip()]
@@ -277,7 +277,7 @@ def main() -> None:
         )
         return
     if cmd == "connectors":
-        # The Connector Hub: the only Loom service that reaches business systems.
+        # The Connector Hub: the only Posterra service that reaches business systems.
         import uvicorn
 
         uvicorn.run(

@@ -1,16 +1,16 @@
-"""AI usage: everything people and apps spend on AI, through Loom or not.
+"""AI usage: everything people and apps spend on AI, through Posterra or not.
 
-Admins add *sources* of usage outside the Loom gateway:
+Admins add *sources* of usage outside the Posterra gateway:
 
-- **openai / anthropic**: Loom pulls the organisation's usage and cost reports
+- **openai / anthropic**: Posterra pulls the organisation's usage and cost reports
   with an admin key (hourly, and on demand), which shows API keys bought
-  outside Loom;
+  outside Posterra;
 - **otlp**: another gateway or app sends OpenTelemetry GenAI spans to
   /ingest/usage/<source>/v1/traces with the source's ingest token;
 - **csv**: usage exports from any other gateway or billing console.
 
-The overview compares them with Loom's own record of gateway calls and shows
-the share of AI use and spend that goes through Loom.
+The overview compares them with Posterra's own record of gateway calls and shows
+the share of AI use and spend that goes through Posterra.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ class SourceIn(BaseModel):
     base_url: str = Field(default="", max_length=500)
     # The provider these spans or rows are for, when they don't say (otlp, csv)
     provider: str = Field(default="", max_length=100)
-    # This organisation also holds the key Loom's gateway uses (pull sources)
+    # This organisation also holds the key Posterra's gateway uses (pull sources)
     includes_loom: bool = False
 
 
@@ -167,7 +167,7 @@ async def create_source(
     token = ""
     if body.kind in PULL_KINDS:
         if not body.admin_key.strip():
-            raise HTTPException(400, "Add the organisation's admin key, so Loom can read its usage.")
+            raise HTTPException(400, "Add the organisation's admin key, so Posterra can read its usage.")
         s.secret_encrypted = encrypt(settings.encryption_key, body.admin_key.strip())
         s.secret_hint = _hint(body.admin_key.strip())
     if body.kind == "otlp":

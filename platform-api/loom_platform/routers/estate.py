@@ -3,8 +3,8 @@
 - Scan an Entra ID connection (enterprise apps, consent grants, sign-ins).
   The scan runs in the Connector Hub, like every call to a business system.
 - Import a proxy, firewall or DNS log export.
-- Decide per app. *Onboard* issues a Loom gateway key and shows the steps that
-  point the tool at Loom, so its use gets budgets, policy and the legal record.
+- Decide per app. *Onboard* issues a Posterra gateway key and shows the steps that
+  point the tool at Posterra, so its use gets budgets, policy and the legal record.
   *Block* can also turn off the app's sign-in in Entra ID.
 
 Every decision is in the audit log. People's names stay in the console; the
@@ -264,7 +264,7 @@ async def decide(
     app = await _app(session, app_id)
     before = app.status
     if body.status == "onboarded" and not app.key_id:
-        raise HTTPException(400, "Onboard an app with Onboard, which issues its Loom key.")
+        raise HTTPException(400, "Onboard an app with Onboard, which issues its Posterra key.")
     if body.status is not None and body.status != app.status:
         app.status, app.decided_by, app.decided_at = body.status, who.username, now()
     if body.owner is not None:
@@ -359,14 +359,14 @@ async def onboard(
     known = catalog.get(app_id)
     if known is None or known.onboard != "gateway":
         raise HTTPException(
-            400, f"{app.name} runs on its own service, so Loom can't carry its traffic. Sanction or block it instead."
+            400, f"{app.name} runs on its own service, so Posterra can't carry its traffic. Sanction or block it instead."
         )
     issued = await keys_router.issue_key(
         keys_router.KeyIn(
             owner_type=body.owner_type,
             owner=body.owner,
             name=f"{app.name} (onboarded)"[:80],
-            description=f"Onboarded from the AI estate page: {app.name} now goes through Loom.",
+            description=f"Onboarded from the AI estate page: {app.name} now goes through Posterra.",
             workspace=body.workspace,
             models=body.models,
             budget_usd=body.budget_usd,
@@ -407,5 +407,5 @@ async def app_steps(
     view = store.view(app, await _uses(session, app_id))
     known = catalog.get(app_id)
     if known and known.onboard == "gateway":
-        return {"onboard": True, "steps": setup.steps(known.setup, settings.gateway_public_url, "<your Loom key>", [])}
+        return {"onboard": True, "steps": setup.steps(known.setup, settings.gateway_public_url, "<your Posterra key>", [])}
     return {"onboard": False, "steps": setup.sanction_steps(view)}

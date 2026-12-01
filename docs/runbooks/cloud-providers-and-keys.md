@@ -1,6 +1,6 @@
 # Cloud providers and key management
 
-How an admin connects a frontier or cloud LLM provider and manages gateway keys, all from the Loom Admin Console. Design: [ADR-0007](../adr/0007-cloud-providers-and-key-management.md).
+How an admin connects a frontier or cloud LLM provider and manages gateway keys, all from the Posterra Admin Console. Design: [ADR-0007](../adr/0007-cloud-providers-and-key-management.md).
 
 ## Connect a provider
 
@@ -17,8 +17,8 @@ How an admin connects a frontier or cloud LLM provider and manages gateway keys,
    | Databricks | Serving endpoints URL (`https://<workspace>.cloud.databricks.com/serving-endpoints`) and an access token |
    | OpenAI-compatible | Base URL ending in `/v1`, plus an API key if it needs one |
 
-4. Click **Test connection**. Loom checks the sign-in and, if you name a model, makes one real call through the gateway. Then click **Connect**.
-5. **Add models.** Loom lists the models your account can use, or suggests some for Bedrock, Vertex and Azure, where you can also type any model id. Tick the models you want and give each an **alias**:
+4. Click **Test connection**. Posterra checks the sign-in and, if you name a model, makes one real call through the gateway. Then click **Connect**.
+5. **Add models.** Posterra lists the models your account can use, or suggests some for Bedrock, Vertex and Azure, where you can also type any model id. Tick the models you want and give each an **alias**:
    - a new name, for example `agent-frontier`, creates that alias;
    - an existing alias, for example `agent-reasoning`, adds the model to it, so requests are load balanced across its models.
 6. On **Gateway → Aliases and fallbacks**, set fallbacks. For example, `agent-reasoning` can use Claude and fall back to `agent-default` on the local GPU. Click **Test** to send one request.

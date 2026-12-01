@@ -1,6 +1,6 @@
-# Loom theme
+# Posterra theme
 
-The chart ships the Loom look as plain files, so a rebrand is a file swap and
+The chart ships the Posterra look as plain files, so a rebrand is a file swap and
 needs no rebuild.
 
 | File | Used by | Change it to rebrand? |

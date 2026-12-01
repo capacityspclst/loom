@@ -82,7 +82,7 @@ def client() -> httpx.AsyncClient:
 def connector_of(conn: Connection) -> Connector:
     c = catalog.get(conn.type)
     if c is None:
-        raise ConnectorError(f"Loom has no {conn.type} connector.")
+        raise ConnectorError(f"Posterra has no {conn.type} connector.")
     return c
 
 
@@ -116,7 +116,7 @@ def split_settings(conn_type: str, values: dict[str, Any]) -> tuple[dict[str, An
     """Separate a form's values into plain settings and secrets."""
     c = catalog.get(conn_type)
     if c is None:
-        raise ConnectorError(f"Loom has no {conn_type} connector.")
+        raise ConnectorError(f"Posterra has no {conn_type} connector.")
     secret_names = {s.name for s in c.settings if s.secret}
     known = {s.name for s in c.settings}
     config, secrets = {}, {}
@@ -233,7 +233,7 @@ async def _decide_here(session: AsyncSession, body: dict[str, Any]) -> dict[str,
 async def enforce_policies(
     session: AsyncSession, conn: Connection, action: Action, caller: Caller, args: dict[str, Any]
 ) -> None:
-    """Ask Loom's policies about this action; raise Denied if an enforced one says no.
+    """Ask Posterra's policies about this action; raise Denied if an enforced one says no.
     The Hub in its own pod asks the Platform API (where OPA runs); otherwise it
     decides in-process."""
     settings = get_settings()
@@ -247,10 +247,10 @@ async def enforce_policies(
         if settings.policy_fail_open:
             log.warning("policy check unavailable (%s); running the action", exc.__class__.__name__)
             return
-        raise Denied("Loom's policy check is unavailable. Try again shortly.", 503) from exc
+        raise Denied("Posterra's policy check is unavailable. Try again shortly.", 503) from exc
     if verdict.get("action") == "deny":
-        reasons = "; ".join(verdict.get("reasons") or []) or "a Loom policy"
-        raise Denied(f"Blocked by Loom policy: {reasons}", 403)
+        reasons = "; ".join(verdict.get("reasons") or []) or "a Posterra policy"
+        raise Denied(f"Blocked by Posterra policy: {reasons}", 403)
 
 
 def inventory_ids(caller: Caller) -> list[str]:
@@ -278,7 +278,7 @@ async def switched_off(session: AsyncSession, caller: Caller) -> None:
     ).first()
     if row is not None:
         why = "switched off" if row.killed else "frozen because its owner has left"
-        raise Denied(f"{row.name} is {why} in Loom's agent inventory. Ask your admin.", 403)
+        raise Denied(f"{row.name} is {why} in Posterra's agent inventory. Ask your admin.", 403)
 
 
 def _rate(conn: Connection) -> None:

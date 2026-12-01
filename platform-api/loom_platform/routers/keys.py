@@ -8,9 +8,9 @@ actions, except revoke: retiring the agent does that.
 Built only on LiteLLM's open source API (key generate/update/delete/list,
 teams, spend logs). Two features LiteLLM keeps for its enterprise edition are
 done here instead:
-  - rotation (/key/regenerate): Loom issues a replacement with the same
+  - rotation (/key/regenerate): Posterra issues a replacement with the same
     settings and deletes the old key after an optional grace period;
-  - audit log: every action is written to the Loom audit log.
+  - audit log: every action is written to the Posterra audit log.
 """
 
 from __future__ import annotations
@@ -284,7 +284,7 @@ async def issue_key(
         except IdentityError:
             users = None  # Keycloak unreachable: don't block issuing
         if users is not None and not any(u.get("username") == owner for u in users):
-            raise HTTPException(404, f"There is no Loom user called {owner}.")
+            raise HTTPException(404, f"There is no Posterra user called {owner}.")
     workspace = owner if body.owner_type == "workspace" else body.workspace.strip()
     k = ApiKey(
         id=new_id(),

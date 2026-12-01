@@ -1,20 +1,20 @@
 /*
- * Loom Studio brand layer. Runs after Langflow's app has loaded and keeps
+ * Posterra Studio brand layer. Runs after Langflow's app has loaded and keeps
  * re-applying as the single-page app re-renders:
- *  - the Loom mark and wordmark in the header,
- *  - Loom's voice for the words a builder sees most (theme README),
+ *  - the Posterra mark and wordmark in the header,
+ *  - Posterra's voice for the words a builder sees most (theme README),
  *  - no links to Langflow's GitHub and Discord,
- *  - "Sign out" ends the Loom session (oauth2-proxy), not only Langflow's,
- *  - a Publish button that publishes the open agent through the Loom
+ *  - "Sign out" ends the Posterra session (oauth2-proxy), not only Langflow's,
+ *  - a Publish button that publishes the open agent through the Posterra
  *    platform (its own gateway key, endpoint and embed code),
  *  - an "Admin console" link in the header for platform admins (and
- *    compliance officers), back to the Loom console.
+ *    compliance officers), back to the Posterra console.
  * No colors here: styling lives in loom-theme.css and studio.css.
  */
 (function () {
   "use strict";
 
-  var PRODUCT = "Loom Studio";
+  var PRODUCT = "Posterra Studio";
   var COPY = [
     ["Welcome to Langflow", "Let's build your first agent"],
     ["Your new favorite way to ship Agents", "Pick what it should help with and we'll set up the pieces."],
@@ -33,7 +33,7 @@
   ];
   // Clickable items hidden by their visible text (upstream community links).
   var HIDE_TEXT = ["Star repo for updates", "Join the community", "New Custom Component"];
-  // Same-origin path to the Loom Platform API (routed by the Studio proxy).
+  // Same-origin path to the Posterra Platform API (routed by the Studio proxy).
   var API = "/loom-api";
 
   function markUrl() {
@@ -272,7 +272,7 @@
           }
         })
         .catch(function () {
-          /* Loom platform not reachable: keep the plain button */
+          /* Posterra platform not reachable: keep the plain button */
         });
     }
   }
@@ -285,7 +285,7 @@
       schedule();
     })
     .catch(function () {
-      /* Loom platform not reachable: no console link */
+      /* Posterra platform not reachable: no console link */
     });
 
   function consoleLink() {
@@ -294,7 +294,7 @@
     if (!right || right.querySelector(".loom-console-link")) return;
     var a = el("a", "loom-btn loom-btn-ghost loom-console-link", "Admin console");
     a.href = me.console_url;
-    a.title = "Back to the Loom admin console";
+    a.title = "Back to the Posterra admin console";
     right.insertBefore(a, right.firstChild);
   }
 

@@ -226,7 +226,7 @@ async def _recent_actions(session: AsyncSession, limit: int = 15) -> list[dict[s
 async def _workload(name: str) -> dict[str, Any]:
     kube = adapters().kube
     if not kube.available:
-        raise HTTPException(409, "Loom isn't running in Kubernetes, so services can't be managed here.")
+        raise HTTPException(409, "Posterra isn't running in Kubernetes, so services can't be managed here.")
     deps, sts = await asyncio.gather(kube.deployments(), kube.statefulsets())
     for kind, items in (("Deployment", deps), ("StatefulSet", sts)):
         for w in items:

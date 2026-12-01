@@ -1,8 +1,8 @@
 """Studio catalog: which components and templates builders see.
 
-Loom keeps the approved list (desired state) and writes it into Langflow's own
+Posterra keeps the approved list (desired state) and writes it into Langflow's own
 catalog policy, which hides blocked components from the sidebar and refuses
-to run flows that use them. Loom components are always approved. The
+to run flows that use them. Posterra components are always approved. The
 built-in model pickers only offer the gateway (the OpenAI-compatible
 provider), so every model call goes through the gateway.
 """
@@ -39,7 +39,7 @@ DEFAULT_CATALOG: dict[str, list[str]] = {
         "ChatOutput",
         "TextInput",
         "TextOutput",
-        # Agents and prompts (models come from Loom Model)
+        # Agents and prompts (models come from Posterra Model)
         "Agent",
         "Prompt Template",
         "Memory",
@@ -142,7 +142,7 @@ async def startup_apply() -> None:
     while True:
         try:
             async with sessions()() as s:
-                result = await apply(await desired(s, get_settings()), "Loom approved catalog (startup)")
+                result = await apply(await desired(s, get_settings()), "Posterra approved catalog (startup)")
             log.info("studio catalog applied: %s", result)
             return
         except Exception as exc:  # noqa: BLE001
@@ -215,7 +215,7 @@ async def put_catalog(
         "templates": catalog["templates"],
     }
     try:
-        result = await apply(catalog, f"Changed in Loom Admin by {who.username}")
+        result = await apply(catalog, f"Changed in Posterra Admin by {who.username}")
     except BuilderError as exc:
         await audit.record(who.username, "studio.catalog", "Studio catalog", {**detail, "error": str(exc)}, "failed")
         raise HTTPException(502, f"Saved, but Studio didn't take it yet: {exc}") from exc

@@ -1,4 +1,4 @@
-# Single-node local cluster for Loom (k3d = k3s in Docker).
+# Single-node local cluster for Posterra (k3d = k3s in Docker).
 # Used by bootstrap.sh; can also be used directly:
 #   k3d cluster create --config deploy/local/k3d-cluster.yaml
 apiVersion: k3d.io/v1alpha5

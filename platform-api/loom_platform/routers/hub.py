@@ -1,11 +1,11 @@
 """Connector Hub endpoints.
 
-- /internal/connectors/*  Loom Connector components inside Studio (shared
+- /internal/connectors/*  Posterra Connector components inside Studio (shared
   internal token). The flow id decides the rules: a published agent uses its
   workspace, a draft gets the connection's draft access.
 - /internal/hub/*         The Platform API asking the Hub to test a
   connection or try an action for an admin.
-- /mcp, /mcp/<id>         MCP clients, signed in with a Loom (Keycloak) token.
+- /mcp, /mcp/<id>         MCP clients, signed in with a Posterra (Keycloak) token.
 """
 
 from __future__ import annotations
@@ -245,7 +245,7 @@ async def _mcp(
             session, conn, tool[2].name, args, caller, settings.encryption_key, settings.connector_secret_dir
         )
 
-    name = f"Loom · {conn_id}" if conn_id else "Loom connections"
+    name = f"Posterra · {conn_id}" if conn_id else "Posterra connections"
     if isinstance(message, list):
         replies = [r for m in message if (r := await mcp_server.handle(m, tools, call, name))]
         return JSONResponse(replies) if replies else Response(status_code=202)

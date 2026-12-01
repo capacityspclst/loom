@@ -254,7 +254,7 @@ async def append(session: AsyncSession, events: Sequence[dict[str, Any]]) -> lis
 @dataclass
 class Criteria:
     users: list[str] = field(default_factory=list)
-    keys: list[str] = field(default_factory=list)  # alias, LiteLLM hash or Loom key id
+    keys: list[str] = field(default_factory=list)  # alias, LiteLLM hash or Posterra key id
     agents: list[str] = field(default_factory=list)  # flow id or agent name
     workspaces: list[str] = field(default_factory=list)
     models: list[str] = field(default_factory=list)

@@ -1,6 +1,6 @@
 # Connections
 
-Admins connect Loom to business systems once, on the console's **Connections** page. Builders then use the approved actions as tools in Studio, through the **Loom Connector** component. Any MCP client can use them too. The **Connector Hub** runs every call: it checks the connection's rules and records who did what. See [ADR-0008](../adr/0008-connector-hub.md).
+Admins connect Posterra to business systems once, on the console's **Connections** page. Builders then use the approved actions as tools in Studio, through the **Posterra Connector** component. Any MCP client can use them too. The **Connector Hub** runs every call: it checks the connection's rules and records who did what. See [ADR-0008](../adr/0008-connector-hub.md).
 
 | Connector | What agents can do | Sign-in | Setup |
 |---|---|---|---|
@@ -24,11 +24,11 @@ Every call shows on the **Calls** tab with the agent, the person, the action, th
 
 ## Try it without real systems
 
-The `personal` and DGX Spark profiles run a mock of Entra ID, ServiceNow, Workday and Salesforce, plus a small MCP server (`connectors.mockSaas.enabled`). On first install they create a demo connection to each one. In Studio, start from the **IT help desk** template and pick *ServiceNow (demo)* and *Entra ID (demo)* in the two Loom Connector nodes. Turn `connectors.mockSaas.enabled` off before connecting real systems.
+The `personal` and DGX Spark profiles run a mock of Entra ID, ServiceNow, Workday and Salesforce, plus a small MCP server (`connectors.mockSaas.enabled`). On first install they create a demo connection to each one. In Studio, start from the **IT help desk** template and pick *ServiceNow (demo)* and *Entra ID (demo)* in the two Posterra Connector nodes. Turn `connectors.mockSaas.enabled` off before connecting real systems.
 
 ## Use the connections from an MCP client
 
 - One connection: `http://connectors.<base domain>/mcp/<connection id>`
 - Every connection you may use: `http://connectors.<base domain>/mcp` (tool names are prefixed with the connection id)
 
-Send a Loom access token as `Authorization: Bearer <token>`. The token must belong to a builder or admin. The server is stateless Streamable HTTP and answers in JSON.
+Send a Posterra access token as `Authorization: Bearer <token>`. The token must belong to a builder or admin. The server is stateless Streamable HTTP and answers in JSON.

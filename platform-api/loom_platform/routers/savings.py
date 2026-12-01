@@ -216,7 +216,7 @@ async def delete_test(
 
 # ------------------------------------------------------------------ route change
 class ApplyIn(BaseModel):
-    # Switch even though Loom doesn't recommend it yet (recorded in the audit log)
+    # Switch even though Posterra doesn't recommend it yet (recorded in the audit log)
     anyway: bool = False
 
 
@@ -243,7 +243,7 @@ async def apply(
     res = await shadow.summary(session, t)
     if res["recommendation"] != "switch" and not body.anyway:
         raise HTTPException(
-            409, "Loom doesn't recommend this switch yet. Switch anyway on purpose, or wait for results."
+            409, "Posterra doesn't recommend this switch yet. Switch anyway on purpose, or wait for results."
         )
     source = await session.get(Alias, t.source_alias)
     cand = await session.get(Alias, t.candidate_alias)
@@ -266,7 +266,7 @@ async def apply(
         await reconcile(session, adapters().gateway)
     except GatewayError as exc:
         await audit.record(who.username, "savings.apply", test_id, {"error": str(exc)}, "failed")
-        raise HTTPException(502, f"Switched in Loom, but the gateway didn't take it yet: {exc}") from exc
+        raise HTTPException(502, f"Switched in Posterra, but the gateway didn't take it yet: {exc}") from exc
     await audit.record(
         who.username,
         "savings.apply",
@@ -304,6 +304,6 @@ async def undo(
     try:
         await reconcile(session, adapters().gateway)
     except GatewayError as exc:
-        raise HTTPException(502, f"Undone in Loom, but the gateway didn't take it yet: {exc}") from exc
+        raise HTTPException(502, f"Undone in Posterra, but the gateway didn't take it yet: {exc}") from exc
     await audit.record(who.username, "savings.undo", test_id, {"alias": t.source_alias})
     return await _full(session, t)

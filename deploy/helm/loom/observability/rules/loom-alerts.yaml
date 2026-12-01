@@ -1,4 +1,4 @@
-# Loom SLO recording rules and alerts (docs/observability.md §11).
+# Posterra SLO recording rules and alerts (docs/observability.md §11).
 # Thresholds in __CAPS__ come from .Values.observability.alerts.
 # Metric names: the collector's spanmetrics connector (traces_span_metrics_*),
 # the gateway's OTel metrics, the Platform API's spend gauges, and the

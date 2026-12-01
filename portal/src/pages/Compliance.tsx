@@ -1,6 +1,6 @@
 // Compliance: EU AI Act, ISO/IEC 42001 and NIST AI RMF controls rated from
-// Loom's own runtime records (inventory, policies, audit log, alerts, the
-// prompt record), notes for what Loom can't see, and signed evidence packs.
+// Posterra's own runtime records (inventory, policies, audit log, alerts, the
+// prompt record), notes for what Posterra can't see, and signed evidence packs.
 import { useState } from "react";
 import { api, type ComplianceControl, type ComplianceOverview, type ControlStatus, type CompliancePack, type PackCheck } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, when } from "../ui";
@@ -53,7 +53,7 @@ export default function Compliance() {
     <div className="stack">
       <PageHeader
         title="Compliance"
-        lead="Controls from the EU AI Act, ISO/IEC 42001 and the NIST AI RMF, rated from what Loom records as it runs: the agent inventory, policies and what they blocked, the audit log, alerts and the hash-chained prompt record. Add notes for what Loom can't see, then make a signed evidence pack for your assessor."
+        lead="Controls from the EU AI Act, ISO/IEC 42001 and the NIST AI RMF, rated from what Posterra records as it runs: the agent inventory, policies and what they blocked, the audit log, alerts and the hash-chained prompt record. Add notes for what Posterra can't see, then make a signed evidence pack for your assessor."
         actions={
           <>
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" style={{ width: "auto" }}>
@@ -95,7 +95,7 @@ export default function Compliance() {
               <thead>
                 <tr>
                   <th style={{ width: 110 }}>Reference</th>
-                  <th>Control and what Loom found</th>
+                  <th>Control and what Posterra found</th>
                   <th style={{ width: 120 }}>Status</th>
                   <th style={{ width: 90 }} />
                 </tr>
@@ -282,7 +282,7 @@ function MakePack({
           </select>
         </Field>
         <p className="full muted small">
-          Loom rates every control on the period's records, verifies the whole prompt record hash chain, then hashes and signs the pack with this installation's key. The pack holds
+          Posterra rates every control on the period's records, verifies the whole prompt record hash chain, then hashes and signs the pack with this installation's key. The pack holds
           counts and names, never prompt or response text. Download it as a printable report or as JSON to verify later.
         </p>
       </div>
@@ -321,8 +321,8 @@ function NoteEditor({ framework, control, onClose, onDone }: { framework: string
         label="Note"
         hint={
           control.status === "manual" || control.status === "attested"
-            ? "Loom can't see this one. Point to the evidence: a policy, a training record, a notice to users. The note goes into every pack."
-            : "Add context or a link to the document this control also needs. The rating still comes from Loom's records."
+            ? "Posterra can't see this one. Point to the evidence: a policy, a training record, a notice to users. The note goes into every pack."
+            : "Add context or a link to the document this control also needs. The rating still comes from Posterra's records."
         }
       >
         <textarea
@@ -353,16 +353,16 @@ function VerifyPack({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Verify an evidence pack" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       <Alert>{error}</Alert>
-      <Field label="Pack JSON" hint="The JSON download of a pack. Loom recomputes its hash and checks the signature with this installation's key.">
+      <Field label="Pack JSON" hint="The JSON download of a pack. Posterra recomputes its hash and checks the signature with this installation's key.">
         <input type="file" accept=".json,application/json" onChange={(e) => read(e.target.files?.[0])} />
       </Field>
       {result && (
         <Alert tone={result.ok ? "ok" : "bad"}>
           {result.ok
-            ? `Genuine and unchanged: the content matches its hash and the signature is this installation's.${result.on_record ? " Loom still holds this pack." : ""}`
+            ? `Genuine and unchanged: the content matches its hash and the signature is this installation's.${result.on_record ? " Posterra still holds this pack." : ""}`
             : !result.content_ok
               ? "Changed after it was made: the content doesn't match its hash."
-              : "The signature doesn't match: this pack wasn't made by this Loom installation."}
+              : "The signature doesn't match: this pack wasn't made by this Posterra installation."}
         </Alert>
       )}
     </Modal>

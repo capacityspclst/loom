@@ -1,5 +1,5 @@
 /*
- * Loom theme tokens — Direction A "Indigo Thread" (chosen 2026-11-30)
+ * Posterra theme tokens — Direction A "Indigo Thread" (chosen 2026-11-30)
  * Base: Direction A palette and type. Node category colors adapted from Direction C.
  * Format: HSL triplets (no hsl()), as Langflow's shadcn-style Tailwind config expects:
  *   colors.primary = "hsl(var(--primary))", etc.

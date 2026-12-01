@@ -212,10 +212,10 @@ def render_html(p: CompliancePack) -> str:
         f"<h1>{_e(c['framework']['name'])} evidence pack</h1>",
         f"<p class='muted'>Period {_e(c['period']['start'][:10])} to {_e(c['period']['end'][:10])}. "
         f"Generated {_e(c['generated_at'][:19].replace('T', ' '))} UTC by {_e(c['generated_by'])}, "
-        f"Loom {_e(c['loom_version'])}.</p>",
+        f"Posterra {_e(c['loom_version'])}.</p>",
         f"<p>{_e(c['framework']['scope'])}</p>",
         "<p>" + " ".join(f"<span class='tag {k}'>{_e(LABEL[k])}: {n}</span>" for k, n in s.items() if n) + "</p>",
-        "<p class='muted'>Evidence comes from Loom's own runtime records: the agent inventory, "
+        "<p class='muted'>Evidence comes from Posterra's own runtime records: the agent inventory, "
         "policies and their decisions, "
         "the audit log, alerts, the hash-chained prompt record and the connection settings. It holds counts and names, "
         "never prompt or response text. This pack supports an assessment; it is not legal advice.</p>",
@@ -323,7 +323,7 @@ def render_html(p: CompliancePack) -> str:
         "<h2>Integrity</h2>"
         f"<p>SHA-256 of the pack's canonical JSON: <code>{_e(p.sha256)}</code><br>"
         f"Signature (HMAC-SHA256 with this installation's pack key): <code>{_e(p.signature)}</code><br>"
-        f"Pack id <code>{_e(p.id)}</code>. Download the JSON and check it in Loom (Compliance, Verify) "
+        f"Pack id <code>{_e(p.id)}</code>. Download the JSON and check it in Posterra (Compliance, Verify) "
         f"or with the Platform API "
         f"at POST /api/compliance/packs/verify.</p>"
     )

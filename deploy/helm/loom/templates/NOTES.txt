@@ -1,4 +1,4 @@
-Loom {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
+Posterra {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
 
 Open:
   Builder (Langflow)      {{ include "loom.url" (dict "root" . "name" "studio") }}
@@ -17,7 +17,7 @@ Open:
 Credentials (generated on first install):
   kubectl -n {{ .Release.Namespace }} get secret {{ include "loom.secretName" . }} -o go-template='{{"{{"}}range $k, $v := .data{{"}}"}}{{"{{"}}$k{{"}}"}}: {{"{{"}}$v | base64decode{{"}}"}}{{"{{"}}"\n"{{"}}"}}{{"{{"}}end{{"}}"}}'
 
-  Loom sign-in:  {{ .Values.keycloak.users.admin.username }} / loom-admin-password, {{ .Values.keycloak.users.builder.username }} / loom-builder-password
+  Posterra sign-in:  {{ .Values.keycloak.users.admin.username }} / loom-admin-password, {{ .Values.keycloak.users.builder.username }} / loom-builder-password
   Langflow:      {{ .Values.langflow.superuser }} / langflow-superuser-password  (second login until the Phase 1 fork adds SSO)
   Gateway UI:    admin / litellm-master-key
 

@@ -1,5 +1,5 @@
 /*
- * Loom Admin Console styles. Every color, radius and font is a token from
+ * Posterra Admin Console styles. Every color, radius and font is a token from
  * loom-theme.css (loaded first in index.html). No literal colors here.
  */
 
@@ -275,7 +275,7 @@ main {
   background: hsl(var(--primary) / 0.06);
 }
 
-/* ---------- Ask Loom (copilot) and My AI */
+/* ---------- Ask Posterra (copilot) and My AI */
 .suggestion {
   font: inherit;
   font-size: 0.85rem;

@@ -39,7 +39,7 @@ export default function Savings() {
     <div className="stack">
       <PageHeader
         title="Savings"
-        lead="Try a cheaper or local model on a sample of real calls before switching. Loom replays each sampled call in the background, a judge model compares the two answers, and when quality holds you switch the route in one click."
+        lead="Try a cheaper or local model on a sample of real calls before switching. Posterra replays each sampled call in the background, a judge model compares the two answers, and when quality holds you switch the route in one click."
         actions={
           <Button variant="primary" onClick={() => setCreating(true)} disabled={!d}>
             New shadow test
@@ -331,7 +331,7 @@ function TestDetail({ id, onBack }: { id: string; onBack: () => void }) {
                     : r.recommendation === "keep"
                       ? `${t.candidate_alias} scored ${pct(r.quality)}, below the ${pct(t.quality_bar)} bar. Look at the worse answers below before deciding.`
                       : r.recommendation === "collecting"
-                        ? `Loom recommends a switch after at least 20 judged calls (${r.scored} so far).`
+                        ? `Posterra recommends a switch after at least 20 judged calls (${r.scored} so far).`
                         : r.recommendation === "no_saving"
                           ? "Quality holds, but the candidate isn't cheaper."
                           : "No calls to this alias have been sampled yet."}
@@ -356,7 +356,7 @@ function TestDetail({ id, onBack }: { id: string; onBack: () => void }) {
 
           <Card className="flush" title="Judged calls">
             {t.samples.length === 0 ? (
-              <Empty>Nothing yet. Loom checks for new calls every minute.</Empty>
+              <Empty>Nothing yet. Posterra checks for new calls every minute.</Empty>
             ) : (
               <div className="table-wrap">
                 <table>

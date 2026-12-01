@@ -509,7 +509,7 @@ function ShowOnce({ k, gatewayUrl, onClose }: { k: IssuedKey; gatewayUrl: string
   const curl = `curl ${gatewayUrl || "https://gateway"}/v1/chat/completions \\\n  -H "Authorization: Bearer ${k.key}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model": "${alias}", "messages": [{"role": "user", "content": "Hello"}]}'`;
   return (
     <Modal title="Copy this key now" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
-      <Alert tone="info">This is the only time the key is shown. Loom keeps only a fingerprint of it. If it is lost, rotate it.</Alert>
+      <Alert tone="info">This is the only time the key is shown. Posterra keeps only a fingerprint of it. If it is lost, rotate it.</Alert>
       <div className="row" style={{ marginBottom: 14 }}>
         <code className="mono" style={{ flex: 1, wordBreak: "break-all", padding: 8, background: "hsl(var(--muted))", borderRadius: 6 }}>
           {k.key}

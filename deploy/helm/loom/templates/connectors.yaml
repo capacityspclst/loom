@@ -1,9 +1,9 @@
 {{- /*
 Connector Hub: runs connector actions (Entra ID, ServiceNow, Workday,
 Salesforce, REST APIs, external MCP servers) for Studio flows, MCP clients and
-the admin console. It is the only Loom service that should reach business
+the admin console. It is the only Posterra service that should reach business
 systems; connection settings live in the Platform API's database. MCP clients
-reach it at connectors.<baseDomain>/mcp with a Loom (Keycloak) access token.
+reach it at connectors.<baseDomain>/mcp with a Posterra (Keycloak) access token.
 
 With connectors.mockSaas.enabled, a stand-in for the four SaaS systems runs
 next to it and starter connections to it are created on first start.
@@ -77,13 +77,13 @@ spec:
               value: {{ include "loom.issuerUrl" . | quote }}
             - name: LOOM_OIDC_JWKS_URL
               value: http://{{ include "loom.name" (dict "root" . "component" "keycloak") }}:8080/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/certs
-            # MCP clients send the access token of the Loom sign-in client.
+            # MCP clients send the access token of the Posterra sign-in client.
             - name: LOOM_OIDC_AUDIENCE
               value: loom-oauth2-proxy
             - name: LOOM_CONNECTOR_SECRET_DIR
               value: /var/run/loom/connector-secrets
             {{- if .Values.platform.policy.enabled }}
-            # Loom's policies are checked before every action; OPA runs next
+            # Posterra's policies are checked before every action; OPA runs next
             # to the Platform API, so the Hub asks it (docs/policies.md).
             - name: LOOM_POLICY_CHECK_URL
               value: {{ include "loom.platformUrl" . | quote }}

@@ -2,7 +2,7 @@
 
 Create an External Client App (or Connected App) with the client credentials
 flow enabled and a "Run As" integration user. That user's profile and
-permission sets decide what the agent can see and change, on top of Loom's
+permission sets decide what the agent can see and change, on top of Posterra's
 own rules here.
 """
 

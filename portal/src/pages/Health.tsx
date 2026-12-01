@@ -34,7 +34,7 @@ export default function Health() {
     <>
       <PageHeader
         title="Health"
-        lead="Every Loom service at a glance, with safe admin actions. Refreshes every 15 seconds, and every 3 while a service restarts."
+        lead="Every Posterra service at a glance, with safe admin actions. Refreshes every 15 seconds, and every 3 while a service restarts."
         actions={
           <>
             {data?.links.grafana && (
@@ -244,7 +244,7 @@ function RestartService({ service, onClose, onDone }: { service: ServiceEntry; o
     >
       <div className="stack" style={{ gap: 12 }}>
         <p style={{ margin: 0 }}>
-          Loom replaces {single ? "its pod with a fresh one" : `its ${service.desired} pods with fresh ones`}, the same way an upgrade does.{" "}
+          Posterra replaces {single ? "its pod with a fresh one" : `its ${service.desired} pods with fresh ones`}, the same way an upgrade does.{" "}
           {single ? "With a single replica it is unavailable until the new pod is ready." : "Pods are replaced one at a time, so it stays up."}
         </p>
         {service.impact && <Alert tone="info">{service.impact}</Alert>}

@@ -1,5 +1,5 @@
 // AI ledger: every AI cost for a month (gateway, local GPUs, use outside
-// Loom, seat subscriptions) charged to cost centres, with exports for finance.
+// Posterra, seat subscriptions) charged to cost centres, with exports for finance.
 import { useState } from "react";
 import { api, type Ledger as LedgerData, type LedgerMatch, type SeatPlan } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, tokens, useLoad, usd } from "../ui";
@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, tokens, us
 const CATEGORY_LABEL = {
   gateway: "Gateway",
   gpu: "Local GPU",
-  outside: "Outside Loom",
+  outside: "Outside Posterra",
   seats: "Seats",
 } as const;
 
@@ -72,7 +72,7 @@ export default function Ledger() {
     <div className="stack">
       <PageHeader
         title="AI ledger"
-        lead="Every AI cost in one place: gateway spend, local GPUs, use outside Loom and seat subscriptions, charged to cost centres."
+        lead="Every AI cost in one place: gateway spend, local GPUs, use outside Posterra and seat subscriptions, charged to cost centres."
         actions={
           <>
             <select value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: "auto" }} aria-label="Month">
@@ -137,7 +137,7 @@ export default function Ledger() {
                     <th>Cost centre</th>
                     <th className="num">Gateway</th>
                     <th className="num">Local GPU</th>
-                    <th className="num">Outside Loom</th>
+                    <th className="num">Outside Posterra</th>
                     <th className="num">Seats</th>
                     <th className="num">Total</th>
                     <th />
@@ -380,7 +380,7 @@ export default function Ledger() {
       {d && (
         <Card className="flush" title="Invoices" actions={<Button onClick={() => setDialog({ kind: "invoice" })}>Add invoice</Button>}>
           {d.reconciliation.length === 0 ? (
-            <Empty>Add what each vendor billed for {monthName(d.month)} to check it against what Loom measured.</Empty>
+            <Empty>Add what each vendor billed for {monthName(d.month)} to check it against what Posterra measured.</Empty>
           ) : (
             <div className="table-wrap">
               <table>
@@ -669,7 +669,7 @@ function InvoiceDialog({ month, onClose, onDone }: DialogProps & { month: string
   return (
     <Modal title="Add an invoice" onClose={onClose} footer={<Footer onClose={onClose} busy={busy} onSave={save} label="Add" />}>
       <Alert>{error}</Alert>
-      <Field label="Vendor" hint="OpenAI, Anthropic, Azure, ... Loom compares it with what it measured for that vendor.">
+      <Field label="Vendor" hint="OpenAI, Anthropic, Azure, ... Posterra compares it with what it measured for that vendor.">
         <input value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} />
       </Field>
       <Field label="Month">
@@ -708,7 +708,7 @@ function GpuDialog({ server, onClose, onDone }: DialogProps & { server: LedgerDa
       <Field label="How it's worked out">
         <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="$60k over 36 months + $150 power" />
       </Field>
-      <p className="muted small">Loom divides this by the tokens the server answered each month, so every local call has a cost.</p>
+      <p className="muted small">Posterra divides this by the tokens the server answered each month, so every local call has a cost.</p>
     </Modal>
   );
 }

@@ -1,5 +1,5 @@
 """Compliance: EU AI Act, ISO/IEC 42001 and NIST AI RMF controls rated from
-Loom's runtime records, and signed evidence packs (docs/compliance.md).
+Posterra's runtime records, and signed evidence packs (docs/compliance.md).
 
 Platform admins and compliance officers (the legal discovery roles) can use it.
 Packs hold counts and names from the records, never prompt content.
@@ -39,7 +39,7 @@ async def require_assessor(
 def _fw(framework_id: str) -> Framework:
     fw = FRAMEWORKS.get(framework_id)
     if fw is None:
-        raise HTTPException(404, "Loom doesn't have that framework.")
+        raise HTTPException(404, "Posterra doesn't have that framework.")
     return fw
 
 
@@ -92,7 +92,7 @@ async def set_note(
     session: AsyncSession = Depends(get_session),
     who: Principal = Depends(require_assessor),
 ) -> dict[str, Any]:
-    """A note for what Loom can't see: a training record, a notice to users, an impact assessment."""
+    """A note for what Posterra can't see: a training record, a notice to users, an impact assessment."""
     fw = _fw(framework_id)
     if control_id not in {c.id for c in fw.controls}:
         raise HTTPException(404, "That control isn't in this framework.")

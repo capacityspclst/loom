@@ -1,10 +1,10 @@
-# ADR-0009: A Loom-owned record of prompts for legal discovery
+# ADR-0009: A Posterra-owned record of prompts for legal discovery
 
 **Status:** Accepted · **Date:** 2026-11-30
 
 ## Context
 
-Loom needs an admin tool for legal discovery: search and review every prompt and response by person, key, agent, workspace, date and topic, place legal holds, and export with a chain of custody. Only a dedicated role may use it.
+Posterra needs an admin tool for legal discovery: search and review every prompt and response by person, key, agent, workspace, date and topic, place legal holds, and export with a chain of custody. Only a dedicated role may use it.
 
 Prompts and responses already reach Langfuse (traces) and LiteLLM (spend logs, without content). Neither is a sound legal record:
 
@@ -27,4 +27,4 @@ Prompts and responses already reach Langfuse (traces) and LiteLLM (spend logs, w
 - Memory cost on the DGX Spark is close to nothing (no new service; one HNSW index in the existing PostgreSQL). Disk grows by roughly 10 KB per call including the vector and indexes; 1 million calls is about 10 GB.
 - The record is what the gateway saw. If PII redaction runs before the model call, the record holds the redacted prompt.
 - If the Platform API is down, the callback queues up to 20,000 calls in memory and retries; beyond that, or if the gateway restarts while the queue is full, calls are lost and logged. Reconciling against LiteLLM's spend logs to detect gaps is a follow-up.
-- Granting `loom-compliance` is itself an audited user change, but a platform admin can grant it to themselves. Organizations that need strict separation of duties should manage that group in Entra ID, outside Loom.
+- Granting `loom-compliance` is itself an audited user change, but a platform admin can grant it to themselves. Organizations that need strict separation of duties should manage that group in Entra ID, outside Posterra.

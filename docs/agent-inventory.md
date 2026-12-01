@@ -1,17 +1,17 @@
 # Agent inventory: every agent, its risk, its owner and a kill switch
 
-The **Agents** page in the Loom Admin Console lists every agent that acts for the company, wherever it was built. Each agent has a **risk score** with its reasons, an **owner** who confirms it every quarter, and a **kill switch**. When Workday or Entra ID shows that an owner has left, Loom **freezes** their agents until someone else takes them over. This is roadmap item 5 (release 0.5).
+The **Agents** page in the Posterra Admin Console lists every agent that acts for the company, wherever it was built. Each agent has a **risk score** with its reasons, an **owner** who confirms it every quarter, and a **kill switch**. When Workday or Entra ID shows that an owner has left, Posterra **freezes** their agents until someone else takes them over. This is roadmap item 5 (release 0.5).
 
 ## What's in the list
 
-| Kind | Where Loom finds it | Identified by |
+| Kind | Where Posterra finds it | Identified by |
 |---|---|---|
 | **Studio agent** | Published (and retired) Studio agents | Its flow |
-| **App with a Loom key** | Service and workspace keys on the Keys page: an outside app calling the gateway | The key and its rotations (one entry per key lineage) |
-| **MCP client** | People whose MCP clients (Claude Desktop, Cursor and the like) used a Loom connection in the last 90 days | The person |
+| **App with a Posterra key** | Service and workspace keys on the Keys page: an outside app calling the gateway | The key and its rotations (one entry per key lineage) |
+| **MCP client** | People whose MCP clients (Claude Desktop, Cursor and the like) used a Posterra connection in the last 90 days | The person |
 | **Azure AI Foundry**, **Copilot Studio**, other | Imported from an export (below) | The platform's own id |
 
-A person's own key isn't an agent and isn't listed. Loom refreshes the list whenever the page loads. Entries whose source is gone are marked **retired** and are hidden unless you tick **Retired**.
+A person's own key isn't an agent and isn't listed. Posterra refreshes the list whenever the page loads. Entries whose source is gone are marked **retired** and are hidden unless you tick **Retired**.
 
 The owner starts as the person who published the agent (Studio), created the key (apps) or uses the MCP client. An admin can change it on the agent's page.
 
@@ -41,9 +41,9 @@ The page shows each agent's reasons and points. The signals come from the prompt
 - **Studio agent:** its gateway key is blocked in LiteLLM, and the Connector Hub refuses its actions.
 - **App:** every live key in its lineage is blocked.
 - **MCP client:** the Connector Hub refuses that person's MCP calls. Their own gateway keys aren't touched.
-- **Imported agent:** Loom records the decision only, because the agent runs outside Loom. Turn it off in Foundry or Copilot Studio as well.
+- **Imported agent:** Posterra records the decision only, because the agent runs outside Posterra. Turn it off in Foundry or Copilot Studio as well.
 
-**Switch back on** unblocks exactly the keys Loom blocked.
+**Switch back on** unblocks exactly the keys Posterra blocked.
 
 ## Owners: attestation and leavers
 
@@ -54,7 +54,7 @@ The page shows each agent's reasons and points. The signals come from the prompt
 - Answering "not needed" switches the agent off.
 - An overdue attestation adds to the risk score, and the page counts overdue agents.
 
-**Leavers.** Under **Owner checks**, choose one or more Workday or Microsoft Entra ID connections as HR sources. Once a day, and whenever you press **Check owners now**, Loom looks up every owner's email:
+**Leavers.** Under **Owner checks**, choose one or more Workday or Microsoft Entra ID connections as HR sources. Once a day, and whenever you press **Check owners now**, Posterra looks up every owner's email:
 
 - **Workday** (find workers by work email): a termination date on or before today means the owner has left.
 - **Entra ID** (`GET /users/{email}`): a disabled account means the owner has left. No account at all is reported as *not found*.

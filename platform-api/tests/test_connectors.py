@@ -488,7 +488,7 @@ async def test_seed_from_chart_once(api):
 
 
 async def test_policies_at_connector_actions(api):
-    """Loom's Rego policies run before every Hub action: from the console,
+    """Posterra's Rego policies run before every Hub action: from the console,
     Studio agents and MCP clients. Gateway-only policies don't apply here."""
     from loom_platform.policy import engine, service
 
@@ -529,7 +529,7 @@ async def test_policies_at_connector_actions(api):
         assert (await try_(api, "entra-id", "find_users", query="AKIAIOSFODNN7EXAMPLE")).status_code == 200
         await api.post(f"/api/policies/{p['id']}/mode", json={"mode": "enforce"}, headers=ADMIN)
         r = await try_(api, "entra-id", "find_users", query="AKIAIOSFODNN7EXAMPLE")
-        assert r.status_code == 403 and "Blocked by Loom policy: contains a secret" in r.json()["detail"], r.text
+        assert r.status_code == 403 and "Blocked by Posterra policy: contains a secret" in r.json()["detail"], r.text
         assert (await try_(api, "entra-id", "find_users", query="sam")).status_code == 200
         o = (await api.get("/api/policies", headers=ADMIN)).json()
         d = o["decisions"][0]

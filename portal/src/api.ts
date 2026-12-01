@@ -1,4 +1,4 @@
-// Calls to the Platform API. The browser is already signed in through Loom
+// Calls to the Platform API. The browser is already signed in through Posterra
 // (oauth2-proxy), which adds the person's token to every request.
 
 export class ApiError extends Error {

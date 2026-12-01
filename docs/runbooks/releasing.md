@@ -1,6 +1,6 @@
-# Cutting a Loom release
+# Cutting a Posterra release
 
-Loom's release history lives in one file, [`CHANGELOG.md`](../../CHANGELOG.md) at the repository root. The docs link to it, and the Loom Admin Console shows it on the **Releases** page (`GET /api/releases`), so admins can see what changed in the version they run.
+Posterra's release history lives in one file, [`CHANGELOG.md`](../../CHANGELOG.md) at the repository root. The docs link to it, and the Posterra Admin Console shows it on the **Releases** page (`GET /api/releases`), so admins can see what changed in the version they run.
 
 ## As you go
 
@@ -34,7 +34,7 @@ Write the line for an admin, not a developer: what they can now do, and where. E
 5. **Tag and publish** from `main`:
 
    ```bash
-   git tag -a v0.4.0 -m "Loom 0.4.0"
+   git tag -a v0.4.0 -m "Posterra 0.4.0"
    git push origin v0.4.0
    ```
 
@@ -42,4 +42,4 @@ Write the line for an admin, not a developer: what they can now do, and where. E
 
 ## Checking it
 
-`make up` builds the Platform API image with the new tag. In the console, the sidebar shows **Loom 0.4.0**, and the Releases page marks 0.4.0 as **Running**.
+`make up` builds the Platform API image with the new tag. In the console, the sidebar shows **Posterra 0.4.0**, and the Releases page marks 0.4.0 as **Running**.
