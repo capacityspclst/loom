@@ -1,6 +1,6 @@
 # Loom Platform API with the Loom Admin Console built in.
 # Build from the repository root:
-#   docker build -f platform-api/Dockerfile -t loom/platform-api:0.3.0 .
+#   docker build -f platform-api/Dockerfile -t loom/platform-api:0.4.0 .
 
 FROM docker.io/library/node:22.21.1-alpine AS console
 WORKDIR /src

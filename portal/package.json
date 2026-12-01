@@ -1,7 +1,7 @@
 {
   "name": "loom-portal",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Loom web UI. Phase 1: the Loom Admin Console.",
   "type": "module",
   "scripts": {
