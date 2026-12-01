@@ -1,0 +1,84 @@
+# Loom Code: a VS Code extension for Loom, based on Cline
+
+**Status:** Plan for review · **Date:** 2026-12-01 · **Decision record:** [ADR-0020](adr/0020-loom-code-extension-from-cline.md)
+
+**Loom Code** (working name) is a coding agent for VS Code that signs in with Loom and runs every model call, tool and MCP server through Loom's gateway, policies, ledger and records. It's a fork of [Cline](https://github.com/cline/cline) (Apache-2.0), the open source coding agent, with Cline's own account, hosted services and branding replaced by Loom.
+
+## Why
+
+Developers are already among the heaviest AI users, and today their coding tools sit outside Loom. The AI estate page can find Cline, Cursor and Claude Code and move them behind Loom with a gateway key, but that only covers model calls. A Loom-native coding agent brings the rest of the platform into the IDE: single sign-in, approved models, policies on what the agent may *do* (terminal commands, file writes, MCP tools), the Connector Hub as tools, per-person budgets and chargeback, the agent inventory and kill switch, and one prompt record.
+
+Cline sells the same kind of governance as **Cline Enterprise**, run from its hosted console at app.cline.bot. Its open source extension already has the client side: lock icons on settings an organisation controls, organisation rules, workflows and skills, approved providers, MCP controls, OpenTelemetry export, and a LiteLLM provider. Loom Code points that client side at **Loom** instead of Cline's hosted service. Customers get Cline-Enterprise-style control from software they run themselves, next to their other AI use.
+
+## What Loom Code does
+
+| Capability | How |
+|---|---|
+| **Sign in with Loom** | A VS Code authentication provider runs Keycloak OIDC (authorisation code with PKCE through a loopback redirect, or device code on remote hosts). No API keys to paste. |
+| **Models from Loom** | A single **Loom** provider (OpenAI-compatible) talks to the gateway with a short-lived, per-person key that Loom issues and rotates. Pickers show only the aliases the person may use, with defaults for Plan and Act modes, for example a local model for Plan and a stronger one for Act. |
+| **Organisation settings from Loom** | Rules, workflows, skills, allowed aliases, MCP servers, auto-approve limits and telemetry come from a new **Loom Code** page in the admin console. They use Cline's existing remote-config path, so locked settings show a lock. |
+| **Connector Hub as tools** | Each connection the person may use appears as an MCP server (`/mcp/<connection id>`), with the Hub's rules, audit and policies. Personal MCP servers are allowed or blocked by the organisation. |
+| **Policies on actions** | Before running a terminal command, writing a file outside the workspace, using the browser or calling an MCP tool, the extension asks Loom's policy engine (OPA). Policies get a new target, **IDE actions**, next to model calls and connector actions, with the same try, replay and monitor or enforce steps. |
+| **Records and cost** | Every call goes through the gateway, so the prompt record, policies, ledger (charged to the person's cost centre) and **My AI** cover coding with no extra work. A status-bar item shows today's spend and the budget left. |
+| **Agent inventory** | Each person's Loom Code shows up as an **IDE agent** with an owner and a risk score. **Switch off** and the leaver freeze revoke the key, and the extension stops at the next call. |
+| **Traces** | The extension exports OpenTelemetry spans for tasks and tool calls to Loom's collector, and passes `traceparent` to the gateway, so one task is one trace in Grafana and Langfuse. |
+| **Studio agents as tools** | Published Loom agents can be called from the IDE as MCP tools, for example "ask the change-advisory agent". |
+
+## What's removed or replaced from Cline
+
+| Cline part | In Loom Code |
+|---|---|
+| Name, logo, publisher id, marketplace listing | Loom Code, Loom mark, Loom's own publisher. Apache-2.0 grants no trademark rights, so nothing ships under the Cline name. |
+| Cline account sign-in and the "Cline" and ClinePass providers | Removed. Loom sign-in only. |
+| Remote config from app.cline.bot | Read from the Loom Platform API instead |
+| Telemetry, error reports and feature flags sent to Cline (PostHog) | Removed. OpenTelemetry goes to the customer's Loom collector only, and feature flags come from Loom's config. |
+| Cline MCP marketplace | Replaced by the Loom catalog of approved MCP servers and Hub connections |
+| Other providers (Bedrock, Vertex, OpenAI and the rest) | Hidden by default. An admin can allow direct providers, but the default is "only through Loom". |
+
+Everything else, including the agent loop, tools, checkpoints, Plan and Act modes, rules and the browser tool, stays as upstream.
+
+## Platform API and console changes
+
+| Change | Detail |
+|---|---|
+| `GET /api/ide/config` | The remote configuration for the signed-in person: aliases, mode defaults, rules, workflows, skills, MCP servers, auto-approve limits, telemetry endpoint. Shaped so Cline's remote-config client can read it with a small adapter. |
+| `POST /api/ide/session` | Issues or rotates the person's short-lived gateway key, scoped to their aliases, with a budget, tagged `client=loom-code` |
+| `POST /api/ide/actions/check` | Checks an IDE action against policies (target `ide`) and logs the decision for replay |
+| Agent inventory | New agent kind **IDE agent**, one per person. The kill switch revokes the session key. |
+| Admin console | A **Loom Code** page for settings, rollout and download, and IDE actions on the Policies page |
+| Downloads | The console serves the approved VSIX version for air-gapped installs (`/downloads/loom-code-<version>.vsix`) |
+
+## Repository and upstream sync
+
+- **Separate repository**, `capacityspclst/loom-code`, forked from `cline/cline`. Cline is a large, fast-moving monorepo (VS Code app, CLI and SDK packages), so it shouldn't live inside this repository.
+- **Keep the diff thin.** Loom code goes in its own folder (`apps/vscode/src/loom/`), with small, marked hook points in upstream files. Every changed upstream file gets a "Modified by Loom" header, as Apache-2.0 §4(b) requires. LICENSE stays, and a NOTICE says the work derives from Cline.
+- **Monthly upstream sync.** A CI job rebases the Loom patches on each Cline release tag, runs the tests and opens a PR. Security fixes are picked up within days.
+- **Spike first:** check whether Cline's SDK packages (`sdk/packages/*`: core, agents, llms) are stable enough to build Loom Code on as a library rather than a fork. If they are, upstream changes cost much less to take in.
+
+## Phases
+
+| Phase | Scope | Exit check | Rough size |
+|---|---|---|---|
+| **0. No fork** | Document and test stock Cline against Loom: the LiteLLM provider with a Loom gateway key, the Connector Hub over MCP with a Loom token. Add "Cline" setup steps to the AI estate **Move behind Loom** flow. | A developer uses stock Cline through Loom, and calls show in My AI, the ledger and the prompt record | 2–3 days |
+| **1. Fork and rebrand** | Fork, rename, strip Cline account, providers, telemetry and marketplace. Spike on the SDK. CI builds a VSIX. | A Loom Code VSIX installs and runs against a Loom gateway URL and key, with no calls to Cline's services (checked with a network capture) | 1–2 weeks |
+| **2. Loom sign-in and models** | Keycloak sign-in, `/api/ide/session`, the Loom provider, alias pickers, budget in the status bar | Sign in from VS Code on the DGX Spark install, and the key rotates with no prompts | 2 weeks |
+| **3. Remote config** | `/api/ide/config`, the console's Loom Code page, locked settings, Hub connections as MCP servers | An admin changes rules and allowed aliases, and a signed-in developer sees them within a minute | 2 weeks |
+| **4. Governance** | IDE action policies (check, replay, monitor and enforce), IDE agents in the inventory, kill switch, OpenTelemetry traces | A policy blocks `rm -rf` and `git push --force` in monitor mode, then in enforce mode. Switching off a person stops their extension. | 2–3 weeks |
+| **5. Loom-native** | Studio agents as tools, a spend view per task, shadow tests on the coding alias. JetBrains: Cline's open repository has a standalone core, but the JetBrains plugin shell isn't in it, so Loom would write a thin plugin of its own. | Chosen per customer feedback | Ongoing |
+
+## Distribution
+
+- A **VSIX** on Loom's GitHub releases and from the console (air-gapped installs)
+- **Open VSX** (VSCodium, Cursor, Windsurf and other VS Code forks) and the **VS Code Marketplace** under Loom's publisher
+- Enterprises can pin it with VS Code's `extensions.allowed` policy and preset the Loom URL with a machine setting (`loom.url`)
+
+## Licensing
+
+The extension stays **Apache-2.0**, all of it, including the Loom additions. Paid capabilities are enforced by the Loom server (`ee/`), not by closed code in the extension, which keeps the fork simple and the licence clean. See [licensing.md](licensing.md) and [enterprise.md](enterprise.md).
+
+## Open questions
+
+1. **Name:** "Loom Code" is a working name. See the trademark note in [licensing.md](licensing.md#name).
+2. **Prompt record for code:** should coding prompts (which contain source code) go into the legal record by default, with a shorter retention, or be opt-in per workspace?
+3. **Direct providers:** should admins be able to allow developers to bypass Loom with their own keys at all?
+4. **Fork or SDK:** decide after the Phase 1 spike.

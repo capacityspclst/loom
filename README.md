@@ -10,7 +10,7 @@
   <a href="https://github.com/capacityspclst/loom/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/capacityspclst/loom/ci.yml?branch=main&style=flat-square&label=ci"></a>
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-one_Helm_chart-326CE5?style=flat-square&logo=kubernetes&logoColor=white">
   <img alt="Runs on" src="https://img.shields.io/badge/runs_on-laptop_·_DGX_Spark_·_AKS-D4931C?style=flat-square">
-  <img alt="Open source stack" src="https://img.shields.io/badge/stack-MIT_·_Apache--2.0-555?style=flat-square">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-555?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -198,7 +198,7 @@ The profile is detected automatically, or set with `PROFILE=…`. Data lives in 
   <img alt="Helm" src="https://img.shields.io/badge/Helm-one_chart-0F1689?style=flat-square&logo=helm&logoColor=white">
 </p>
 
-Every core dependency is MIT, Apache-2.0 or MPL-2.0, and every image is multi-arch (amd64 and arm64).
+Loom's own code and libraries use permissive licences only (MIT, BSD, Apache-2.0, MPL-2.0). Grafana, Loki and Tempo (AGPL-3.0) run as separate, unmodified images. Every image is multi-arch (amd64 and arm64).
 
 ## 🗓️ Releases
 
@@ -217,13 +217,15 @@ Full notes in [CHANGELOG.md](CHANGELOG.md), also on the console's **Releases** p
 |---|---|
 | 🏛️ [Architecture](docs/architecture.md) | Goals, technology choices, components, security model, deployment profiles |
 | 🗺️ [Delivery plan](docs/mvp-plan.md) | Phases, scope and exit checks |
-| 🧾 [Decision records](docs/adr/) | 18 ADRs, from the builder choice to the AIOps copilot |
+| 🧾 [Decision records](docs/adr/) | 20 ADRs, from the builder choice to the licence and the VS Code extension |
+| 🧩 [Loom Code](docs/vscode-extension.md) | Plan for a VS Code coding agent on Loom, based on Cline |
+| 💼 [Loom Enterprise](docs/enterprise.md) | Candidate paid features, each checked against upstream licences |
 | 🔌 [Connectors](docs/connectors/README.md) | Microsoft Graph, ServiceNow, Workday, Salesforce, REST and MCP |
 | 📦 [Deploying](deploy/README.md) | Profiles, what gets installed, DGX Spark, upgrades |
 | 🛠️ [Runbooks](docs/runbooks/) | Releasing, Entra ID, cloud keys, observability, service health, demos |
 
 ## 📄 License
 
-To be decided. All core dependencies are MIT, Apache-2.0 or MPL-2.0.
+Loom is licensed under the [Apache License 2.0](LICENSE). Third-party components keep their own licences ([NOTICE](NOTICE)). How Loom's licence was chosen, and the rules for paid Enterprise features, are in [docs/licensing.md](docs/licensing.md).
 
 <p align="center"><sub>Loom weaves agents, models, data and policy into one fabric.</sub></p>

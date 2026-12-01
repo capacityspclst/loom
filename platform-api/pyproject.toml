@@ -3,7 +3,7 @@ name = "loom-platform-api"
 version = "0.4.0"
 description = "Loom control plane: admin adapters, desired state, audit log and agent publishing"
 requires-python = ">=3.12"
-license = { text = "Proprietary" }
+license = { text = "Apache-2.0" }
 dependencies = [
   "fastapi==0.123.10",
   "uvicorn[standard]==0.38.0",
