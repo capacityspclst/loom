@@ -1,4 +1,4 @@
-# Loom Platform API with the Loom Admin Console built in.
+# Posterra Platform API with the Posterra Admin Console built in.
 # Build from the repository root:
 #   docker build -f platform-api/Dockerfile -t loom/platform-api:0.4.0 .
 

@@ -12,7 +12,7 @@ HR questions: "how many vacation days does Casey have", "who is in the IT organi
 4. Note the client ID, client secret, refresh token, tenant name and REST API host. The **View API Clients** task shows the endpoints.
 5. For custom reports: share each report with the ISU's security group and tick **Enable As Web Service**.
 
-## In Loom
+## In Posterra
 
 1. Enter the host (for example `https://wd2-impl-services1.workday.com`), the tenant, the client ID, the secret and the refresh token.
 2. Under **Custom reports agents may run**, list each report as `owner/Report_Name`.

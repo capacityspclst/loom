@@ -1,6 +1,6 @@
 """An external MCP server (for example a vendor's hosted MCP server).
 
-Loom connects to it as an MCP client over Streamable HTTP, discovers its tools
+Posterra connects to it as an MCP client over Streamable HTTP, discovers its tools
 when the admin tests the connection, and proxies calls through the Hub, so the
 same approval, workspace and audit rules apply as for built-in connectors.
 Tools the server marks read-only (annotations.readOnlyHint) count as reads;
@@ -173,7 +173,7 @@ CONNECTOR = Connector(
     name="External MCP server",
     vendor="Any",
     description="Bring in tools from any MCP server, such as the ServiceNow, Salesforce or Microsoft MCP servers, "
-    "under Loom's approvals and audit.",
+    "under Posterra's approvals and audit.",
     icon="plug",
     docs="docs/connectors/rest-and-mcp.md",
     dynamic=True,

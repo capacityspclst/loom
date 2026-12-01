@@ -10,7 +10,7 @@ NONE = "No published agents yet"
 
 
 class LoomAgentCallComponent(Component):
-    display_name = "Loom Agent Call"
+    display_name = "Posterra Agent Call"
     description = "Ask another published agent. Give it to an agent as a tool to build a team of agents."
     icon = "users"
     name = "LoomAgentCall"
@@ -19,7 +19,7 @@ class LoomAgentCallComponent(Component):
         DropdownInput(
             name="agent",
             display_name="Agent",
-            info="Agents published in Loom.",
+            info="Agents published in Posterra.",
             options=[NONE],
             value=NONE,
             refresh_button=True,

@@ -35,7 +35,7 @@ async def me(who: Principal = Depends(current_principal), settings: Settings = D
 
 
 def tools(settings: Settings) -> list[dict[str, str]]:
-    """The UIs of the components Loom is built from, for when an admin needs
+    """The UIs of the components Posterra is built from, for when an admin needs
     more than the console offers. Only those installed (with a public URL)."""
 
     def url(base: str, path: str = "") -> str:
@@ -51,8 +51,8 @@ def tools(settings: Settings) -> list[dict[str, str]]:
         {
             "id": "gateway",
             "name": "Gateway (LiteLLM)",
-            "description": "LiteLLM's own admin UI: keys, spend logs and models. Opens with your Loom sign-in.",
-            # Loom opens the UI session for the signed-in admin (tool_sign_in.py).
+            "description": "LiteLLM's own admin UI: keys, spend logs and models. Opens with your Posterra sign-in.",
+            # Posterra opens the UI session for the signed-in admin (tool_sign_in.py).
             "url": url(settings.gateway_public_url, "/loom-sso/gateway-ui"),
         },
         {
@@ -70,8 +70,8 @@ def tools(settings: Settings) -> list[dict[str, str]]:
         {
             "id": "keycloak",
             "name": "Sign-in admin (Keycloak)",
-            "description": "Keycloak's admin console for the Loom realm. Opens with your Loom sign-in.",
-            # The Loom realm's own admin console: platform admins hold realm-admin
+            "description": "Keycloak's admin console for the Posterra realm. Opens with your Posterra sign-in.",
+            # The Posterra realm's own admin console: platform admins hold realm-admin
             # there. kcadmin (master realm) stays the break-glass sign-in.
             "url": url(settings.auth_public_url, f"/admin/{settings.keycloak_realm}/console/"),
         },
@@ -81,7 +81,7 @@ def tools(settings: Settings) -> list[dict[str, str]]:
 
 @router.get("/api/releases")
 async def release_history(who: Principal = Depends(current_principal)) -> dict[str, Any]:
-    """Loom's release notes (CHANGELOG.md), newest first, and the running version."""
+    """Posterra's release notes (CHANGELOG.md), newest first, and the running version."""
     return {
         "current": __version__,
         "repository": releases.REPOSITORY,

@@ -1,4 +1,4 @@
-"""The connectors Loom ships with."""
+"""The connectors Posterra ships with."""
 
 from __future__ import annotations
 

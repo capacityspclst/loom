@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.4.0",
   "license": "Apache-2.0",
-  "description": "Loom web UI. Phase 1: the Loom Admin Console.",
+  "description": "Posterra web UI. Phase 1: the Posterra Admin Console.",
   "type": "module",
   "scripts": {
     "dev": "vite",

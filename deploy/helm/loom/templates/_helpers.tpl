@@ -254,7 +254,7 @@ http://{{ include "loom.otelCollector" . }}:4318
 {{- if and .Values.observability.enabled (eq .Values.observability.tier "standard") -}}true{{- end -}}
 {{- end -}}
 
-{{/* Standard OTel SDK environment for a Loom service: (dict "root" $ "service" "loom-x" ["semconv" "http"]) */}}
+{{/* Standard OTel SDK environment for a Posterra service: (dict "root" $ "service" "loom-x" ["semconv" "http"]) */}}
 {{- define "loom.otelEnv" -}}
 {{- if .root.Values.observability.enabled }}
 - name: OTEL_EXPORTER_OTLP_ENDPOINT

@@ -3,7 +3,7 @@
 Register an "API Client for Integrations" in Workday (task: Register API Client
 for Integrations) bound to an Integration System User whose security groups
 cover only the data the enabled actions need. Workday issues a non-expiring
-refresh token for that client; Loom exchanges it for short-lived access tokens.
+refresh token for that client; Posterra exchanges it for short-lived access tokens.
 Custom reports must be enabled as web services and listed by the admin.
 """
 

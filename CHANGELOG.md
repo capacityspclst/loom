@@ -1,12 +1,21 @@
 # Changelog
 
-Every Loom release, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). While Loom is below 1.0, a minor version (0.x.0) can change settings or APIs; the notes say when an upgrade needs a step from you.
+Every Posterra release (called Loom up to 0.4.0), newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). While Posterra is below 1.0, a minor version (0.x.0) can change settings or APIs; the notes say when an upgrade needs a step from you.
 
-The Loom Admin Console shows this history on its **Releases** page, and the version you're running at the bottom of the sidebar. How to cut a release: [docs/runbooks/releasing.md](docs/runbooks/releasing.md).
+The Posterra Admin Console shows this history on its **Releases** page, and the version you're running at the bottom of the sidebar. How to cut a release: [docs/runbooks/releasing.md](docs/runbooks/releasing.md).
 
 `(#n)` is the pull request that made the change.
 
 ## Unreleased
+
+### Changed
+
+- **Loom is now Posterra.** The product has a new name, offered by The Bayesian Group, because Atlassian owns the Loom trademark for software. The console, Studio, sign-in pages, Grafana and Langfuse, the docs and the GitHub repository (`capacityspclst/posterra`) use the new name. Internal names stay `loom` (Helm chart and release, namespace, Python package, `LOOM_*` settings, Keycloak realm, local hostnames), so upgrades need no step from you. (ADR-0021)
+- Posterra is licensed under **Apache-2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE), [licensing](docs/licensing.md), ADR-0019).
+
+### Added
+
+- Plans for **Posterra Code**, a VS Code extension based on Cline ([docs](docs/vscode-extension.md), ADR-0020), and a licence-checked list of candidate **Posterra Enterprise** features ([docs](docs/enterprise.md)).
 
 ## 0.4.0 - 2026-12-01 · Control plane for all AI use
 

@@ -98,7 +98,7 @@ jobs:
         run: |
           curl -sSL -o /tmp/k3d "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64"
           sudo install /tmp/k3d /usr/local/bin/k3d
-      - name: Bootstrap Loom (in-cluster Ollama with a tiny model, Langfuse off)
+      - name: Bootstrap Posterra (in-cluster Ollama with a tiny model, Langfuse off)
         env:
           PROFILE: personal
           EXTRA_VALUES: deploy/helm/loom/ci/values-ci.yaml
@@ -143,7 +143,7 @@ jobs:
                          json={"action": "search_knowledge", "args": {"query": "vpn"}, "flow_id": "ci"})
           r.raise_for_status(); print(r.json()["result"]["result"][0]["number"])
           '
-          # MCP clients need a Loom sign-in.
+          # MCP clients need a Posterra sign-in.
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://connectors.loom.localtest.me/mcp)
           echo "mcp -> $code"; [ "$code" = "401" ]
       - name: helm test (sign-in, builder, gateway, model call)

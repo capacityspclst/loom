@@ -1,9 +1,9 @@
-"""One Loom sign-in for the component UIs that can't use Keycloak themselves.
+"""One Posterra sign-in for the component UIs that can't use Keycloak themselves.
 
 LiteLLM's admin UI signs people in with the master key; its own SSO is an
 enterprise feature (free for at most five gateway users, a count that includes
 every key owner). Instead, the gateway's sign-in proxy forwards /loom-sso/ here,
-so only a Loom platform admin who has already signed in with Keycloak reaches
+so only a Posterra platform admin who has already signed in with Keycloak reaches
 this. The Platform API, which holds the master key, opens a LiteLLM admin UI
 session for them and records who did it. The master key never reaches the
 browser; the session the UI gets is the same one its own sign-in form issues.

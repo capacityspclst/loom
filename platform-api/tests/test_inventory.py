@@ -1,4 +1,4 @@
-"""Agent inventory: discovery from Loom's records, risk scores, the kill switch,
+"""Agent inventory: discovery from Posterra's records, risk scores, the kill switch,
 leaver detection through Workday and Entra ID, re-attestation and imports."""
 
 import os

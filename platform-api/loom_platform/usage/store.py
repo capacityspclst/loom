@@ -1,4 +1,4 @@
-"""Keep outside usage rows and compare them with Loom's own gateway record."""
+"""Keep outside usage rows and compare them with Posterra's own gateway record."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def _provider(name: str) -> str:
 async def _loom(
     session: AsyncSession, since: datetime
 ) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]]]:
-    """Loom gateway use from the prompt record: by provider, and by day."""
+    """Posterra gateway use from the prompt record: by provider, and by day."""
     by_provider: dict[str, dict[str, float]] = defaultdict(lambda: {"requests": 0, "tokens": 0, "cost_usd": 0.0})
     q = (
         select(
@@ -147,8 +147,8 @@ async def overview(session: AsyncSession, days: int) -> dict[str, Any]:
     sources = {s.id: s for s in (await session.scalars(select(UsageSource))).all()}
     rows = (await session.scalars(select(UsageRow).where(UsageRow.day >= start))).all()
 
-    # A provider organisation that also holds Loom's own gateway key reports
-    # Loom's traffic too: take Loom's share for that provider back out.
+    # A provider organisation that also holds Posterra's own gateway key reports
+    # Posterra's traffic too: take Posterra's share for that provider back out.
     overlap = {
         _provider(s.kind): s.id
         for s in sources.values()
@@ -215,7 +215,7 @@ async def overview(session: AsyncSession, days: int) -> dict[str, Any]:
         by_provider[prov]["loom_tokens"] += v["tokens"]
         by_provider[prov]["loom_cost_usd"] += v["cost_usd"]
         if prov in overlap:
-            # Never below zero: the provider may bill a day later than Loom records.
+            # Never below zero: the provider may bill a day later than Posterra records.
             src = by_source.get(overlap[prov])
             t = min(v["tokens"], by_provider[prov]["outside_tokens"])
             c = min(v["cost_usd"], by_provider[prov]["outside_cost_usd"])

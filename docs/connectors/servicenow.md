@@ -9,7 +9,7 @@ Incidents and knowledge: "my VPN keeps dropping" (search knowledge, then open an
    - **OAuth client credentials** (recommended, Washington DC release or later): in **System OAuth > Application Registry**, create an OAuth API endpoint for external clients. Turn on the client credentials grant and set the integration user as the OAuth application user. Note the client ID and secret.
    - **Basic**: the integration user's name and password.
 
-## In Loom
+## In Posterra
 
 1. Enter the **Instance URL** (`https://<company>.service-now.com`) and the credentials.
 2. Optional: set the **Assignment group** for incidents agents open.

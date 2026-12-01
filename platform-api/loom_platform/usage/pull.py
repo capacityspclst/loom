@@ -1,6 +1,6 @@
 """Read organisation usage and cost from providers' admin APIs.
 
-This is how Loom sees model API keys bought outside it: the provider reports
+This is how Posterra sees model API keys bought outside it: the provider reports
 every key's use, not only the traffic that went through the gateway.
 
 - OpenAI: GET /v1/organization/usage/completions (tokens and requests by day,
@@ -195,7 +195,7 @@ async def pull(kind: str, key: str, days: int, base_url: str = "") -> list[dict[
     """Daily rows for the last `days` days (today included)."""
     fn = PULLERS.get(kind)
     if fn is None:
-        raise PullError(f"Loom can't pull usage from {kind}.")
+        raise PullError(f"Posterra can't pull usage from {kind}.")
     if not key:
         raise PullError("Add the provider's admin key first.")
     start = (datetime.now(UTC) - timedelta(days=max(1, days) - 1)).replace(hour=0, minute=0, second=0, microsecond=0)

@@ -87,9 +87,9 @@ class Agent(Base):
     key_alias: Mapped[str] = mapped_column(String(200), default="")
     # LiteLLM's hashed key id (what spend logs and /key/info use)
     key_token: Mapped[str] = mapped_column(String(200), default="")
-    # The key itself, encrypted (the Loom Model component needs it at run time)
+    # The key itself, encrypted (the Posterra Model component needs it at run time)
     key_encrypted: Mapped[str] = mapped_column(Text, default="")
-    # A Studio API key for the agent's endpoint, encrypted (Loom Agent Call uses it)
+    # A Studio API key for the agent's endpoint, encrypted (Posterra Agent Call uses it)
     endpoint_key_encrypted: Mapped[str] = mapped_column(Text, default="")
     models: Mapped[list[Any]] = mapped_column(default=list)
     token_budget: Mapped[int] = mapped_column(Integer, default=0)
@@ -261,7 +261,7 @@ class ObservabilityDestination(Base):
 
 
 class AlertEvent(Base):
-    """An alert Loom raised (from Alertmanager) and where it was delivered."""
+    """An alert Posterra raised (from Alertmanager) and where it was delivered."""
 
     __tablename__ = "alert_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -330,7 +330,7 @@ class PromptRecord(Base):
     user: Mapped[str] = mapped_column(String(200), default="", index=True)
     key_alias: Mapped[str] = mapped_column(String(200), default="", index=True)
     key_hash: Mapped[str] = mapped_column(String(200), default="", index=True)
-    # Loom key record id: stays the same when a key is rotated
+    # Posterra key record id: stays the same when a key is rotated
     loom_key_id: Mapped[str] = mapped_column(String(100), default="", index=True)
     key_owner_type: Mapped[str] = mapped_column(String(20), default="")
     # What: agent (Studio flow) and workspace
@@ -428,7 +428,7 @@ class EstateApp(Base):
     # Delegated scopes people granted it, across all grants
     scopes: Mapped[list[Any]] = mapped_column(default=list)
     org_consent: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Loom key issued when it was onboarded
+    # Posterra key issued when it was onboarded
     key_id: Mapped[str] = mapped_column(String(40), default="")
 
 
@@ -468,7 +468,7 @@ class EstateScan(Base):
 
 
 class UsageSource(Base):
-    """Somewhere AI use happens outside the Loom gateway, and how Loom reads it:
+    """Somewhere AI use happens outside the Posterra gateway, and how Posterra reads it:
     a provider's organisation usage API (pulled), another gateway or app
     sending OpenTelemetry GenAI spans (pushed), or usage exports (imported)."""
 
@@ -561,7 +561,7 @@ class SeatPlan(Base):
 
 
 class LedgerInvoice(Base):
-    """What a vendor actually billed for a month, to reconcile with what Loom measured."""
+    """What a vendor actually billed for a month, to reconcile with what Posterra measured."""
 
     __tablename__ = "ledger_invoices"
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
@@ -587,7 +587,7 @@ class GpuCost(Base):
 
 
 class Policy(Base):
-    """A Rego policy, enforced at Loom's control points (the gateway first).
+    """A Rego policy, enforced at Posterra's control points (the gateway first).
 
     Edits go to `draft`; publishing copies the draft to `rego`, the version
     that runs. A policy is tried against past calls (replay) before it goes live."""
@@ -641,9 +641,9 @@ class PolicyDecision(Base):
 
 class InventoryAgent(Base):
     """One entry in the agent inventory: anything that acts with AI on the
-    company's behalf. Loom finds Studio agents, apps holding Loom keys and MCP
+    company's behalf. Posterra finds Studio agents, apps holding Posterra keys and MCP
     clients itself; Azure AI Foundry and Copilot Studio agents are imported.
-    Holds what Loom can't work out (owner, attestation, kill switch); the
+    Holds what Posterra can't work out (owner, attestation, kill switch); the
     signals and risk score are recomputed from the call records."""
 
     __tablename__ = "inventory_agents"
@@ -654,7 +654,7 @@ class InventoryAgent(Base):
     name: Mapped[str] = mapped_column(String(300))
     description: Mapped[str] = mapped_column(Text, default="")
     workspace: Mapped[str] = mapped_column(String(200), default="")
-    # The accountable person (Keycloak username or email) and the email Loom
+    # The accountable person (Keycloak username or email) and the email Posterra
     # looks them up by in Workday or Entra ID
     owner: Mapped[str] = mapped_column(String(200), default="", index=True)
     owner_email: Mapped[str] = mapped_column(String(300), default="")
@@ -670,7 +670,7 @@ class InventoryAgent(Base):
     killed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     killed_by: Mapped[str] = mapped_column(String(200), default="")
     kill_reason: Mapped[str] = mapped_column(Text, default="")
-    # Gateway keys (LiteLLM token ids) Loom blocked for a kill or freeze, to unblock on restore
+    # Gateway keys (LiteLLM token ids) Posterra blocked for a kill or freeze, to unblock on restore
     blocked_keys: Mapped[list[Any]] = mapped_column(default=list)
     # Frozen because the owner left: same effect as killed until reassigned
     frozen: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -702,7 +702,7 @@ class ShadowTest(Base):
     max_samples: Mapped[int] = mapped_column(Integer, default=200)
     # Only calls from these workspaces (empty: all)
     workspaces: Mapped[list[Any]] = mapped_column(default=list)
-    # Mean judge score (0-1) the candidate needs before Loom recommends switching
+    # Mean judge score (0-1) the candidate needs before Posterra recommends switching
     quality_bar: Mapped[float] = mapped_column(Float, default=0.9)
     # running | paused | done
     status: Mapped[str] = mapped_column(String(20), default="running")
@@ -746,7 +746,7 @@ class ShadowSample(Base):
 
 class CompliancePack(Base):
     """A compliance evidence pack: one framework's controls, each with the
-    runtime evidence Loom found for a period, frozen at the time it was made
+    runtime evidence Posterra found for a period, frozen at the time it was made
     and signed (compliance/). Holds counts and names, never prompt content."""
 
     __tablename__ = "compliance_packs"

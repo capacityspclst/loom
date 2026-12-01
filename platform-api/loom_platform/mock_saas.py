@@ -1,7 +1,7 @@
 """Stand-ins for Entra ID / Microsoft Graph, ServiceNow, Workday and Salesforce.
 
 For demos, tests and CI before real tenants exist. Each mock implements the
-small slice of the real API that Loom's connectors use, including the OAuth
+small slice of the real API that Posterra's connectors use, including the OAuth
 token endpoints, with one fictional company's data shared across systems.
 Everything is in memory and resets on restart.
 
@@ -36,7 +36,7 @@ BASIC_USER, BASIC_PASSWORD = "loom.integration", "demo-password"
 REFRESH_TOKEN = "demo-refresh-token"
 MCP_TOKEN = "demo-mcp-token"
 
-app = FastAPI(title="Loom mock SaaS", docs_url="/docs")
+app = FastAPI(title="Posterra mock SaaS", docs_url="/docs")
 _tokens: dict[str, tuple[str, float]] = {}
 
 # ------------------------------------------------------------------ data
@@ -163,8 +163,8 @@ def _initial() -> dict[str, Any]:
             },
             "g-2004": {
                 "id": "g-2004",
-                "displayName": "Loom Builders",
-                "description": "Build agents in Loom",
+                "displayName": "Posterra Builders",
+                "description": "Build agents in Posterra",
                 "mail": None,
                 "securityEnabled": True,
                 "groupTypes": [],

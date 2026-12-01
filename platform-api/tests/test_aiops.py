@@ -1,4 +1,4 @@
-"""AIOps copilot (tool-calling loop over Loom's records, incidents an admin
+"""AIOps copilot (tool-calling loop over Posterra's records, incidents an admin
 opens) and the My AI page every signed-in person sees."""
 
 import json

@@ -50,7 +50,7 @@ const icon = (d: string) => (
 
 const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
   { id: "health", label: "Health", icon: icon("M3 12h4l3-8 4 16 3-8h4") },
-  { id: "copilot", label: "Ask Loom", icon: icon("M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM9 11h.01M12 11h.01M15 11h.01") },
+  { id: "copilot", label: "Ask Posterra", icon: icon("M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM9 11h.01M12 11h.01M15 11h.01") },
   { id: "estate", label: "AI estate", icon: icon("M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17") },
   { id: "usage", label: "AI usage", icon: icon("M4 20V10M10 20V4M16 20v-7M22 20H2") },
   { id: "ledger", label: "AI ledger", icon: icon("M4 4h16v16H4zM4 9h16M9 9v11") },
@@ -135,9 +135,9 @@ export default function App() {
   if (me && !me.is_admin && !me.is_compliance) {
     return (
       <main>
-        <h1>Loom Admin</h1>
+        <h1>Posterra Admin</h1>
         <p className="lead">
-          This console is for platform admins. You're signed in as {me.username}. To build agents, open <a href={me.studio_url}>Loom Studio</a>.
+          This console is for platform admins. You're signed in as {me.username}. To build agents, open <a href={me.studio_url}>Posterra Studio</a>.
         </p>
         <h2>My AI</h2>
         <MyAiPanel />
@@ -179,10 +179,10 @@ export default function App() {
               <span>
                 Signed in as <strong>{me.name || me.username}</strong>
               </span>
-              <a href={me.studio_url}>Open Loom Studio</a>
+              <a href={me.studio_url}>Open Posterra Studio</a>
               <a href="/oauth2/sign_out?rd=/">Sign out</a>
               <button className="version-link small" onClick={() => go("releases")} title="See what's new in each release">
-                Loom {me.version}
+                Posterra {me.version}
               </button>
             </>
           )}

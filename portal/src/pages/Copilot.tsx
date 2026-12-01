@@ -1,5 +1,5 @@
-// AIOps copilot: ask Loom about its own operation in plain language. A chat
-// model on Loom's gateway answers with read-only tools over Loom's records,
+// AIOps copilot: ask Posterra about its own operation in plain language. A chat
+// model on Posterra's gateway answers with read-only tools over Posterra's records,
 // shows the evidence it used, and can propose a ServiceNow incident that an
 // admin reviews and opens with the trace ids attached.
 import { useEffect, useRef, useState } from "react";
@@ -68,8 +68,8 @@ export default function Copilot() {
   return (
     <div className="stack">
       <PageHeader
-        title="Ask Loom"
-        lead="Ask about spend, failures, alerts, policies, agents and changes. Loom's copilot answers from Loom's own records, never from prompt text, and shows what it looked at. It can draft a ServiceNow incident for you to review and open."
+        title="Ask Posterra"
+        lead="Ask about spend, failures, alerts, policies, agents and changes. Posterra's copilot answers from Posterra's own records, never from prompt text, and shows what it looked at. It can draft a ServiceNow incident for you to review and open."
         actions={
           d && (
             <label className="row small">
@@ -109,7 +109,7 @@ export default function Copilot() {
               <Answer key={i} reply={t.reply} overview={d} />
             ),
           )}
-          {busy && <div className="bubble muted">Looking at Loom's records…</div>}
+          {busy && <div className="bubble muted">Looking at Posterra's records…</div>}
           <div ref={end} />
         </div>
         <Alert>{error}</Alert>

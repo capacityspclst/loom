@@ -1,6 +1,6 @@
 {
  "uid": "loom-agents",
- "title": "Loom agents and connectors",
+ "title": "Posterra agents and connectors",
  "description": "Agent runs and Connector Hub tool calls, per agent and connection.",
  "tags": [
   "loom",
@@ -528,7 +528,7 @@
  },
  "links": [
   {
-   "title": "Loom dashboards",
+   "title": "Posterra dashboards",
    "type": "dashboards",
    "tags": [
     "loom"

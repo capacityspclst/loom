@@ -1,7 +1,7 @@
 apiVersion: v2
 name: loom
 description: >-
-  Loom, a governed low-code/no-code agent builder. One chart for a single
+  Posterra, a governed low-code/no-code agent builder. One chart for a single
   machine (personal profile) or an enterprise cluster such as AKS
   (enterprise profile).
 type: application
@@ -9,6 +9,6 @@ version: 0.4.0
 appVersion: "0.4.0"
 kubeVersion: ">=1.28.0-0"
 keywords: [agents, langflow, litellm, keycloak, langfuse, ollama, vllm]
-home: https://github.com/capacityspclst/loom
+home: https://github.com/capacityspclst/posterra
 sources:
-  - https://github.com/capacityspclst/loom
+  - https://github.com/capacityspclst/posterra

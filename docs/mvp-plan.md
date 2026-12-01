@@ -43,7 +43,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 
 **Builder**
 - [x] Themed Langflow (overlay on the stock image, ADR-0006): logo, colors, fonts, product name, single sign-in, starter templates.
-- [x] `loom-components` v0.1: `Loom Model`, `Loom Knowledge`, `Loom Agent Call`.
+- [x] `loom-components` v0.1: `Posterra Model`, `Posterra Knowledge`, `Posterra Agent Call`.
 - [x] Hide raw provider components and custom-code editing (Langflow catalog policy, managed from the console).
 - [x] 5–10 starter templates tuned for small local models (FAQ bot over documents, email triage, research assistant, data Q&A, agent-as-tool team).
 
@@ -53,9 +53,9 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [x] Budgets (tokens) and rate limits per agent key and per workspace.
 - [ ] Usage per agent visible in Langfuse.
 
-**Admin console v1 (first piece of the Loom UI)**
+**Admin console v1 (first piece of the Posterra UI)**
 - [x] Platform API with admin adapters for LiteLLM, vLLM, Ollama and Keycloak, storing desired state and writing an audit log.
-- [x] Loom Admin Console (React + TypeScript, Platform admin role only) with:
+- [x] Posterra Admin Console (React + TypeScript, Platform admin role only) with:
   - **Models:** pick a Hugging Face or Ollama model, deploy or remove it on vLLM or Ollama, see its status and memory use.
   - **Gateway:** model aliases, fallback chains, agent keys, budgets, spend per agent.
   - **Users:** local users, groups and role mapping in Keycloak.
@@ -71,7 +71,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 1. A builder signs in with a local account and sees only approved components.
 2. They build a document Q&A agent from a template in under 30 minutes, without code.
 3. They publish it; it receives its own gateway key automatically.
-4. From the Loom Admin Console only, an admin deploys a new model on vLLM and switches `agent-default` to it. The agent keeps working with no change, and the admin never opens the LiteLLM, vLLM or Keycloak tools directly.
+4. From the Posterra Admin Console only, an admin deploys a new model on vLLM and switches `agent-default` to it. The agent keeps working with no change, and the admin never opens the LiteLLM, vLLM or Keycloak tools directly.
 5. The primary model server is stopped; the fallback serves the request.
 6. Usage and traces for that agent are visible per key.
 
@@ -83,7 +83,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 
 - [ ] **Entra ID sign-in:** Entra ID added as an OIDC identity provider in Keycloak, Entra groups mapped to platform roles, local accounts kept for break-glass admin. Tested against a test Entra tenant.
 - [x] Connector Hub ([ADR-0008](adr/0008-connector-hub.md)): first connectors are Entra ID (Graph), ServiceNow, Workday, Salesforce, any REST API and any MCP server. Admins set them up on the console's Connections page. A mock of the four systems is included for demos and CI.
-- [x] Connections exposed as MCP servers and through the `Loom Connector` component in Studio (IT help desk template).
+- [x] Connections exposed as MCP servers and through the `Posterra Connector` component in Studio (IT help desk template).
 - [ ] More connectors as pilots ask for them (for example Teams/Outlook mail through Graph, Jira, SQL), and acting as the signed-in user (on-behalf-of) where systems support it.
 - [ ] Secrets: External Secrets Operator with OpenBao (self-hosted) or Azure Key Vault; rotation runbook.
 - [ ] Platform API v1: workspaces, catalogs (models, components, tools, knowledge), agent lifecycle (draft → submitted → approved → published → retired), versioning.

@@ -27,7 +27,7 @@
   (dict "name" "loom-platform-admins" "path" "/loom-platform-admins" "realmRoles" (list "loom-viewer" "loom-builder" "loom-workspace-owner" "loom-reviewer" "loom-platform-admin"))
   (dict "name" .Values.platform.discovery.group "path" (printf "/%s" .Values.platform.discovery.group) "realmRoles" (list .Values.platform.discovery.role))
 }}
-{{- /* Groups that open the Loom realm's admin console with their Loom sign-in. */}}
+{{- /* Groups that open the Posterra realm's admin console with their Posterra sign-in. */}}
 {{- range $g := $groups }}
 {{- if has $g.name $kc.adminConsole.groups }}
 {{- $_ := set $g "clientRoles" (dict "realm-management" $kc.adminConsole.roles) }}
@@ -39,7 +39,7 @@
 {{- $clients := list
   (dict
     "clientId" "loom-oauth2-proxy"
-    "name" "Loom sign-in proxy"
+    "name" "Posterra sign-in proxy"
     "enabled" true
     "protocol" "openid-connect"
     "publicClient" false
@@ -55,7 +55,7 @@
     "protocolMappers" (list $groupsMapper $rolesMapper $audMapper))
   (dict
     "clientId" "loom-langfuse"
-    "name" "Loom traces (Langfuse)"
+    "name" "Posterra traces (Langfuse)"
     "enabled" true
     "protocol" "openid-connect"
     "publicClient" false
@@ -77,13 +77,13 @@
     "emailVerified" true
     "enabled" true
     "firstName" ($key | title)
-    "lastName" "Loom"
+    "lastName" "Posterra"
     "groups" (list (printf "/%s" (first $u.groups)))
     "credentials" (list (dict "type" "password" "value" (printf "${LOOM_%s_PASSWORD}" ($key | upper)) "temporary" false))) }}
 {{- end }}
 {{- $realm := dict
   "realm" $kc.realm
-  "displayName" "Loom"
+  "displayName" "Posterra"
   "enabled" true
   "sslRequired" (ternary "external" "none" .Values.global.tls.enabled)
   "registrationAllowed" false

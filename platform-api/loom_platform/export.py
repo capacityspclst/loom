@@ -1,5 +1,5 @@
 """Discovery export: a ZIP with the records, a manifest of hashes and the
-chain of custody, signed by this Loom installation.
+chain of custody, signed by this Posterra installation.
 
   records.jsonl   one record per line, with its content and chain hashes
   manifest.json   who, when, matter, criteria, counts, and the SHA-256 of
@@ -31,8 +31,8 @@ VERIFY = """How to verify this export
 1. Files: the SHA-256 of records.jsonl and custody.json must equal the values
    under "files" in manifest.json (sha256sum records.jsonl custody.json).
 
-2. Manifest: manifest.sig is HMAC-SHA256(manifest.json) with this Loom
-   installation's export signing key. Ask the Loom administrators to check it
+2. Manifest: manifest.sig is HMAC-SHA256(manifest.json) with this Posterra
+   installation's export signing key. Ask the Posterra administrators to check it
    with the Platform API (the export id is in the manifest), or recompute it if
    you hold the key.
 
@@ -44,7 +44,7 @@ VERIFY = """How to verify this export
       This check is skipped for records whose content was purged by retention
       (purged_at is set); their hashes are still those of the original.
    b. chain_sha256 = SHA-256 of (prev_chain_sha256 + content_sha256) as text.
-      Every record links to the one recorded just before it in Loom, so a
+      Every record links to the one recorded just before it in Posterra, so a
       record removed or changed after the fact breaks the chain. The full
       chain is checked in the console (Legal discovery > Integrity).
 
@@ -103,7 +103,7 @@ def build_export(
         "matter": matter,
         "exported_by": exported_by,
         "exported_at": _ts(exported_at),
-        "source": f"Loom Platform API {__version__}",
+        "source": f"Posterra Platform API {__version__}",
         "criteria": criteria,
         "record_count": len(records),
         "first_received_at": _ts(min((r.received_at for r in records), default=None)),

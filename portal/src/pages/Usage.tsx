@@ -1,5 +1,5 @@
 // AI usage: what people and apps spend on AI across every provider and
-// gateway, and how much of it already goes through Loom.
+// gateway, and how much of it already goes through Posterra.
 import { useState } from "react";
 import { api, type UsageKind, type UsageOverview, type UsageSource } from "../api";
 import { Alert, Badge, Button, Card, Copy, Empty, Field, Modal, PageHeader, tokens, useLoad, usd, when } from "../ui";
@@ -40,7 +40,7 @@ export default function Usage() {
     <div className="stack">
       <PageHeader
         title="AI usage"
-        lead="All AI use across providers and gateways, including keys bought outside Loom, and how much of it already goes through Loom."
+        lead="All AI use across providers and gateways, including keys bought outside Posterra, and how much of it already goes through Posterra."
         actions={
           <>
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: "auto" }} aria-label="Period">
@@ -66,15 +66,15 @@ export default function Usage() {
       {d && (
         <div className="grid grid-4">
           <Card className="kpi">
-            <div className="kpi-label">Through Loom</div>
+            <div className="kpi-label">Through Posterra</div>
             <div className="kpi-value num">{pct(share)}</div>
           </Card>
           <Card className="kpi">
-            <div className="kpi-label">Loom gateway</div>
+            <div className="kpi-label">Posterra gateway</div>
             <div className="kpi-value num">{by === "cost" ? usd(d.totals.loom.cost_usd) : tokens(d.totals.loom.tokens)}</div>
           </Card>
           <Card className="kpi">
-            <div className="kpi-label">Outside Loom</div>
+            <div className="kpi-label">Outside Posterra</div>
             <div className="kpi-value num">{by === "cost" ? usd(d.totals.outside.cost_usd) : tokens(d.totals.outside.tokens)}</div>
           </Card>
           <Card className="kpi">
@@ -87,7 +87,7 @@ export default function Usage() {
       {d && d.sources.length === 0 && (
         <Card>
           <Empty>
-            Loom only sees its own gateway so far. Add an OpenAI or Anthropic organisation to see every key's use, point another gateway's OpenTelemetry exporter at Loom, or import a usage export.
+            Posterra only sees its own gateway so far. Add an OpenAI or Anthropic organisation to see every key's use, point another gateway's OpenTelemetry exporter at Posterra, or import a usage export.
           </Empty>
         </Card>
       )}
@@ -100,7 +100,7 @@ export default function Usage() {
 
       {d && d.overlap_providers.length > 0 && (
         <Alert tone="info">
-          Loom's own gateway traffic is taken out of {d.overlap_providers.join(", ")} organisation totals, because those organisations also hold Loom's key.
+          Posterra's own gateway traffic is taken out of {d.overlap_providers.join(", ")} organisation totals, because those organisations also hold Posterra's key.
         </Alert>
       )}
 
@@ -115,9 +115,9 @@ export default function Usage() {
                   <thead>
                     <tr>
                       <th>Provider</th>
-                      <th className="num">Loom</th>
+                      <th className="num">Posterra</th>
                       <th className="num">Outside</th>
-                      <th className="num">Through Loom</th>
+                      <th className="num">Through Posterra</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -138,7 +138,7 @@ export default function Usage() {
               </div>
             )}
           </Card>
-          <Card className="flush" title="Biggest users outside Loom">
+          <Card className="flush" title="Biggest users outside Posterra">
             {d.top_principals.length === 0 ? (
               <Empty>Sources that report keys, users or apps show here.</Empty>
             ) : (
@@ -193,7 +193,7 @@ export default function Usage() {
                         <strong>{s.name}</strong> {!s.enabled && <Badge>off</Badge>}
                         <div className="muted small">
                           {s.kind_name}
-                          {s.includes_loom && " · holds Loom's key"}
+                          {s.includes_loom && " · holds Posterra's key"}
                         </div>
                       </td>
                       <td className="num">{t ? tokens(t.tokens) : "0"}</td>
@@ -261,12 +261,12 @@ function Daily({ daily, by }: { daily: UsageOverview["daily"]; by: "cost" | "tok
   const w = 100 / daily.length;
   return (
     <div>
-      <svg viewBox={`0 0 100 ${h}`} preserveAspectRatio="none" style={{ width: "100%", height: h, display: "block" }} role="img" aria-label="Daily usage, Loom and outside Loom">
+      <svg viewBox={`0 0 100 ${h}`} preserveAspectRatio="none" style={{ width: "100%", height: h, display: "block" }} role="img" aria-label="Daily usage, Posterra and outside Posterra">
         {daily.map((x, i) => {
           const [loom, out] = vals[i];
           const hl = (loom / max) * (h - 4);
           const ho = (out / max) * (h - 4);
-          const label = `${x.day}: Loom ${by === "cost" ? usd(loom) : tokens(loom)}, outside ${by === "cost" ? usd(out) : tokens(out)}`;
+          const label = `${x.day}: Posterra ${by === "cost" ? usd(loom) : tokens(loom)}, outside ${by === "cost" ? usd(out) : tokens(out)}`;
           return (
             <g key={x.day}>
               <title>{label}</title>
@@ -280,10 +280,10 @@ function Daily({ daily, by }: { daily: UsageOverview["daily"]; by: "cost" | "tok
         <span>{daily[0].day}</span>
         <span className="row" style={{ gap: 12 }}>
           <span>
-            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--primary))", borderRadius: 2 }} /> Loom
+            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--primary))", borderRadius: 2 }} /> Posterra
           </span>
           <span>
-            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--muted-foreground) / 0.45)", borderRadius: 2 }} /> Outside Loom
+            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--muted-foreground) / 0.45)", borderRadius: 2 }} /> Outside Posterra
           </span>
         </span>
         <span>{daily[daily.length - 1].day}</span>
@@ -295,7 +295,7 @@ function Daily({ daily, by }: { daily: UsageOverview["daily"]; by: "cost" | "tok
 const KIND_HINT: Record<UsageKind, string> = {
   openai: "Reads every API key's tokens and the billed cost from OpenAI's organisation usage and costs reports. Needs an organisation admin key (sk-admin-…).",
   anthropic: "Reads every API key's tokens and the billed cost from Anthropic's usage and cost reports. Needs an Admin API key (sk-ant-admin…).",
-  otlp: "Another AI gateway or app (Kong, Azure APIM, Portkey, an agent framework) sends OpenTelemetry GenAI spans to Loom. Loom keeps the counts, never the prompts.",
+  otlp: "Another AI gateway or app (Kong, Azure APIM, Portkey, an agent framework) sends OpenTelemetry GenAI spans to Posterra. Posterra keeps the counts, never the prompts.",
   csv: "Upload a usage or billing export from any gateway or cloud: a date column, plus any of model, provider, user or app, tokens, requests and cost.",
 };
 
@@ -353,12 +353,12 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
       </Field>
       {pulls ? (
         <>
-          <Field label="Admin key" hint="Stored encrypted. Read-only use: Loom only reads the usage and cost reports.">
+          <Field label="Admin key" hint="Stored encrypted. Read-only use: Posterra only reads the usage and cost reports.">
             <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
           </Field>
           <label className="checks small" style={{ flexWrap: "nowrap", alignItems: "center" }}>
             <input type="checkbox" checked={includesLoom} onChange={(e) => setIncludesLoom(e.target.checked)} />
-            This organisation also holds the key Loom's gateway uses (Loom takes its own traffic back out, so nothing is counted twice)
+            This organisation also holds the key Posterra's gateway uses (Posterra takes its own traffic back out, so nothing is counted twice)
           </label>
         </>
       ) : (
@@ -444,7 +444,7 @@ function EditSource({ source, onClose, onToken, onDone }: { source: UsageSource;
           </Field>
           <label className="checks small" style={{ flexWrap: "nowrap", alignItems: "center" }}>
             <input type="checkbox" checked={includesLoom} onChange={(e) => setIncludesLoom(e.target.checked)} />
-            This organisation also holds the key Loom's gateway uses
+            This organisation also holds the key Posterra's gateway uses
           </label>
         </>
       )}
@@ -480,7 +480,7 @@ function Setup({ source, token }: { source: UsageSource; token?: string }) {
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="small">
-        Point the gateway's or app's OpenTelemetry trace exporter at Loom. Loom reads the <code>gen_ai.*</code> attributes (provider, model, token counts) and the user or service name, and drops everything else.
+        Point the gateway's or app's OpenTelemetry trace exporter at Posterra. Posterra reads the <code>gen_ai.*</code> attributes (provider, model, token counts) and the user or service name, and drops everything else.
       </div>
       <pre className="mono small" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
         {env}
@@ -495,7 +495,7 @@ function Setup({ source, token }: { source: UsageSource; token?: string }) {
 function TokenShown({ source, onClose }: { source: UsageSource; onClose: () => void }) {
   return (
     <Modal title={`Send usage from ${source.name}`} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
-      <Alert tone="info">Copy the token now. Loom only keeps a hash of it and can't show it again.</Alert>
+      <Alert tone="info">Copy the token now. Posterra only keeps a hash of it and can't show it again.</Alert>
       <Setup source={source} token={source.ingest_token} />
     </Modal>
   );

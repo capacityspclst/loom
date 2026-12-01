@@ -2,7 +2,7 @@
 
 **Status:** First build done (T1 to T3, most of T2) · **Date:** 2026-11-30 · **Decision record:** [ADR-0010](adr/0010-opentelemetry-observability.md)
 
-This document proposes how Loom gets end-to-end traceability on OpenTelemetry (OTel) standards, so that an AIOps team can run it: follow one request from the person to the model and the tools, see cost and tokens per agent, link what happened to the audit log, and alert on SLOs. It is planned to start once the connectors work (the Loom Connector Hub, served to agents as MCP tools) has landed, because tool calls are a large part of what must be traced. It also takes into account the parallel work adding cloud LLM providers (Anthropic, OpenAI, Databricks and others) and per-user gateway keys.
+This document proposes how Posterra gets end-to-end traceability on OpenTelemetry (OTel) standards, so that an AIOps team can run it: follow one request from the person to the model and the tools, see cost and tokens per agent, link what happened to the audit log, and alert on SLOs. It is planned to start once the connectors work (the Posterra Connector Hub, served to agents as MCP tools) has landed, because tool calls are a large part of what must be traced. It also takes into account the parallel work adding cloud LLM providers (Anthropic, OpenAI, Databricks and others) and per-user gateway keys.
 
 Items marked **(verify)** depend on component behaviour that must be confirmed on a running cluster with the versions we pin. What is built, and how to run it, is in [Implementation status](#implementation-status) at the end; the runbook is [runbooks/observability.md](runbooks/observability.md) and the destination setup guides are in [observability/destinations.md](observability/destinations.md).
 
@@ -10,13 +10,13 @@ Items marked **(verify)** depend on component behaviour that must be confirmed o
 
 ## 1. Recommendation in one paragraph
 
-Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep **backends pluggable** behind it as **AIOps destinations** an admin adds from the console: Grafana + OpenTelemetry as the open source option, and Azure Monitor, Splunk, Datadog, ServiceNow and any OTLP backend for enterprises. Every Loom service emits OTLP with the **OTel GenAI semantic conventions** plus a small set of `loom.*` attributes, and passes **W3C Trace Context** on every hop (Studio, gateway, model server, MCP tool, connector). The collector splits the stream in two: a **content pipeline** (prompts and responses allowed) that goes only to Langfuse inside the cluster, and an **ops pipeline** (no content, PII redacted) that goes to the AIOps backends. In the cluster, the ops backends are a small, optional **Prometheus + Loki + Tempo + Grafana** set; in an enterprise the same pipeline is pointed at **Azure Monitor, Splunk, Datadog or any OTLP backend** by changing values, not code. Langfuse stays the place builders and reviewers look at LLM traces, cost and evals; Grafana (or the enterprise tool) is where operators look at SLOs and alerts.
+Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep **backends pluggable** behind it as **AIOps destinations** an admin adds from the console: Grafana + OpenTelemetry as the open source option, and Azure Monitor, Splunk, Datadog, ServiceNow and any OTLP backend for enterprises. Every Posterra service emits OTLP with the **OTel GenAI semantic conventions** plus a small set of `loom.*` attributes, and passes **W3C Trace Context** on every hop (Studio, gateway, model server, MCP tool, connector). The collector splits the stream in two: a **content pipeline** (prompts and responses allowed) that goes only to Langfuse inside the cluster, and an **ops pipeline** (no content, PII redacted) that goes to the AIOps backends. In the cluster, the ops backends are a small, optional **Prometheus + Loki + Tempo + Grafana** set; in an enterprise the same pipeline is pointed at **Azure Monitor, Splunk, Datadog or any OTLP backend** by changing values, not code. Langfuse stays the place builders and reviewers look at LLM traces, cost and evals; Grafana (or the enterprise tool) is where operators look at SLOs and alerts.
 
 ---
 
 ## 2. What AIOps teams typically need
 
-| Need | What Loom must provide |
+| Need | What Posterra must provide |
 |---|---|
 | End-to-end tracing | One trace id from the client call to every model call, tool call and connector action, including fallbacks and retries. |
 | Golden signals | Rate, errors and duration per service, per agent, per model alias and per connector. |
@@ -33,7 +33,7 @@ Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep 
 
 ## 3. Standards we follow
 
-- **Transport:** OTLP (gRPC and HTTP) everywhere. No vendor SDKs in Loom code.
+- **Transport:** OTLP (gRPC and HTTP) everywhere. No vendor SDKs in Posterra code.
 - **Propagation:** W3C `traceparent`/`tracestate` and W3C `baggage`.
 - **Resource attributes:** `service.name`, `service.version`, `service.namespace=loom`, `deployment.environment.name` (`personal`, `enterprise`, ...), `k8s.*` added by the collector.
 - **GenAI semantic conventions** (still marked *Development* upstream, so we pin the version and set `OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_latest_experimental` where SDKs support it):
@@ -43,13 +43,13 @@ Make the **OpenTelemetry Collector the single hub** for all telemetry, and keep 
   | Agent run (a flow execution) | `invoke_agent` | `gen_ai.agent.id`, `gen_ai.agent.name`, `gen_ai.conversation.id` |
   | Model call | `chat`, `text_completion`, `embeddings` | `gen_ai.provider.name`, `gen_ai.request.model` (the alias), `gen_ai.response.model` (the real model), `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.finish_reasons`, `gen_ai.request.temperature`, `max_tokens` |
   | Tool call | `execute_tool` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type` |
-  | Retrieval (Loom Knowledge) | `embeddings` + a retrieval span | collection id, documents returned (no content) |
+  | Retrieval (Posterra Knowledge) | `embeddings` + a retrieval span | collection id, documents returned (no content) |
 
   Metrics: `gen_ai.client.token.usage`, `gen_ai.client.operation.duration`, and on the model server side `gen_ai.server.request.duration`, `gen_ai.server.time_to_first_token`, `gen_ai.server.time_per_output_token`.
-- **MCP:** follow the emerging MCP semantic conventions (`mcp.method.name`, `mcp.session.id`, tool name) for tool spans, and carry trace context in MCP request `_meta` as well as HTTP headers **(verify** support in the MCP SDK version we pin**)**. The Connector Hub is Loom code, so its MCP server spans are ours to define.
+- **MCP:** follow the emerging MCP semantic conventions (`mcp.method.name`, `mcp.session.id`, tool name) for tool spans, and carry trace context in MCP request `_meta` as well as HTTP headers **(verify** support in the MCP SDK version we pin**)**. The Connector Hub is Posterra code, so its MCP server spans are ours to define.
 - **Content capture:** prompt and response content (`gen_ai.input.messages`, `gen_ai.output.messages`) is **off by default** in OTel. It is turned on only for the content pipeline to Langfuse (§6).
 
-### Loom attributes
+### Posterra attributes
 
 A short, versioned contract, added as span attributes and propagated as baggage where marked:
 
@@ -57,7 +57,7 @@ A short, versioned contract, added as span attributes and propagated as baggage 
 |---|---|---|
 | `loom.workspace.id` | yes | Platform API (workspace of the agent) |
 | `loom.agent.id`, `loom.agent.version` | yes | Platform API publish record |
-| `loom.agent.stage` (`draft`, `published`) | yes | Loom components |
+| `loom.agent.stage` (`draft`, `published`) | yes | Posterra components |
 | `loom.user.pseudo_id` | yes | HMAC of the Keycloak `sub`, never the email |
 | `loom.gateway.key_alias` | no | LiteLLM key alias (never the key) |
 | `loom.gateway.key_type` (`agent`, `user`, `workspace`) | no | Gateway key metadata, so per-user keys and agent keys are told apart |
@@ -65,7 +65,7 @@ A short, versioned contract, added as span attributes and propagated as baggage 
 | `loom.egress` (`local`, `cloud`) | no | Gateway: whether the deployment that answered is outside the cluster |
 | `loom.guardrail.redacted` | no | Gateway: whether PII redaction changed the request before it left |
 | `loom.data.classification` | no | Knowledge collection or connection classification |
-| `loom.connector.id`, `loom.connection.id`, `loom.connector.action` | no | Loom Connector component and Connector Hub |
+| `loom.connector.id`, `loom.connection.id`, `loom.connector.action` | no | Posterra Connector component and Connector Hub |
 | `loom.connector.access` (`read`, `write`) | no | Connector Hub action metadata |
 | `loom.audit.event_id` | no | Set on spans that caused an audit event |
 
@@ -80,7 +80,7 @@ sequenceDiagram
     autonumber
     participant U as Person / client app
     participant I as Ingress (nginx, OTel module)
-    participant S as Studio (Langflow + Loom components)
+    participant S as Studio (Langflow + Posterra components)
     participant G as Gateway (LiteLLM, otel callback)
     participant M as Model (vLLM / Ollama)
     participant T as Connector Hub (MCP)
@@ -109,13 +109,13 @@ sequenceDiagram
 | Client → ingress | ingress-nginx OpenTelemetry module starts or continues the trace and returns `traceresponse` | Values change |
 | Ingress → oauth2-proxy → Studio | oauth2-proxy passes headers through (it creates no spans); Studio continues the trace | None |
 | Studio (Langflow) | FastAPI server spans plus LangChain spans. Options, in order: Langflow's built-in OTel-based tracer pointed at the collector **(verify)**; or OTel Operator Python auto-instrumentation injected by an init container, which keeps the stock image (ADR-0006) | Spike |
-| Loom components | Our code: create the `invoke_agent`, `execute_tool` and retrieval spans with Loom attributes, inject `traceparent` and `baggage` on every call to the gateway, Platform API and MCP servers | Our code |
+| Posterra components | Our code: create the `invoke_agent`, `execute_tool` and retrieval spans with Posterra attributes, inject `traceparent` and `baggage` on every call to the gateway, Platform API and MCP servers | Our code |
 | Studio → gateway | LiteLLM `otel` callback (open source) reads the incoming `traceparent`, so the gateway span is a child of the Studio span **(verify** on the pinned version**)**. Fallback attempts appear as sibling child spans | Values change |
 | Gateway → vLLM | vLLM `--otlp-traces-endpoint` continues the trace from the gateway's `traceparent` and adds server-side timings. Ollama has no tracing; the gateway span covers it | Values change |
 | Gateway → cloud provider (Anthropic, OpenAI, Azure OpenAI, Databricks, ...) | The gateway span records `gen_ai.provider.name`, the real model, tokens, cost and `loom.egress=cloud`. No trace headers or baggage are sent to the provider; the provider's own request id is kept as a span attribute so a vendor support case can be matched **(verify** LiteLLM does not forward incoming headers to providers on the pinned version**)** | Values change |
-| Studio → Connector Hub → SaaS | The Loom Connector component calls the Hub's MCP server with `traceparent` in HTTP headers and MCP `_meta`. The Hub (Loom code, FastAPI like the Platform API) creates an `execute_tool` server span per action, a client span per SaaS call with baggage stripped, and its audit record carries the trace id. Token fetches (OAuth client credentials) are their own spans so slow identity providers show up | Our code, small |
+| Studio → Connector Hub → SaaS | The Posterra Connector component calls the Hub's MCP server with `traceparent` in HTTP headers and MCP `_meta`. The Hub (Posterra code, FastAPI like the Platform API) creates an `execute_tool` server span per action, a client span per SaaS call with baggage stripped, and its audit record carries the trace id. Token fetches (OAuth client credentials) are their own spans so slow identity providers show up | Our code, small |
 | Connector Hub → external MCP server | Client span with `mcp.*` attributes; trace context is not forwarded outside the organization unless the connection is marked internal | Our code |
-| Agent → agent (Loom Agent Call) | The called agent's run is a child span of the caller | Our code |
+| Agent → agent (Posterra Agent Call) | The called agent's run is a child span of the caller | Our code |
 | Platform API | FastAPI and SQLAlchemy instrumentation; audit events carry the current trace id | Our code |
 | Keycloak | Keycloak's built-in OTel tracing (optional; useful for sign-in latency) | Values change |
 | LangGraph runtime (Phase 5) | Same instrumentation. A run that pauses for human approval stores its `traceparent` in the checkpoint and resumes as a new trace with a span link to the original | Later |
@@ -135,7 +135,7 @@ One collector **Deployment** (gateway mode) in `loom-observability`. All service
 ```mermaid
 flowchart LR
     subgraph Node["Each node"]
-        APPS[Loom pods<br/>OTLP]
+        APPS[Posterra pods<br/>OTLP]
         AG[Collector agent<br/>DaemonSet<br/>k8sattributes, filelog,<br/>kubeletstats, hostmetrics]
     end
     APPS --> AG
@@ -232,7 +232,7 @@ First batch to build: Grafana + OTel (open source), Azure Monitor, Splunk, Datad
 - *Model servers:* vLLM's native metrics (running and waiting requests, KV-cache use, time to first token, time per output token, prompt and generation tokens). GPU use and memory from DCGM exporter where supported, otherwise `nvidia-smi` based exporter on the Spark **(verify** GB10 support**)**.
 - *Platform:* kube-state-metrics, kubelet stats, PostgreSQL and Valkey exporters (enterprise or `standard` tier).
 
-**Logs:** all Loom services log JSON with `trace_id`, `span_id`, `service.name` and the Loom attributes, sent over OTLP. Third-party container logs are read by `filelog` and parsed. Loki (or the vendor) stores them; Grafana links a log line to its trace and back.
+**Logs:** all Posterra services log JSON with `trace_id`, `span_id`, `service.name` and the Posterra attributes, sent over OTLP. Third-party container logs are read by `filelog` and parsed. Loki (or the vendor) stores them; Grafana links a log line to its trace and back.
 
 ---
 
@@ -308,7 +308,7 @@ Starts after the connectors work. Rough sizes for one engineer.
 | Step | Scope | Size |
 |---|---|---|
 | T0 Spike | Verify the **(verify)** items on pinned versions: Langflow tracer to OTLP, LiteLLM `otel` callback, incoming `traceparent` and no header forwarding to cloud providers, Langfuse OTLP rendering and cost (including cloud prices), vLLM tracing, MCP `_meta` propagation, GPU metrics on the Spark | 3–4 days |
-| T1 Traces | Collector (personal), Loom attribute contract, Loom components and Platform API instrumentation, gateway and vLLM tracing, Langfuse via the collector, `X-Loom-Trace-Id` | 1–1.5 weeks |
+| T1 Traces | Collector (personal), Posterra attribute contract, Posterra components and Platform API instrumentation, gateway and vLLM tracing, Langfuse via the collector, `X-Loom-Trace-Id` | 1–1.5 weeks |
 | T2 Metrics, logs, SLOs and AIOps destinations | Grafana + OTel tiers (`minimal`, `standard`), spanmetrics, dashboards, SLOs and alerts, JSON logs with trace ids; AIOps destinations first batch (Azure Monitor, Splunk, Datadog, ServiceNow Event Management, generic OTLP) with the console page, Test destination and CI mocks | 2–2.5 weeks |
 | T3 Tools and audit | Connector Hub instrumentation and MCP propagation, egress attributes and the classification alert, audit `trace_id`, audit as OTel logs, redaction rules and tests | 1 week |
 | T4 Enterprise scale | Agent DaemonSet + gateway topology, tail sampling, persistent queues, more destinations on demand, cost reconciliation | 1 week |
@@ -337,7 +337,7 @@ Built in the first pass (chart values under `observability`, default tier `minim
 | Collector | `otel/opentelemetry-collector-contrib` (pinned), one Deployment. Base config from the chart, destinations overlay owned by the Platform API, merged with two `--config` flags. Ops pipelines end in `forward` connectors that each destination reads from, so one broken destination never blocks another. Content-free ops pipeline: content attributes deleted, emails, card numbers, bearer tokens and API keys masked in attributes and log bodies. Optional content pipeline to Langfuse (`langfuseOtlp`). `span_metrics` connector for RED metrics. Persistent queue (`file_storage`). | `templates/_otel-config.tpl`, `templates/observability-collector.yaml` |
 | Built-in backends | Prometheus (OTLP receiver, 7 days), Alertmanager, Grafana (behind the sign-in proxy, signs in with Keycloak over OpenID Connect, platform admins are Grafana admins), and in `standard` Loki and Tempo with trace-to-logs links. | `templates/observability-backends.yaml` |
 | Rules and dashboards | Recording rules, multi-window burn-rate SLO alerts, agent, model, connector, vLLM, budget, spend-spike and pipeline alerts, with promtool unit tests. Three dashboards: overview, agents and connectors, models and cost. | `observability/rules/`, `observability/dashboards/` |
-| Services | Platform API and Connector Hub: OTel SDK (traces, metrics, logs), JSON logs with trace ids, `X-Loom-Trace-Id`, extract-only baggage, `loom.user.pseudo_id`, audit records with `trace_id` and exported as OTel logs, `execute_tool` spans per Connector Hub call. Gateway: LiteLLM `otel` callback without message content. Studio: standard OTel environment, and Loom components pass `traceparent` to the gateway and the Connector Hub. vLLM: scraped through pod annotations. | `platform-api/loom_platform/telemetry.py`, `connectors/hub.py`, `studio/loom_client.py` |
+| Services | Platform API and Connector Hub: OTel SDK (traces, metrics, logs), JSON logs with trace ids, `X-Loom-Trace-Id`, extract-only baggage, `loom.user.pseudo_id`, audit records with `trace_id` and exported as OTel logs, `execute_tool` spans per Connector Hub call. Gateway: LiteLLM `otel` callback without message content. Studio: standard OTel environment, and Posterra components pass `traceparent` to the gateway and the Connector Hub. vLLM: scraped through pod annotations. | `platform-api/loom_platform/telemetry.py`, `connectors/hub.py`, `studio/loom_client.py` |
 | AIOps destinations | OTLP, Grafana Cloud, Azure Monitor, Splunk HEC, Splunk Observability, Datadog, Dynatrace, and alert destinations ServiceNow Event Management, PagerDuty, Microsoft Teams, webhook. Test before save, apply with collector restart, per-destination send and failure counts, alert history with delivery results. | `observability.py`, `routers/observability.py`, console **Observability** page |
 | Cost | Per-key spend and budget gauges (`loom_gateway_key_spend_usd`, `loom_gateway_key_budget_usd`) by key alias, agent and workspace. | `observability.spend_loop` |
 

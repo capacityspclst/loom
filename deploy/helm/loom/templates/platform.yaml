@@ -1,5 +1,5 @@
 {{- /*
-Platform API and Loom Admin Console (one pod). The API drives each
+Platform API and Posterra Admin Console (one pod). The API drives each
 component's own admin API (LiteLLM, Keycloak, Langflow, Ollama, Kubernetes
 for vLLM) and keeps desired state and an audit log in its own database. The
 console is served by the same pod behind oauth2-proxy on the console host.
@@ -211,7 +211,7 @@ spec:
               value: {{ ternary $p.discovery.role "" $p.discovery.enabled | quote }}
             - name: DISCOVERY_GROUP
               value: {{ $p.discovery.group | quote }}
-            # Keycloak admin console with the Loom sign-in (keycloak.adminConsole)
+            # Keycloak admin console with the Posterra sign-in (keycloak.adminConsole)
             - name: KC_ADMIN_CONSOLE_GROUPS
               value: {{ join "," .Values.keycloak.adminConsole.groups | quote }}
             - name: KC_ADMIN_CONSOLE_ROLES

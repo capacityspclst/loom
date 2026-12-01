@@ -1,10 +1,10 @@
 # Runbook: enable Microsoft Entra ID sign-in
 
-Loom apps trust only Keycloak. Entra ID is added as an identity provider *inside* Keycloak, so no app changes are needed. Local accounts keep working (use them for break-glass admin access).
+Posterra apps trust only Keycloak. Entra ID is added as an identity provider *inside* Keycloak, so no app changes are needed. Local accounts keep working (use them for break-glass admin access).
 
 ## 1. Register an app in Entra ID
 
-1. Entra admin center → **App registrations** → **New registration**. Name: `Loom`. Single tenant.
+1. Entra admin center → **App registrations** → **New registration**. Name: `Posterra`. Single tenant.
 2. Redirect URI (Web): `https://auth.<baseDomain>/realms/loom/broker/entra/endpoint`
    (local test: `http://auth.loom.localtest.me/realms/loom/broker/entra/endpoint`).
 3. **Certificates & secrets** → new client secret. Copy the value.
@@ -13,11 +13,11 @@ Loom apps trust only Keycloak. Entra ID is added as an identity provider *inside
 5. **API permissions**: `openid`, `profile`, `email` (Microsoft Graph, delegated). Grant admin consent.
 6. Note the **Directory (tenant) ID** and **Application (client) ID**.
 
-## 2. Map Entra groups to Loom groups
+## 2. Map Entra groups to Posterra groups
 
 Create (or reuse) Entra security groups and map their object IDs:
 
-| Loom group | Roles |
+| Posterra group | Roles |
 |---|---|
 | `loom-viewers` | viewer |
 | `loom-builders` | viewer, builder |
@@ -25,9 +25,9 @@ Create (or reuse) Entra security groups and map their object IDs:
 | `loom-reviewers` | viewer, reviewer |
 | `loom-platform-admins` | all roles |
 
-## 3. Configure Loom
+## 3. Configure Posterra
 
-Store the client secret in the `entra-client-secret` key of the Loom secret:
+Store the client secret in the `entra-client-secret` key of the Posterra secret:
 
 ```bash
 kubectl -n loom patch secret loom-secrets --type merge \

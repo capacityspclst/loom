@@ -214,7 +214,7 @@ async def test_block_turns_off_sign_in_in_entra(api):
     conn = await entra(api)
     await api.post("/api/estate/scan", json={"connection_id": "entra-id"}, headers=ADMIN)
 
-    # action not approved on the connection: Loom records the decision, Entra ID is left alone
+    # action not approved on the connection: Posterra records the decision, Entra ID is left alone
     r = await api.post(
         "/api/estate/apps/otter/block", json={"reason": "Records calls", "connection_id": "entra-id"}, headers=ADMIN
     )

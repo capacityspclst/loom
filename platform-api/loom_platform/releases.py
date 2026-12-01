@@ -1,4 +1,4 @@
-"""Loom's release history, read from CHANGELOG.md at the repository root.
+"""Posterra's release history, read from CHANGELOG.md at the repository root.
 
 CHANGELOG.md is the one source of truth: the docs link to it, and the admin
 console's Releases page shows it through GET /api/releases. The image copies
@@ -19,7 +19,7 @@ from typing import Any
 
 UNRELEASED = "Unreleased"
 # Where "(#n)" in the notes points: pull request n.
-REPOSITORY = "https://github.com/capacityspclst/loom"
+REPOSITORY = "https://github.com/capacityspclst/posterra"
 
 _RELEASE = re.compile(
     r"^##\s+\[?(?P<version>Unreleased|\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\]?"

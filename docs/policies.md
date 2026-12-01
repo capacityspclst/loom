@@ -1,15 +1,15 @@
 # Policies: Rego rules at the gateway and the Connector Hub, replayed on past calls first
 
-The **Policies** page in the Loom Admin Console holds the rules Loom checks before every chat call through the gateway and before every Connector Hub action, whether a Studio agent, an MCP client (Claude Desktop, Cursor and the like) or the console runs it. A policy can **block** a call with a reason, **redact** personal data or secrets from a model call, or run in **monitor** mode and only log what it would have done. Before a policy goes live, Loom **replays** it against past calls and shows exactly which ones it would have blocked or redacted. This is roadmap item 4 (release 0.5).
+The **Policies** page in the Posterra Admin Console holds the rules Posterra checks before every chat call through the gateway and before every Connector Hub action, whether a Studio agent, an MCP client (Claude Desktop, Cursor and the like) or the console runs it. A policy can **block** a call with a reason, **redact** personal data or secrets from a model call, or run in **monitor** mode and only log what it would have done. Before a policy goes live, Posterra **replays** it against past calls and shows exactly which ones it would have blocked or redacted. This is roadmap item 4 (release 0.5).
 
 Each policy says where it applies: **model calls** (the gateway), **connector actions** (the Connector Hub), or both. The same Rego and the same built-in checks run at both.
 
 ## How a call is checked
 
 1. The gateway's pre-call hook (`loom_policy.py`, loaded by LiteLLM) sends the caller, key, workspace, agent, model alias and messages to the Platform API.
-2. Loom's built-in checks scan the text for **personal data** (email addresses, phone numbers, payment cards checked with Luhn, IBANs checked with their checksum, US Social Security numbers, IP addresses), **secrets** (cloud and API keys, GitHub, Slack and Google tokens, private keys, JWTs, password assignments) and **jailbreak** phrasing. Policies see counts per type, never the matched text. The entity names are Microsoft Presidio's.
-3. The live policies run on **Open Policy Agent**, a sidecar of the Platform API that only listens on the pod's localhost. Loom pushes the policies to it and reloads them if OPA restarts.
-4. Loom combines the answers: any **deny** from an enforcing policy blocks the call (HTTP 400 with the reasons). Otherwise any **redact** replaces those types in the messages with `<EMAIL_ADDRESS>`, `<AWS_ACCESS_KEY>` and so on. Monitoring policies change nothing.
+2. Posterra's built-in checks scan the text for **personal data** (email addresses, phone numbers, payment cards checked with Luhn, IBANs checked with their checksum, US Social Security numbers, IP addresses), **secrets** (cloud and API keys, GitHub, Slack and Google tokens, private keys, JWTs, password assignments) and **jailbreak** phrasing. Policies see counts per type, never the matched text. The entity names are Microsoft Presidio's.
+3. The live policies run on **Open Policy Agent**, a sidecar of the Platform API that only listens on the pod's localhost. Posterra pushes the policies to it and reloads them if OPA restarts.
+4. Posterra combines the answers: any **deny** from an enforcing policy blocks the call (HTTP 400 with the reasons). Otherwise any **redact** replaces those types in the messages with `<EMAIL_ADDRESS>`, `<AWS_ACCESS_KEY>` and so on. Monitoring policies change nothing.
 5. Every block, redaction, would-block and would-redact is logged with the policy, its version, the caller and the model, but not the text. The page shows the last 7 days per policy and the latest decisions.
 
 If the Platform API doesn't answer within `platform.policy.timeoutSeconds` (3 s), the call goes through when `platform.policy.failOpen` is true (the default), or is refused when it's false.
@@ -29,7 +29,7 @@ Policies decide whether an action runs, not whether it is offered. MCP clients a
 
 ## Writing a policy
 
-A policy is a Rego v1 module. Loom writes the `package` line (`loom.policies.<name>`) and `import rego.v1`; you write the rules:
+A policy is a Rego v1 module. Posterra writes the `package` line (`loom.policies.<name>`) and `import rego.v1`; you write the rules:
 
 ```rego
 # Block calls that carry a secret.

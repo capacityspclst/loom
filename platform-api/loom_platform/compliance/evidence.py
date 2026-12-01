@@ -1,4 +1,4 @@
-"""Collect runtime evidence for a period from what Loom already records.
+"""Collect runtime evidence for a period from what Posterra already records.
 
 Every section is counts, names and settings. Nothing here reads prompt or
 response text, and legal-hold matters and custodians stay out (only counts).

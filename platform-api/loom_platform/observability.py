@@ -1,4 +1,4 @@
-"""AIOps destinations: where Loom's telemetry and alerts go.
+"""AIOps destinations: where Posterra's telemetry and alerts go.
 
 An admin adds a destination on the console's Observability page (Grafana
 Cloud, Azure Monitor, Splunk, Datadog, Dynatrace, ServiceNow, PagerDuty,
@@ -130,7 +130,7 @@ TYPES: dict[str, DestinationType] = {
                 Field(
                     "endpoint",
                     "Endpoint",
-                    "Base URL; Loom adds /v1/traces, /v1/metrics, /v1/logs for HTTP.",
+                    "Base URL; Posterra adds /v1/traces, /v1/metrics, /v1/logs for HTTP.",
                     kind="url",
                     placeholder="https://otlp.example.com:4318",
                 ),
@@ -245,7 +245,7 @@ TYPES: dict[str, DestinationType] = {
             "servicenow",
             "ServiceNow Event Management",
             "ServiceNow",
-            "Loom alerts become ServiceNow events (and incidents, by your alert rules), with the agent, "
+            "Posterra alerts become ServiceNow events (and incidents, by your alert rules), with the agent, "
             "workspace and a link back to the trace. Resolved alerts close the event.",
             ("alerts",),
             (
@@ -259,7 +259,7 @@ TYPES: dict[str, DestinationType] = {
             "pagerduty",
             "PagerDuty",
             "PagerDuty",
-            "Loom alerts open and resolve PagerDuty incidents (Events API v2).",
+            "Posterra alerts open and resolve PagerDuty incidents (Events API v2).",
             ("alerts",),
             (Field("routing_key", "Integration (routing) key", secret=True),),
             "docs/observability/destinations.md#pagerduty",
@@ -268,7 +268,7 @@ TYPES: dict[str, DestinationType] = {
             "teams",
             "Microsoft Teams",
             "Microsoft",
-            "Loom alerts posted to a Teams channel through a Workflows webhook.",
+            "Posterra alerts posted to a Teams channel through a Workflows webhook.",
             ("alerts",),
             (Field("webhook_url", "Workflow webhook URL", secret=True, kind="url"),),
             "docs/observability/destinations.md#microsoft-teams",
@@ -277,7 +277,7 @@ TYPES: dict[str, DestinationType] = {
             "webhook",
             "Webhook",
             "Any vendor",
-            "Loom alerts as JSON (Alertmanager format) to any URL, for example Opsgenie, BigPanda or an "
+            "Posterra alerts as JSON (Alertmanager format) to any URL, for example Opsgenie, BigPanda or an "
             "in-house event router.",
             ("alerts",),
             (
@@ -301,7 +301,7 @@ def catalog() -> list[dict[str, Any]]:
 def get_type(type_: str) -> DestinationType:
     t = TYPES.get(type_)
     if t is None:
-        raise DestinationError(f"Loom has no {type_} destination.")
+        raise DestinationError(f"Posterra has no {type_} destination.")
     return t
 
 
@@ -561,7 +561,7 @@ def _test_span() -> dict[str, Any]:
                             {
                                 "traceId": hashlib.md5(str(now_ns).encode()).hexdigest(),  # noqa: S324
                                 "spanId": hashlib.md5(str(now_ns).encode()).hexdigest()[:16],  # noqa: S324
-                                "name": "Loom destination test",
+                                "name": "Posterra destination test",
                                 "kind": 1,
                                 "startTimeUnixNano": str(now_ns - 1_000_000),
                                 "endTimeUnixNano": str(now_ns),
@@ -638,7 +638,7 @@ async def _probe(c: httpx.AsyncClient, d: Dest) -> tuple[bool, str]:  # noqa: C9
                 "time": datetime.now(UTC).isoformat(),
                 "iKey": ikey,
                 "tags": {"ai.cloud.role": "loom-destination-test"},
-                "data": {"baseType": "EventData", "baseData": {"ver": 2, "name": "Loom destination test"}},
+                "data": {"baseType": "EventData", "baseData": {"ver": 2, "name": "Posterra destination test"}},
             }
         ]
         r = await c.post(ingest.rstrip("/") + "/v2.1/track", json=body)
@@ -647,7 +647,7 @@ async def _probe(c: httpx.AsyncClient, d: Dest) -> tuple[bool, str]:  # noqa: C9
         return False, _why(r)
     if t == "splunk-hec":
         body: dict[str, Any] = {
-            "event": "Loom destination test",
+            "event": "Posterra destination test",
             "source": "loom",
             "sourcetype": d.v("sourcetype") or "otel",
         }
@@ -670,7 +670,7 @@ async def _probe(c: httpx.AsyncClient, d: Dest) -> tuple[bool, str]:  # noqa: C9
     if t == "dynatrace":
         r = await c.post(
             d.v("environment_url").rstrip("/") + "/api/v2/logs/ingest",
-            json=[{"content": "Loom destination test", "log.source": "loom"}],
+            json=[{"content": "Posterra destination test", "log.source": "loom"}],
             headers={"Authorization": f"Api-Token {d.v('token')}"},
         )
         return (True, "Dynatrace accepted a test log line.") if _ok(r) else (False, _why(r))
@@ -679,8 +679,8 @@ async def _probe(c: httpx.AsyncClient, d: Dest) -> tuple[bool, str]:  # noqa: C9
             name="LoomDestinationTest",
             status="firing",
             severity="info",
-            summary="Loom destination test. Safe to ignore; it resolves itself.",
-            description="Sent from the Loom Admin Console to check this destination.",
+            summary="Posterra destination test. Safe to ignore; it resolves itself.",
+            description="Sent from the Posterra Admin Console to check this destination.",
             fingerprint=f"loom-test-{d.id}",
             labels={"alertname": "LoomDestinationTest", "severity": "info"},
         )
@@ -745,8 +745,8 @@ async def _deliver(c: httpx.AsyncClient, d: Dest, a: Alert) -> tuple[bool, str]:
         if a.url:
             info["loom_link"] = a.url
         record = {
-            "source": "Loom",
-            "event_class": "Loom",
+            "source": "Posterra",
+            "event_class": "Posterra",
             "node": a.labels.get("loom_workspace") or "loom",
             "type": a.name,
             "resource": resource,
@@ -780,7 +780,7 @@ async def _deliver(c: httpx.AsyncClient, d: Dest, a: Alert) -> tuple[bool, str]:
                 "custom_details": {**a.labels, "description": a.description},
             }
             if a.url:
-                body["links"] = [{"href": a.url, "text": "Open in Loom"}]
+                body["links"] = [{"href": a.url, "text": "Open in Posterra"}]
         r = await c.post("https://events.pagerduty.com/v2/enqueue", json=body)
         return (True, "PagerDuty accepted the event.") if _ok(r) else (False, _why(r))
     if t == "teams":

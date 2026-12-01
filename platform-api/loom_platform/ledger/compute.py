@@ -3,11 +3,11 @@
 Each line is one cost: who incurred it, what for, how much, and the cost
 centre it's charged to. Lines come from:
 
-- **gateway**: calls through Loom to cloud providers, at the cost the gateway
+- **gateway**: calls through Posterra to cloud providers, at the cost the gateway
   recorded (the prompt record);
-- **gpu**: calls through Loom to local models (Ollama, vLLM), charged at each
+- **gpu**: calls through Posterra to local models (Ollama, vLLM), charged at each
   model server's monthly cost divided by the tokens it served that month;
-- **outside**: usage outside Loom (AI usage sources). A provider's billed
+- **outside**: usage outside Posterra (AI usage sources). A provider's billed
   cost is shared out over its API keys by their tokens;
 - **seats**: per-seat subscriptions, prorated over the days they ran.
 
@@ -46,7 +46,7 @@ MATCHES = {
     "user": "Person",
     "key": "Gateway key",
     "agent": "Agent",
-    "outside_principal": "Key, user or app outside Loom",
+    "outside_principal": "Key, user or app outside Posterra",
     "outside_source": "AI usage source",
     "seat_plan": "Seat plan",
 }
@@ -175,7 +175,7 @@ async def build(session: AsyncSession, month: Month, now: datetime | None = None
         attrs = {"workspace": ws, "user": user, "key": key, "agent": agent}
         line = {
             "category": "gateway",
-            "service": "Loom gateway",
+            "service": "Posterra gateway",
             "provider": prov,
             "model": model,
             "who": user or key or agent or "",
@@ -212,7 +212,7 @@ async def build(session: AsyncSession, month: Month, now: datetime | None = None
             matched[sid] += line["quantity"]
         else:
             unmatched += line["quantity"]
-    # Tokens from local models Loom can't tie to a server share the pool by cost.
+    # Tokens from local models Posterra can't tie to a server share the pool by cost.
     served_tokens = {sid: matched[sid] + (unmatched * c / pool if pool else 0) for sid, c in server_cost.items()}
     rate = {sid: (server_cost[sid] / t if t else 0.0) for sid, t in served_tokens.items()}
     for line, attrs in local:
@@ -281,7 +281,7 @@ async def build(session: AsyncSession, month: Month, now: datetime | None = None
             total = sum(r.cost_usd for r in billed)
             prov = _provider(billed[0].provider)
             if (src.config or {}).get("includes_loom"):
-                # Loom's own calls are already on the gateway lines.
+                # Posterra's own calls are already on the gateway lines.
                 total -= min(total, loom_cloud_cost.get(prov, 0.0))
             all_tokens = sum(u["tokens"] for u in usage.values())
             for u in usage.values():
@@ -350,7 +350,7 @@ async def build(session: AsyncSession, month: Month, now: datetime | None = None
 
 
 async def _reconcile(session: AsyncSession, month: Month, lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Invoices against what Loom measured for the same vendor and month."""
+    """Invoices against what Posterra measured for the same vendor and month."""
     invoices = (
         await session.scalars(
             select(LedgerInvoice).where(LedgerInvoice.month == month.key).order_by(LedgerInvoice.vendor)

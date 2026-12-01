@@ -1,10 +1,10 @@
-# AI estate: find shadow AI and bring it under Loom
+# AI estate: find shadow AI and bring it under Posterra
 
-The **AI estate** page in the Loom Admin Console lists every AI app people in the company use, whether IT approved it or not, and gives each one a decision. It's the first item of release 0.4 ("See everything").
+The **AI estate** page in the Posterra Admin Console lists every AI app people in the company use, whether IT approved it or not, and gives each one a decision. It's the first item of release 0.4 ("See everything").
 
 ## What it finds
 
-| Source | What Loom reads | Needs |
+| Source | What Posterra reads | Needs |
 |---|---|---|
 | **Entra ID enterprise apps** | Apps in the tenant whose names match the AI catalog, or look like AI ("Acme Notetaker AI") | `Application.Read.All` |
 | **Entra ID consent grants** | Who let each AI app act for them, and which scopes (for example `Mail.Read`, `Calendars.Read`), including admin consent for everyone | `DelegatedPermissionGrant.Read.All` |
@@ -25,7 +25,7 @@ Each app gets a score from 0 to 100 and a level (low, medium, high), with the re
 - **+25** if people granted it scopes that read company data (mail, calendars, files, sites, chats, meetings),
 - **+10** if an admin consented for the whole organisation,
 - **+8** at 5 people, **+15** at 25,
-- **−30** once it is sanctioned or goes through Loom, **−40** once blocked.
+- **−30** once it is sanctioned or goes through Posterra, **−40** once blocked.
 
 The score orders the list. It is a prompt for the reviewer, not a verdict on the vendor.
 
@@ -33,8 +33,8 @@ The score orders the list. It is a prompt for the reviewer, not a verdict on the
 
 | Decision | What happens |
 |---|---|
-| **Move behind Loom** (model APIs, and tools that accept a base URL such as Cursor, Claude Code, Continue, Cline, Aider and Open WebUI) | Loom issues a gateway key for a workspace, a team or a person, scoped to Loom aliases, with a dollar budget and an expiry. It shows the key once, with the steps that point the tool at Loom (`OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, Cursor's base URL override). From then on the app's use has budgets, model routing, the audit log and the legal record. The key appears on the Keys page like any other. |
-| **Sanction** | For SaaS products Loom can't carry (ChatGPT, Otter.ai, Grammarly, ...): record that the company accepts it, usually after moving people to a company plan. Name an owner. |
+| **Move behind Posterra** (model APIs, and tools that accept a base URL such as Cursor, Claude Code, Continue, Cline, Aider and Open WebUI) | Posterra issues a gateway key for a workspace, a team or a person, scoped to Posterra aliases, with a dollar budget and an expiry. It shows the key once, with the steps that point the tool at Posterra (`OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, Cursor's base URL override). From then on the app's use has budgets, model routing, the audit log and the legal record. The key appears on the Keys page like any other. |
+| **Sanction** | For SaaS products Posterra can't carry (ChatGPT, Otter.ai, Grammarly, ...): record that the company accepts it, usually after moving people to a company plan. Name an owner. |
 | **Block** | Record the decision and, if the Entra ID connection allows changes and its **Turn off an enterprise app's sign-in** action is approved, turn off the app's sign-in in Entra ID. For apps found only in logs, block their domains on the proxy. |
 | **Ignore** | Not AI after all, or not worth a decision. |
 

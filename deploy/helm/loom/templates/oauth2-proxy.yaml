@@ -20,7 +20,7 @@ auth annotations). Sign-in is always through Keycloak.
 {{- if .Values.litellm.enabled }}
 {{- $gatewayUpstreams := list (include "loom.litellmUrl" .) }}
 {{- if include "loom.platformEnabled" . }}
-{{- /* Opens LiteLLM's admin UI with the Loom sign-in (no master key to type). */}}
+{{- /* Opens LiteLLM's admin UI with the Posterra sign-in (no master key to type). */}}
 {{- $gatewayUpstreams = append $gatewayUpstreams (printf "%s/loom-sso/" (include "loom.platformUrl" .)) }}
 {{- end }}
 {{- $apps = append $apps (dict

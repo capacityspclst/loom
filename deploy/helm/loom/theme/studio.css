@@ -1,5 +1,5 @@
 /*
- * Loom Studio bridge: points Langflow's own CSS variables at the Loom tokens
+ * Posterra Studio bridge: points Langflow's own CSS variables at the Posterra tokens
  * in loom-theme.css. No colors are defined here, only references, so a
  * rebrand still only replaces loom-theme.css.
  *
@@ -14,7 +14,7 @@ body.dark {
   /* Type */
   --font-chivo: var(--font-display);
 
-  /* Langflow uses "accent" for hovers and selected rows. Loom reserves its
+  /* Langflow uses "accent" for hovers and selected rows. Posterra reserves its
      accent (saffron) for the agent node type and one highlight per screen,
      so Studio's accent follows the quiet secondary color instead. */
   --accent: var(--secondary);
@@ -55,7 +55,7 @@ body.dark {
   --chat-send: var(--primary);
   --chat-trigger: var(--primary);
 
-  /* Langflow's port/data-type palette, mapped onto the Loom node categories */
+  /* Langflow's port/data-type palette, mapped onto the Posterra node categories */
   --datatype-indigo: var(--loom-node-model);
   --datatype-indigo-foreground: var(--loom-node-model);
   --datatype-blue: var(--loom-node-data);

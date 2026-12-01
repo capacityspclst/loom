@@ -5,13 +5,13 @@
 
 ## Context
 
-Loom needs end-to-end traceability that an AIOps team can operate: one trace from the client through Studio, the gateway, local or cloud models, and the Connector Hub's MCP tools; metrics and logs; cost per agent, user and provider (including cloud LLM providers and per-user keys); visibility of what leaves the cluster; links to the audit log; SLOs and alerts; and export to the organization's platform (often Azure Monitor, Splunk or Datadog). It must stay cloud-agnostic, run offline on a DGX Spark with about 11 GB of free memory, and use only open source features of LiteLLM.
+Posterra needs end-to-end traceability that an AIOps team can operate: one trace from the client through Studio, the gateway, local or cloud models, and the Connector Hub's MCP tools; metrics and logs; cost per agent, user and provider (including cloud LLM providers and per-user keys); visibility of what leaves the cluster; links to the audit log; SLOs and alerts; and export to the organization's platform (often Azure Monitor, Splunk or Datadog). It must stay cloud-agnostic, run offline on a DGX Spark with about 11 GB of free memory, and use only open source features of LiteLLM.
 
 Today LiteLLM and Langflow send traces to Langfuse through their own callbacks. Langfuse is good for LLM traces, cost and evals, but has no metrics, logs or alerting, and does not see ingress, infrastructure or connector spans.
 
 ## Decision
 
-1. All Loom services emit **OTLP** using the **OTel GenAI semantic conventions** plus a versioned set of `loom.*` attributes, and propagate **W3C Trace Context and baggage** on every hop.
+1. All Posterra services emit **OTLP** using the **OTel GenAI semantic conventions** plus a versioned set of `loom.*` attributes, and propagate **W3C Trace Context and baggage** on every hop.
 2. An **OpenTelemetry Collector** is the single hub (the upstream contrib image to start; a custom build with only the components we use later). One Deployment in the personal profile; DaemonSet agents plus a gateway Deployment in enterprise.
 3. The collector runs two pipelines: a **content pipeline** to Langfuse (in-cluster only), and a redacted, content-free **ops pipeline** to the AIOps backends.
 4. **Langfuse stays** the builder and reviewer view, fed through the collector rather than separate callbacks once parity is verified.

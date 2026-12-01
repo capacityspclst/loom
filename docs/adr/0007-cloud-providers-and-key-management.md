@@ -34,13 +34,13 @@ We still use only LiteLLM's open source features ([ADR-0001](0001-builder-and-ru
 - A user key sets LiteLLM `user_id` to the Keycloak username. Workspace keys, and user or service keys tied to a workspace, are placed in the workspace's LiteLLM **team** (`ws-<slug>`). The team carries the **workspace budget**, its limits and its allowed aliases.
 - LiteLLM metadata on every key: `loom_owner_type`, `loom_owner`, `loom_workspace`, and `loom_key_id`, which stays the same across rotations. Logging and discovery features can filter on these.
 - The key is **shown once** and never stored. Only LiteLLM's hashed token id and a short hint are kept.
-- **Rotation** is built in the Platform API, because LiteLLM's `/key/regenerate` is an enterprise feature. Loom issues a new key with the same scope and limits, marks the old one `retiring`, and a background sweep deletes it when the grace period ends (0 minutes to 7 days). Agents fetch their key at run time, so rotating an agent key needs no change in Studio.
-- **Audit:** issue, change, block, unblock, rotate, revoke, team and pricing changes are all written to the Loom audit log, with no secrets. Each key's Activity view shows its history across rotations and its recent calls.
+- **Rotation** is built in the Platform API, because LiteLLM's `/key/regenerate` is an enterprise feature. Posterra issues a new key with the same scope and limits, marks the old one `retiring`, and a background sweep deletes it when the grace period ends (0 minutes to 7 days). Agents fetch their key at run time, so rotating an agent key needs no change in Studio.
+- **Audit:** issue, change, block, unblock, rotate, revoke, team and pricing changes are all written to the Posterra audit log, with no secrets. Each key's Activity view shows its history across rotations and its recent calls.
 
 ## Consequences
 
 - Moving an alias from a local model to Claude, or back, is a console change with no agent change. This is the Phase 5 exit check, available early.
-- Admins never edit LiteLLM config or touch provider keys outside Loom. The LiteLLM UI stays break-glass only.
+- Admins never edit LiteLLM config or touch provider keys outside Posterra. The LiteLLM UI stays break-glass only.
 - Data classification is not enforced yet: any alias can point at a cloud model. PII redaction and "Restricted data stays local" policy remain Phase 2 and Phase 5 work and should land before real company data goes to cloud providers.
 - Enterprise profile: provider credentials currently live in the Platform API database (encrypted). Reading them from Azure Key Vault or OpenBao through External Secrets is a follow-up.
 - Self-service "my keys" for builders is not built. Admins issue keys and hand them over.

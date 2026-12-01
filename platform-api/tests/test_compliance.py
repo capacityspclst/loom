@@ -1,4 +1,4 @@
-"""Compliance: controls rated from runtime evidence, notes for what Loom can't
+"""Compliance: controls rated from runtime evidence, notes for what Posterra can't
 see, and signed evidence packs that never carry prompt content."""
 
 import os

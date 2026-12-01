@@ -1,4 +1,4 @@
-# Loom developer shortcuts. Run `make help`.
+# Posterra developer shortcuts. Run `make help`.
 CHART      := deploy/helm/loom
 NAMESPACE  ?= loom
 RELEASE    ?= loom
@@ -9,7 +9,7 @@ KUBE_VER   ?= 1.33.0
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS=":.*## "} {printf "  %-10s %s\n", $$1, $$2}'
 
-up: ## Create the local cluster and install Loom (PROFILE=personal|dgx-spark, auto by default)
+up: ## Create the local cluster and install Posterra (PROFILE=personal|dgx-spark, auto by default)
 	./deploy/local/bootstrap.sh
 
 down: ## Delete the local cluster (keeps data)
@@ -18,7 +18,7 @@ down: ## Delete the local cluster (keeps data)
 purge: ## Delete the local cluster and its data
 	./deploy/local/teardown.sh --purge
 
-status: ## Show Loom pods
+status: ## Show Posterra pods
 	kubectl -n $(NAMESPACE) get pods,ingress
 
 test: ## End-to-end check: sign-in, builder, gateway and a model call

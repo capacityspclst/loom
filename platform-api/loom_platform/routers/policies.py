@@ -1,4 +1,4 @@
-"""Policies: Rego policies enforced at Loom's control points, tried on past calls first.
+"""Policies: Rego policies enforced at Posterra's control points, tried on past calls first.
 
 Admins write a policy (or start from a template), choose where it applies
 (model calls at the gateway, Connector Hub actions, or both), try it on a

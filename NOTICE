@@ -1,11 +1,11 @@
-Loom
-Copyright 2026 The Loom Authors
+Posterra
+Copyright 2026 The Posterra Authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-Loom's Helm chart installs the third-party software below as separate,
+Posterra's Helm chart installs the third-party software below as separate,
 unmodified container images. Each is licensed by its own authors under its
-own license, which is not changed by Loom's license.
+own license, which is not changed by Posterra's license.
 
   Langflow ................................ MIT
   LiteLLM (open source parts only) ........ MIT
@@ -25,7 +25,7 @@ own license, which is not changed by Loom's license.
   AWS CLI ................................. Apache-2.0
   curl .................................... curl License
 
-Loom does not use, enable or redistribute code under the LiteLLM
+Posterra does not use, enable or redistribute code under the LiteLLM
 "enterprise/" directory or the Langfuse "ee/" directories, and sets no
 license key for either.
 

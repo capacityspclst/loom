@@ -17,7 +17,7 @@ def _label(c: dict[str, Any]) -> str:
 
 
 class LoomConnectorComponent(Component):
-    display_name = "Loom Connector"
+    display_name = "Posterra Connector"
     description = (
         "Use a business system your admin connected, such as Entra ID, ServiceNow, Workday or Salesforce. "
         "Turn on Tool Mode and connect it to an agent: the agent gets this connection's actions as tools, and you "

@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     # Development only: accept unsigned tokens. Never set in a cluster.
     auth_insecure_dev: bool = False
 
-    # Shared secret for calls from Loom components inside Langflow.
+    # Shared secret for calls from Posterra components inside Langflow.
     internal_token: str = ""
 
     # LiteLLM gateway
@@ -102,7 +102,7 @@ class Settings(BaseSettings):
 
     # Connector Hub. Empty URL: the Platform API runs connector actions itself
     # (development and tests). In the cluster the Hub is its own Deployment and
-    # the only Loom service allowed to reach business systems.
+    # the only Posterra service allowed to reach business systems.
     connector_hub_url: str = ""
     # Where the Connector Hub asks for policy decisions before each action: the
     # Platform API. Empty decides in-process (no separate Hub).
@@ -124,14 +124,14 @@ class Settings(BaseSettings):
     auth_public_url: str = "http://auth.loom.localtest.me"
 
     # Langfuse, for shadow-test scores (shown next to the gateway's traces).
-    # Empty: scores stay in Loom only.
+    # Empty: scores stay in Posterra only.
     langfuse_host: str = ""
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
     # Calls each shadow test replays per minute at most
     shadow_calls_per_minute: int = 20
     # AIOps copilot: the chat alias it asks by default (a local alias keeps
-    # Loom's operational data on site; the console can change it)
+    # Posterra's operational data on site; the console can change it)
     copilot_alias: str = "agent-default"
 
     # Policies: the OPA server (a sidecar) that runs them. Empty runs them

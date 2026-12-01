@@ -56,7 +56,7 @@ export default function Policies() {
     <div className="stack">
       <PageHeader
         title="Policies"
-        lead="Rules Loom checks before every model call and every connector action: block it, take out personal data or secrets, or just log. Try each one on past calls before it goes live."
+        lead="Rules Posterra checks before every model call and every connector action: block it, take out personal data or secrets, or just log. Try each one on past calls before it goes live."
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             New policy

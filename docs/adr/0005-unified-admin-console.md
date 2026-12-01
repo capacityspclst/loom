@@ -4,11 +4,11 @@
 
 ## Context
 
-Loom is built from several open source components, each with its own admin UI and API: LiteLLM, vLLM, Ollama, Keycloak, Langflow, Activepieces, Langfuse, OPA and Kubernetes itself. Asking admins (especially an individual running Loom on one machine) to learn and operate each one separately defeats the goal of an easy, citizen-friendly platform.
+Posterra is built from several open source components, each with its own admin UI and API: LiteLLM, vLLM, Ollama, Keycloak, Langflow, Activepieces, Langfuse, OPA and Kubernetes itself. Asking admins (especially an individual running Posterra on one machine) to learn and operate each one separately defeats the goal of an easy, citizen-friendly platform.
 
 ## Decision
 
-- Build a **Loom Admin Console** inside the main Loom UI, backed by the **Platform API**.
+- Build a **Posterra Admin Console** inside the main Posterra UI, backed by the **Platform API**.
 - The Platform API has one **admin adapter** per component that calls that component's public admin API (or the Kubernetes API for vLLM deployments and platform health).
 - Changes are stored as desired state, applied by the adapters, checked by OPA and recorded in the audit log.
 - Native admin UIs stay installed but internal-only, for break-glass troubleshooting.

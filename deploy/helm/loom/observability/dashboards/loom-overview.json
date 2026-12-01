@@ -1,6 +1,6 @@
 {
  "uid": "loom-overview",
- "title": "Loom overview",
+ "title": "Posterra overview",
  "description": "Service levels, alerts and the health of the telemetry pipeline.",
  "tags": [
   "loom",
@@ -1049,7 +1049,7 @@
  },
  "links": [
   {
-   "title": "Loom dashboards",
+   "title": "Posterra dashboards",
    "type": "dashboards",
    "tags": [
     "loom"

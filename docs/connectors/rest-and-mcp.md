@@ -14,7 +14,7 @@ Use this for internal services, or for systems without their own connector yet.
 Bring in tools from a vendor's MCP server, such as ServiceNow, Salesforce, Microsoft or Atlassian, or from one you run yourself.
 
 1. Enter the server's Streamable HTTP URL and how to sign in.
-2. Choose **Test connection**. Loom lists the server's tools.
+2. Choose **Test connection**. Posterra lists the server's tools.
    - Tools the server marks read-only count as reads. Every other tool counts as a change until you mark it **read**.
    - Read tools are approved at first.
 3. Test again after the server adds tools. Your read or change choices are kept.

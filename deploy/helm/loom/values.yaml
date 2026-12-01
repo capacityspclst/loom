@@ -1,4 +1,4 @@
-# Default values for Loom.
+# Default values for Posterra.
 #
 # These defaults are the "personal" profile: everything on one machine, all
 # data services in the cluster, local sign-in, local models served by Ollama
@@ -42,8 +42,8 @@ hosts:
   studio: studio   # Langflow builder (behind oauth2-proxy)
   gateway: gateway # LiteLLM gateway (admin UI behind oauth2-proxy, /v1 API by key)
   traces: traces   # Langfuse (Keycloak SSO built in)
-  console: console # Loom Admin Console (behind oauth2-proxy, platform admins)
-  connectors: connectors # Connector Hub MCP endpoint (Loom access token required)
+  console: console # Posterra Admin Console (behind oauth2-proxy, platform admins)
+  connectors: connectors # Connector Hub MCP endpoint (Posterra access token required)
   grafana: grafana # Grafana (observability; behind oauth2-proxy)
 
 # Look and feel, shared by Studio and the admin console. The tokens live in
@@ -51,9 +51,9 @@ hosts:
 # editing the chart, create a ConfigMap with the same keys (loom-theme.css,
 # studio.css, studio.js, loom-mark.svg, loom-mark-dark.svg) and name it here.
 theme:
-  productName: Loom
-  studioName: Loom Studio
-  consoleName: Loom Admin
+  productName: Posterra
+  studioName: Posterra Studio
+  consoleName: Posterra Admin
   existingConfigMap: ""
 
 podSecurityContext:
@@ -87,9 +87,9 @@ keycloak:
       email: builder@loom.local
       groups: [loom-builders]
   # One sign-in for Keycloak's admin console: members of these groups open the
-  # Loom realm's own admin console (auth host, /admin/<realm>/console/) with
-  # their Loom sign-in, holding these realm-management roles. realm-admin is
-  # full control of the Loom realm (users, groups, roles, sign-in settings).
+  # Posterra realm's own admin console (auth host, /admin/<realm>/console/) with
+  # their Posterra sign-in, holding these realm-management roles. realm-admin is
+  # full control of the Posterra realm (users, groups, roles, sign-in settings).
   # kcadmin in the master realm stays the break-glass sign-in. Roles are added
   # on every upgrade; removing a group or role here does not revoke it.
   adminConsole:
@@ -104,7 +104,7 @@ keycloak:
     tenantId: ""
     clientId: ""
     # Client secret is read from key entra-client-secret of the secrets Secret.
-    # Map Entra security group object IDs to Loom groups.
+    # Map Entra security group object IDs to Posterra groups.
     groupMappings: []
     #  - entraGroupId: 00000000-0000-0000-0000-000000000000
     #    loomGroup: loom-builders
@@ -263,7 +263,7 @@ langflow:
   # creates each person's Langflow account on first visit (no second login).
   sso:
     enabled: true
-  # Loom starter templates (deploy/helm/loom/flows), shown when a builder
+  # Posterra starter templates (deploy/helm/loom/flows), shown when a builder
   # creates a new agent. Built for this Langflow version by scripts/build_templates.py.
   starterFlows: true
   # Where this Langflow image keeps its starter templates (templates are added there).
@@ -277,7 +277,7 @@ langflow:
     limits: { memory: 4Gi }
 
 # ---------------------------------------------------------------------------
-# Platform API and Loom Admin Console (console.<baseDomain>, platform admins only)
+# Platform API and Posterra Admin Console (console.<baseDomain>, platform admins only)
 # ---------------------------------------------------------------------------
 platform:
   enabled: true
@@ -400,8 +400,8 @@ langfuse:
     repository: docker.io/langfuse/langfuse-worker
     tag: "3.227.1"
   # Initial organization and project, created headlessly on first start.
-  org: { id: loom, name: Loom }
-  project: { id: loom-agents, name: Loom agents }
+  org: { id: loom, name: Posterra }
+  project: { id: loom-agents, name: Posterra agents }
   # Break-glass local Langfuse admin (password in loom-secrets). Everyone else
   # signs in with Keycloak and joins the org with this role.
   initUserEmail: admin@loom.local
@@ -443,7 +443,7 @@ langfuse:
 
 # ---------------------------------------------------------------------------
 # Observability (docs/observability.md): OpenTelemetry end to end.
-# Every Loom service sends traces, metrics and logs over OTLP to one
+# Every Posterra service sends traces, metrics and logs over OTLP to one
 # OpenTelemetry Collector. The collector strips prompt content and PII, then
 # sends the data to the built-in Grafana stack (by tier) and to the AIOps
 # destinations admins add on the console's Observability page (Azure Monitor,
