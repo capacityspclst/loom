@@ -55,7 +55,7 @@ Everything a platform admin opens from the console's **Tools** menu (Studio, the
 The Spark (Grace Blackwell GB10, arm64, 128 GB unified memory, DGX OS) is detected automatically and gets the `dgx-spark` profile. Following architecture §7.2, it runs **k3s directly on DGX OS** with GPU scheduling instead of k3d, and models run as **GPU pods**, the same way they will on an AKS GPU node pool.
 
 ```bash
-git clone https://github.com/capacityspclst/lowCodenoCodeADLC && cd lowCodenoCodeADLC
+git clone https://github.com/capacityspclst/loom && cd loom
 ./deploy/local/bootstrap.sh      # asks for sudo once, to install k3s
 export KUBECONFIG=~/.kube/loom-k3s.yaml
 make test

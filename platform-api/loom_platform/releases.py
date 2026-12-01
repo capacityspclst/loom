@@ -19,7 +19,7 @@ from typing import Any
 
 UNRELEASED = "Unreleased"
 # Where "(#n)" in the notes points: pull request n.
-REPOSITORY = "https://github.com/capacityspclst/lowCodenoCodeADLC"
+REPOSITORY = "https://github.com/capacityspclst/loom"
 
 _RELEASE = re.compile(
     r"^##\s+\[?(?P<version>Unreleased|\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\]?"
