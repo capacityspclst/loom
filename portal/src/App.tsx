@@ -151,7 +151,7 @@ export default function App() {
       <nav className="sidebar" aria-label="Admin sections">
         <div className="brand">
           <img src={dark ? "/theme/loom-mark-dark.svg" : "/theme/loom-mark.svg"} alt="" />
-          <span className="wordmark">loom</span>
+          <span className="wordmark">posterra</span>
           <span className="brand-sub">Admin</span>
         </div>
         {PAGES.filter((p) => pages.includes(p.id)).map((p) => (

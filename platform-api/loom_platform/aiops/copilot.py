@@ -24,7 +24,8 @@ log = logging.getLogger("loom.copilot")
 MAX_STEPS = 6
 MAX_RESULT_CHARS = 12000
 
-SYSTEM = """You are Posterra's AIOps copilot. Posterra is the control plane for an organisation's AI use: a model gateway, \
+SYSTEM = """You are Posterra's AIOps copilot. Posterra is the control plane for an organisation's AI use: \
+a model gateway, \
 keys and budgets, policies, a Connector Hub to business systems, an agent inventory and a legal record of calls.
 
 Answer the admin's question from Posterra's own records, using the tools. Rules:

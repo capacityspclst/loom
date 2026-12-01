@@ -113,8 +113,8 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/ai-estate.png" alt="AI estate: every AI app people use, with risk and a decision for each"><br><sub><b>AI estate.</b> Shadow AI found in Entra ID and proxy logs, each with a risk score and a decision.</sub></td>
-    <td width="50%" valign="top"><img src="docs/images/ask-loom.png" alt="Ask Loom: the copilot explains a spend spike and drafts an incident"><br><sub><b>Ask Loom.</b> Why did spend change? The copilot shows what it looked at and drafts the incident.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/savings.png" alt="Savings: shadow tests of cheaper models on real calls"><br><sub><b>Savings.</b> Shadow-test a cheaper or local model on real calls before switching.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/ask-posterra.png" alt="Ask Posterra: the copilot explains a spend spike and drafts an incident"><br><sub><b>Ask Posterra.</b> Why did spend change? The copilot shows what it looked at and drafts the incident.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/ai-ledger.png" alt="AI ledger: every AI cost charged to a cost centre"><br><sub><b>AI ledger.</b> Gateway, local GPU, outside use and seats, charged to cost centres.</sub></td>
@@ -125,8 +125,8 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
     <td width="50%" valign="top"><img src="docs/images/compliance.png" alt="Compliance: EU AI Act, ISO 42001 and NIST AI RMF controls"><br><sub><b>Compliance.</b> Controls rated from live records, with signed evidence packs.</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/ai-usage.png" alt="AI usage across Loom and outside it"><br><sub><b>AI usage.</b> Spend and calls inside and outside Loom, in one view.</sub></td>
-    <td width="50%" valign="top"><img src="docs/images/my-ai.png" alt="My AI: a person's own AI use and limits"><br><sub><b>My AI.</b> What Loom records about you, shown to you.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/ai-usage.png" alt="AI usage across Posterra and outside it"><br><sub><b>AI usage.</b> Spend and calls inside and outside Posterra, in one view.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/my-ai.png" alt="My AI: a person's own AI use and limits"><br><sub><b>My AI.</b> What Posterra records about you, shown to you.</sub></td>
   </tr>
 </table>
 

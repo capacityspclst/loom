@@ -29,7 +29,8 @@ def steps(setup: str, gateway_url: str, key: str, models: list[str]) -> list[dic
             },
             {
                 "title": "What still goes to Cursor",
-                "text": "Chat with your own key goes through Posterra. Tab completion and some agent features still use "
+                "text": "Chat with your own key goes through Posterra. Tab completion and some agent features "
+                "still use "
                 "Cursor's own service: decide whether to sanction its business plan for those.",
                 "code": "",
             },
@@ -55,7 +56,8 @@ def steps(setup: str, gateway_url: str, key: str, models: list[str]) -> list[dic
 def _remove_old(vendor: str) -> dict[str, str]:
     return {
         "title": "Then retire the old key",
-        "text": f"Once traffic shows on the Posterra key, revoke the team's own {vendor} key so spend can't bypass Posterra.",
+        "text": f"Once traffic shows on the Posterra key, revoke the team's own {vendor} key "
+        "so spend can't bypass Posterra.",
         "code": "",
     }
 

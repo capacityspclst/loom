@@ -541,7 +541,8 @@ def rate(fw: Framework, ev: dict[str, Any], notes: dict[str, Any]) -> list[dict[
             status, findings = ("attested" if note else "manual"), []
             if not note:
                 findings = [
-                    "Posterra can't see this. Add a note that points to the evidence (a policy, training record or notice)."
+                    "Posterra can't see this. Add a note that points to the evidence "
+                    "(a policy, training record or notice)."
                 ]
         else:
             status, findings = c.check(ev)

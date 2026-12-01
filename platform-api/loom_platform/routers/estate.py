@@ -359,7 +359,8 @@ async def onboard(
     known = catalog.get(app_id)
     if known is None or known.onboard != "gateway":
         raise HTTPException(
-            400, f"{app.name} runs on its own service, so Posterra can't carry its traffic. Sanction or block it instead."
+            400,
+            f"{app.name} runs on its own service, so Posterra can't carry its traffic. Sanction or block it instead.",
         )
     issued = await keys_router.issue_key(
         keys_router.KeyIn(
@@ -407,5 +408,8 @@ async def app_steps(
     view = store.view(app, await _uses(session, app_id))
     known = catalog.get(app_id)
     if known and known.onboard == "gateway":
-        return {"onboard": True, "steps": setup.steps(known.setup, settings.gateway_public_url, "<your Posterra key>", [])}
+        return {
+            "onboard": True,
+            "steps": setup.steps(known.setup, settings.gateway_public_url, "<your Posterra key>", []),
+        }
     return {"onboard": False, "steps": setup.sanction_steps(view)}
