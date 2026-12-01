@@ -1,58 +1,207 @@
-# Loom
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loom-banner-dark.svg">
+    <img alt="Loom: the control plane for all AI use" src="docs/assets/loom-banner-light.svg" width="100%">
+  </picture>
+</p>
 
-A themed, low-code/no-code platform for building AI agents and multi-agent ecosystems, so citizen developers can create powerful agents inside secure, governed guardrails.
+<p align="center">
+  <a href="https://github.com/capacityspclst/loom/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/capacityspclst/loom?style=flat-square&color=2A3A8C&label=release"></a>
+  <a href="https://github.com/capacityspclst/loom/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/capacityspclst/loom/ci.yml?branch=main&style=flat-square&label=ci"></a>
+  <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-one_Helm_chart-326CE5?style=flat-square&logo=kubernetes&logoColor=white">
+  <img alt="Runs on" src="https://img.shields.io/badge/runs_on-laptop_·_DGX_Spark_·_AKS-D4931C?style=flat-square">
+  <img alt="Open source stack" src="https://img.shields.io/badge/stack-MIT_·_Apache--2.0-555?style=flat-square">
+</p>
 
-> **Status:** 0.3.0, a working POC on k3d and the NVIDIA DGX Spark. See [CHANGELOG.md](CHANGELOG.md) for what's in each release.
+<p align="center">
+  <b>Build AI agents without code, and see, price and govern every AI call your organisation makes.</b><br>
+  A themed, locked-down agent builder, one AI gateway, and a control plane for policy, cost, inventory and compliance, all on open source and all in one Helm chart.
+</p>
 
-## What it is
+<p align="center">
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-what-you-get">Features</a> ·
+  <a href="#-architecture">Architecture</a> ·
+  <a href="#-documentation">Docs</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-- **Visual builder** based on [Langflow](https://github.com/langflow-ai/langflow) (MIT), themed and locked down for citizen developers.
-- **Agent runtime** on [LangChain](https://github.com/langchain-ai/langchain) and [LangGraph](https://github.com/langchain-ai/langgraph) for single agents and durable multi-agent teams.
-- **AI gateway** on [LiteLLM](https://github.com/BerriAI/litellm) (open source features only to start): one key per agent, model aliases, switching and fallbacks behind the scenes, budgets and central logging for every frontier and open model.
-- **Local models first**: open models from [Hugging Face](https://huggingface.co) served by [Ollama](https://github.com/ollama/ollama) or [vLLM](https://github.com/vllm-project/vllm). Frontier models can be added later behind the same aliases.
-- **Portable on Kubernetes**: one Helm chart that runs on a single machine (k3s on an NVIDIA DGX Spark for the POC, or k3d on a laptop) for an individual, or on AKS and any other cluster for an enterprise.
-- **Business integrations** through the Loom Connector Hub: Entra ID, ServiceNow, Workday, Salesforce, any REST API or MCP server, set up once by admins and exposed to agents as governed tools and MCP servers ([docs/connectors](docs/connectors/README.md)).
-- **One admin console** in the Loom UI to manage models (vLLM, Ollama), the LiteLLM gateway, users and sign-in (Keycloak), connectors and platform health, so nobody administers each component separately.
-- **Governance:** sign-in and roles (Keycloak, local accounts to start, Entra ID ready), approved catalogs, policy (OPA), secrets vault, sandboxed code, PII guardrails, full audit and tracing (Langfuse).
+---
 
-## Architecture at a glance
+## ✨ Why Loom
+
+Most organisations already use AI in dozens of places: sanctioned chatbots, shadow SaaS apps, scripts calling OpenAI directly, agents built by enthusiastic citizen developers. Nobody can say what it all costs, who owns which agent, or what data it touches.
+
+**Loom gives people a safe place to build, and gives IT one place to run all of it.**
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🧑‍💻 For builders
+- Drag-and-drop agents in **Loom Studio** (Langflow, themed and locked down)
+- Approved components, templates and connectors only
+- One gateway key per agent; models switch behind the scenes
+- Run on local open models, or frontier models when allowed
+
+</td>
+<td width="50%" valign="top">
+
+### 🛡️ For IT, security and finance
+- Every AI app, agent and call in one inventory
+- Rego policies that block or redact **before** the model sees a prompt
+- One ledger of every AI cost, charged back to cost centres
+- Compliance evidence packs from runtime records, not spreadsheets
+
+</td>
+</tr>
+</table>
+
+## 🧭 What you get
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+#### 🏗️ Build
+**[Loom Studio](docs/architecture.md)**: visual agent builder with single sign-in and an approved catalog.
+
+**[AI gateway](docs/architecture.md)**: LiteLLM with model aliases, fallbacks, budgets and keys, for local models and 12 cloud providers.
+
+**[Connector Hub](docs/connectors/README.md)**: Entra ID, ServiceNow, Workday, Salesforce, any REST API or MCP server, as governed tools.
+
+</td>
+<td width="33%" valign="top">
+
+#### 🔭 See
+**[AI estate](docs/ai-estate.md)**: find every AI app people use, sanctioned or not.
+
+**[AI usage](docs/ai-usage.md)**: spend across OpenAI, Anthropic, other gateways and CSV exports, next to Loom's own.
+
+**[AI ledger](docs/ai-ledger.md)**: one monthly bill with chargeback, GPU cost per token, seats, and FOCUS export.
+
+**[Observability](docs/observability.md)**: OpenTelemetry traces, Grafana, Langfuse and alerts.
+
+</td>
+<td width="33%" valign="top">
+
+#### 🛡️ Govern
+**[Policies](docs/policies.md)**: Rego on OPA at the gateway and at connector actions. Replay on past calls before publishing.
+
+**[Agent inventory](docs/agent-inventory.md)**: risk scores, owners, quarterly attestation, leaver freeze and a kill switch.
+
+**[Compliance](docs/compliance.md)**: EU AI Act, ISO/IEC 42001 and NIST AI RMF evidence packs, signed.
+
+**[Legal discovery](docs/legal-discovery.md)**: a hash-chained record of every prompt, with holds and export.
+
+</td>
+</tr>
+<tr>
+<td colspan="3" valign="top">
+
+#### ⚡ Optimise and operate
+- **[Savings](docs/savings.md)**: shadow-test a cheaper or local model on real calls, judged against the original, then switch in one click (and undo).
+- **[Ask Loom](docs/aiops-copilot.md)**: an AIOps copilot that answers "why did spend spike on Tuesday?" and drafts ServiceNow incidents.
+- **[My AI](docs/aiops-copilot.md#my-ai)**: everyone sees their own use, keys, budgets and the policies that apply to them.
+
+</td>
+</tr>
+</table>
+
+## 🏛️ Architecture
 
 ```mermaid
 flowchart LR
-    U[Citizen developers<br/>and admins] --> SSO[SSO / Ingress]
-    SSO --> UI[Themed builder + portal]
-    UI --> RT[Agent runtime<br/>Langflow · LangGraph]
-    RT --> GW[AI gateway<br/>LiteLLM]
-    RT --> INT[Connector Hub<br/>tools / MCP]
-    GW --> LM[Local models<br/>Ollama · vLLM]
-    GW -.-> FM[Frontier models<br/>later]
-    INT --> SYS[Business systems]
-    CP[Control plane<br/>catalogs, approvals,<br/>policy, audit] -.-> UI
-    CP -.-> RT
-    CP -.-> GW
+    classDef people fill:#F6F7FC,stroke:#2A3A8C,color:#141A3A
+    classDef loom fill:#2A3A8C,stroke:#2A3A8C,color:#ffffff
+    classDef gov fill:#D4931C,stroke:#D4931C,color:#141A3A
+    classDef ext fill:#ffffff,stroke:#9AA3C7,color:#141A3A,stroke-dasharray: 4 3
+
+    U([Builders, admins<br/>and everyone]):::people --> SSO[Keycloak sign-in]:::loom
+    SSO --> ST[Loom Studio<br/>Langflow]:::loom
+    SSO --> CON[Admin console<br/>Platform API]:::loom
+    ST --> GW[AI gateway<br/>LiteLLM]:::loom
+    ST --> HUB[Connector Hub<br/>tools · MCP]:::loom
+    GW --> LM[Local models<br/>Ollama · vLLM]:::ext
+    GW --> FM[Frontier models<br/>12 providers]:::ext
+    HUB --> SYS[Business systems<br/>Entra · ServiceNow · Workday · Salesforce]:::ext
+    OUT[AI outside Loom<br/>SaaS apps · other gateways]:::ext -. usage and logs .-> CON
+
+    OPA{{OPA policies}}:::gov -. check every call .-> GW
+    OPA -. check every action .-> HUB
+    CON --- OPA
+    CON --- REC[(Prompt record<br/>ledger · inventory<br/>audit)]:::gov
+    GW -. traces .-> OBS[OpenTelemetry<br/>Grafana · Langfuse]:::loom
 ```
 
-## Documentation
+Everything above is one Helm chart. The same chart runs on a laptop (k3d), an NVIDIA DGX Spark, or AKS and any other cluster. More in [docs/architecture.md](docs/architecture.md).
 
-| Document | Contents |
+## 🚀 Quick start
+
+You need Docker, [k3d](https://k3d.io), `kubectl`, `helm` and [Ollama](https://ollama.com/download). Port 80 must be free.
+
+```bash
+git clone https://github.com/capacityspclst/loom && cd loom
+make up      # creates the k3d cluster, installs Loom, prints URLs and passwords
+make test    # sign-in, builder, gateway and a real model call
+```
+
+Then open **http://console.loom.localtest.me** and sign in as `loom-admin`.
+
+| Profile | For |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Goals, technology choices, component diagram, components, security model, frontend strategy, deployment profiles (local and AKS), open questions |
-| [docs/mvp-plan.md](docs/mvp-plan.md) | Six delivery phases with scope and exit checks |
-| [docs/adr/](docs/adr/) | Architecture decision records |
-| [CHANGELOG.md](CHANGELOG.md) | Release notes and version history, newest first (also on the admin console's **Releases** page) |
-| [docs/runbooks/releasing.md](docs/runbooks/releasing.md) | How to add release notes and cut a release |
+| `personal` | One person or a small team on one machine (k3d) |
+| `dgx-spark` | NVIDIA DGX Spark: k3s on DGX OS with GPU pods |
+| `dgx-spark-shared` | A DGX Spark that already runs vLLM: Loom shares it |
+| `enterprise` | AKS or any cluster: TLS, Entra ID, managed data, GPU nodes |
 
-## Roadmap
+The profile is detected automatically, or set with `PROFILE=…`. Data lives in `~/.loom/storage` and survives `make down`. Full guide: [deploy/README.md](deploy/README.md).
 
-| Phase | Theme |
+## 🧱 Built on
+
+<p>
+  <img alt="Langflow" src="https://img.shields.io/badge/Langflow-builder-1E1E1E?style=flat-square">
+  <img alt="LangGraph" src="https://img.shields.io/badge/LangGraph-runtime-1C3C3C?style=flat-square&logo=langchain&logoColor=white">
+  <img alt="LiteLLM" src="https://img.shields.io/badge/LiteLLM-gateway-2A3A8C?style=flat-square">
+  <img alt="Open Policy Agent" src="https://img.shields.io/badge/OPA-policy-7D9199?style=flat-square&logo=openpolicyagent&logoColor=white">
+  <img alt="Keycloak" src="https://img.shields.io/badge/Keycloak-sign--in-4D4D4D?style=flat-square&logo=keycloak&logoColor=white">
+  <img alt="Langfuse" src="https://img.shields.io/badge/Langfuse-traces-0A0A0A?style=flat-square">
+  <img alt="OpenTelemetry" src="https://img.shields.io/badge/OpenTelemetry-observability-425CC7?style=flat-square&logo=opentelemetry&logoColor=white">
+  <img alt="Grafana" src="https://img.shields.io/badge/Grafana-dashboards-F46800?style=flat-square&logo=grafana&logoColor=white">
+  <img alt="Ollama" src="https://img.shields.io/badge/Ollama-local_models-000000?style=flat-square&logo=ollama&logoColor=white">
+  <img alt="vLLM" src="https://img.shields.io/badge/vLLM-GPU_serving-30A2FF?style=flat-square">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Platform_API-009688?style=flat-square&logo=fastapi&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-console-20232A?style=flat-square&logo=react&logoColor=61DAFB">
+  <img alt="Helm" src="https://img.shields.io/badge/Helm-one_chart-0F1689?style=flat-square&logo=helm&logoColor=white">
+</p>
+
+Every core dependency is MIT, Apache-2.0 or MPL-2.0, and every image is multi-arch (amd64 and arm64).
+
+## 🗓️ Releases
+
+| Version | | Highlights |
+|---|---|---|
+| **[0.4.0](https://github.com/capacityspclst/loom/releases/tag/v0.4.0)** | Control plane for all AI use | AI estate and usage, AI ledger, policies on OPA, agent inventory, savings, compliance packs, Ask Loom, My AI |
+| 0.3.0 | Observability and operations | OpenTelemetry tracing, Grafana and AIOps destinations, Health page |
+| 0.2.0 | Cloud models, legal discovery, Connector Hub | 12 cloud providers behind the same aliases, tamper-evident prompt record, governed connections |
+| 0.1.0 | Foundations and MVP | One Helm chart from laptop to DGX Spark, themed Studio, Loom Admin Console |
+
+Full notes in [CHANGELOG.md](CHANGELOG.md), also on the console's **Releases** page.
+
+## 📚 Documentation
+
+| | |
 |---|---|
-| 0 | Local Kubernetes foundations: one-command install on a laptop, local sign-in, local model |
-| 1 | **MVP / POC**: themed builder, per-agent gateway keys, model switching and fallbacks, unified admin console, publishing, all local |
-| 2 | Governance, integrations and Entra ID sign-in |
-| 3 | Enterprise deployment on AKS (same chart, `enterprise` profile) |
-| 4 | React portal shell: catalogs, marketplace, dashboards, embedded canvas |
-| 5 | Multi-agent teams on LangGraph, frontier models, evals |
+| 🏛️ [Architecture](docs/architecture.md) | Goals, technology choices, components, security model, deployment profiles |
+| 🗺️ [Delivery plan](docs/mvp-plan.md) | Phases, scope and exit checks |
+| 🧾 [Decision records](docs/adr/) | 18 ADRs, from the builder choice to the AIOps copilot |
+| 🔌 [Connectors](docs/connectors/README.md) | Microsoft Graph, ServiceNow, Workday, Salesforce, REST and MCP |
+| 📦 [Deploying](deploy/README.md) | Profiles, what gets installed, DGX Spark, upgrades |
+| 🛠️ [Runbooks](docs/runbooks/) | Releasing, Entra ID, cloud keys, observability, service health, demos |
 
-## License
+## 📄 License
 
 To be decided. All core dependencies are MIT, Apache-2.0 or MPL-2.0.
+
+<p align="center"><sub>Loom weaves agents, models, data and policy into one fabric.</sub></p>
