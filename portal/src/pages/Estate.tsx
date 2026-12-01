@@ -1,5 +1,5 @@
 // AI estate: every AI app people use, found in Entra ID and in proxy logs,
-// with a decision per app: sanction it, move it behind a Loom key, or block it.
+// with a decision per app: sanction it, move it behind a Posterra key, or block it.
 import { useState } from "react";
 import {
   type AliasEntry,
@@ -17,7 +17,7 @@ import { Alert, Badge, Button, Card, Copy, Empty, Field, Modal, PageHeader, byte
 const STATUS_LABEL: Record<EstateStatus, string> = {
   discovered: "Needs a decision",
   sanctioned: "Sanctioned",
-  onboarded: "Through Loom",
+  onboarded: "Through Posterra",
   blocked: "Blocked",
   ignored: "Ignored",
 };
@@ -75,7 +75,7 @@ export default function Estate() {
     <div className="stack">
       <PageHeader
         title="AI estate"
-        lead="Every AI app people use, sanctioned or not. Find it in Entra ID or your proxy logs, then sanction it, move it behind a Loom key, or block it."
+        lead="Every AI app people use, sanctioned or not. Find it in Entra ID or your proxy logs, then sanction it, move it behind a Posterra key, or block it."
         actions={
           <>
             <Button onClick={() => setImporting(true)}>Import a log</Button>
@@ -103,7 +103,7 @@ export default function Estate() {
             <div className="kpi-value num">{d.summary.undecided_high_risk}</div>
           </Card>
           <Card className="kpi">
-            <div className="kpi-label">Can move behind Loom</div>
+            <div className="kpi-label">Can move behind Posterra</div>
             <div className="kpi-value num">{d.summary.onboardable}</div>
           </Card>
         </div>
@@ -161,7 +161,7 @@ export default function Estate() {
                       <strong>{a.name}</strong>
                       <div className="muted small">
                         {[a.vendor, a.category_name].filter(Boolean).join(" · ")}
-                        {a.onboard === "gateway" && a.status === "discovered" && " · can move behind Loom"}
+                        {a.onboard === "gateway" && a.status === "discovered" && " · can move behind Posterra"}
                       </div>
                     </td>
                     <td className="num">{a.people || (a.org_consent ? "Everyone" : "0")}</td>
@@ -303,7 +303,7 @@ function ScanEntra({ connections, onClose, onDone }: { connections: EstateOvervi
             </select>
           </Field>
           <p className="full muted small">
-            Loom reads enterprise apps and consent grants (Application.Read.All, DelegatedPermissionGrant.Read.All) and, if the tenant has Entra ID P1 or P2, sign-in logs (AuditLog.Read.All). It keeps only
+            Posterra reads enterprise apps and consent grants (Application.Read.All, DelegatedPermissionGrant.Read.All) and, if the tenant has Entra ID P1 or P2, sign-in logs (AuditLog.Read.All). It keeps only
             AI apps. A missing permission skips that part and says so.
           </p>
         </div>
@@ -431,7 +431,7 @@ function Review({ id, connections, onClose, onChanged }: { id: string; connectio
             )}
             {a.onboard === "gateway" && a.status !== "onboarded" && (
               <Button variant="primary" onClick={() => setOnboarding(true)}>
-                Move behind Loom…
+                Move behind Posterra…
               </Button>
             )}
           </>
@@ -516,7 +516,7 @@ function Review({ id, connections, onClose, onChanged }: { id: string; connectio
 
           {steps.data && a.status === "discovered" && (
             <div>
-              <h3>{steps.data.onboard ? "How it moves behind Loom" : "What you can do"}</h3>
+              <h3>{steps.data.onboard ? "How it moves behind Posterra" : "What you can do"}</h3>
               <Steps steps={steps.data.steps} />
             </div>
           )}
@@ -596,7 +596,7 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
         expires_in_days: expires ? Number(expires) : null,
       });
       setDone(r);
-      onDone(`${app.name} now has a Loom key. Its use shows on the Keys page.`);
+      onDone(`${app.name} now has a Posterra key. Its use shows on the Keys page.`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -606,8 +606,8 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
 
   if (done)
     return (
-      <Modal title={`${app.name} goes through Loom`} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
-        <Alert tone="info">Copy the key now. Loom doesn't keep it and can't show it again.</Alert>
+      <Modal title={`${app.name} goes through Posterra`} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+        <Alert tone="info">Copy the key now. Posterra doesn't keep it and can't show it again.</Alert>
         <div className="row">
           <div className="secret" style={{ flex: 1 }}>
             {done.key}
@@ -621,7 +621,7 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
 
   return (
     <Modal
-      title={`Move ${app.name} behind Loom`}
+      title={`Move ${app.name} behind Posterra`}
       onClose={onClose}
       footer={
         <>
@@ -634,7 +634,7 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
     >
       <Alert>{error}</Alert>
       <p className="small">
-        Loom issues a gateway key for the {app.people || ""} {app.people === 1 ? "person" : "people"} using {app.name}. Their calls then count against a budget, follow your model aliases, and are kept in
+        Posterra issues a gateway key for the {app.people || ""} {app.people === 1 ? "person" : "people"} using {app.name}. Their calls then count against a budget, follow your model aliases, and are kept in
         the legal record.
       </p>
       <div className="form-grid">
@@ -666,7 +666,7 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
           )}
         </Field>
         <div className="full">
-          <Field label="Models it can use" hint="Loom aliases. People ask for these names instead of the vendor's.">
+          <Field label="Models it can use" hint="Posterra aliases. People ask for these names instead of the vendor's.">
             <div className="checks">
               {names.map((n) => (
                 <label key={n}>
@@ -747,11 +747,11 @@ function Block({ app, connections, onClose, onDone }: { app: EstateApp; connecti
               hint={
                 usable.length
                   ? "Nobody can sign in to it with a company account until you allow it again in Entra ID."
-                  : "To do this from Loom, allow changes on an Entra ID connection and approve its Turn off an enterprise app's sign-in action (needs Application.ReadWrite.All)."
+                  : "To do this from Posterra, allow changes on an Entra ID connection and approve its Turn off an enterprise app's sign-in action (needs Application.ReadWrite.All)."
               }
             >
               <select value={conn} onChange={(e) => setConn(e.target.value)} disabled={!usable.length}>
-                <option value="">No, only mark it blocked in Loom</option>
+                <option value="">No, only mark it blocked in Posterra</option>
                 {usable.map((c) => (
                   <option key={c.id} value={c.id}>
                     Yes, through {c.name}
@@ -762,7 +762,7 @@ function Block({ app, connections, onClose, onDone }: { app: EstateApp; connecti
           </div>
         )}
         {app.entra_apps.length === 0 && (
-          <p className="full muted small">It wasn't found in Entra ID, so Loom can't turn it off there. {app.domains.length ? `Block ${app.domains.join(", ")} on your proxy or firewall.` : "Block it on your proxy or firewall."}</p>
+          <p className="full muted small">It wasn't found in Entra ID, so Posterra can't turn it off there. {app.domains.length ? `Block ${app.domains.join(", ")} on your proxy or firewall.` : "Block it on your proxy or firewall."}</p>
         )}
       </div>
     </Modal>

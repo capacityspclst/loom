@@ -3,7 +3,7 @@
 People reach the Platform API through oauth2-proxy (console and Studio hosts),
 which forwards their Keycloak access token in X-Forwarded-Access-Token. The
 token is verified here as well, so a request that skips the proxy gets nothing.
-Loom components inside Langflow call internal endpoints with a shared token.
+Posterra components inside Langflow call internal endpoints with a shared token.
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ async def current_principal(
         auth = request.headers.get("Authorization") or ""
         raw = auth[7:] if auth.lower().startswith("bearer ") else ""
     if not raw:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in through Loom to use this.")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in through Posterra to use this.")
     try:
         claims = await verify_token(raw.strip(), settings)
     except Exception as exc:  # noqa: BLE001

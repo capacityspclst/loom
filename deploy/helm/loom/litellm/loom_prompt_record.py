@@ -1,4 +1,4 @@
-"""LiteLLM callback: send every model call to Loom's prompt record store.
+"""LiteLLM callback: send every model call to Posterra's prompt record store.
 
 Loaded by the gateway from config.yaml (litellm_settings.callbacks:
 loom_prompt_record.proxy_handler_instance). It copies each completed or
@@ -78,7 +78,7 @@ def normalize(kwargs: dict[str, Any], response_obj: Any, start_time: Any, end_ti
     params_meta = (kwargs.get("litellm_params") or {}).get("metadata") or {}
     key_meta = params_meta.get("user_api_key_metadata") or meta.get("user_api_key_metadata") or {}
     requester = meta.get("requester_metadata") or params_meta.get("requester_metadata") or {}
-    # Loom's own shadow-test replays and judge calls (docs/savings.md) are not usage.
+    # Posterra's own shadow-test replays and judge calls (docs/savings.md) are not usage.
     tags = slo.get("request_tags") or params_meta.get("tags") or []
     if requester.get("loom_shadow") or params_meta.get("loom_shadow") or "loom-shadow" in tags:
         return None
@@ -147,20 +147,20 @@ class LoomPromptRecord(CustomLogger):
         if self.queue.qsize() >= QUEUE_MAX:
             self.queue.get_nowait()
             self.dropped += 1
-            log.error("Loom prompt record queue is full: dropped %s records so far", self.dropped)
+            log.error("Posterra prompt record queue is full: dropped %s records so far", self.dropped)
         self.queue.put_nowait(item)
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):  # noqa: ANN001
         try:
             self._enqueue(normalize(kwargs, response_obj, start_time, end_time, failed=False))
         except Exception:  # noqa: BLE001 - never break a request
-            log.exception("could not record a model call for Loom")
+            log.exception("could not record a model call for Posterra")
 
     async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):  # noqa: ANN001
         try:
             self._enqueue(normalize(kwargs, response_obj, start_time, end_time, failed=True))
         except Exception:  # noqa: BLE001
-            log.exception("could not record a failed model call for Loom")
+            log.exception("could not record a failed model call for Posterra")
 
     async def _flush_forever(self) -> None:
         assert self.queue is not None
@@ -178,11 +178,11 @@ class LoomPromptRecord(CustomLogger):
                             break
                         if 400 <= r.status_code < 500 and r.status_code not in (401, 403, 408, 429):
                             # Retrying a malformed batch would block every record behind it.
-                            log.error("Loom rejected %s prompt records: %s %s", len(batch), r.status_code, r.text[:300])
+                            log.error("Posterra rejected %s prompt records: %s %s", len(batch), r.status_code, r.text[:300])
                             break
-                        log.warning("Loom refused %s prompt records: %s %s", len(batch), r.status_code, r.text[:200])
+                        log.warning("Posterra refused %s prompt records: %s %s", len(batch), r.status_code, r.text[:200])
                     except httpx.HTTPError as exc:
-                        log.warning("Loom Platform API unreachable (%s); retrying %s records", exc, len(batch))
+                        log.warning("Posterra Platform API unreachable (%s); retrying %s records", exc, len(batch))
                     await asyncio.sleep(delay)
                     delay = min(delay * 2, 60.0)
 

@@ -283,7 +283,7 @@ async def delete_agent(
 ) -> dict[str, Any]:
     r = await _get(session, agent_id)
     if r.kind not in service.IMPORTED:
-        raise HTTPException(409, "Loom finds this agent itself. Retire it where it lives (Studio, Keys) instead.")
+        raise HTTPException(409, "Posterra finds this agent itself. Retire it where it lives (Studio, Keys) instead.")
     await session.delete(r)
     await session.commit()
     await audit.record(who.username, "inventory.delete", agent_id, {"name": r.name})

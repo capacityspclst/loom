@@ -1,4 +1,4 @@
-"""Shared helpers for the Loom Studio components (studio/components/*.py).
+"""Shared helpers for the Posterra Studio components (studio/components/*.py).
 
 The components never hold a gateway key. At run time they ask the Platform
 API which key the running flow should use: the agent's own key once it is
@@ -31,7 +31,7 @@ class LoomError(RuntimeError):
 def gateway_url() -> str:
     url = os.environ.get("LOOM_GATEWAY_URL", "").rstrip("/")
     if not url:
-        raise LoomError("Loom isn't connected to the model gateway (LOOM_GATEWAY_URL is not set). Ask your admin.")
+        raise LoomError("Posterra isn't connected to the model gateway (LOOM_GATEWAY_URL is not set). Ask your admin.")
     return url
 
 
@@ -56,13 +56,15 @@ def _platform(path: str, method: str = "GET", json: Any = None, timeout: float =
     base = (base or os.environ.get("LOOM_PLATFORM_URL", "")).rstrip("/")
     token = os.environ.get("LOOM_INTERNAL_TOKEN", "")
     if not base or not token:
-        raise LoomError("Loom Studio isn't connected to the Loom platform. Ask your admin.")
+        raise LoomError("Posterra Studio isn't connected to the Posterra platform. Ask your admin.")
     flow_id = json.get("flow_id") if isinstance(json, dict) else None
     headers = {"X-Loom-Internal-Token": token, **trace_headers(flow_id)}
     try:
         r = httpx.request(method, f"{base}{path}", headers=headers, json=json, timeout=timeout)
     except httpx.HTTPError as exc:
-        raise LoomError(f"The Loom platform didn't answer ({exc.__class__.__name__}). Try again in a minute.") from exc
+        raise LoomError(
+            f"The Posterra platform didn't answer ({exc.__class__.__name__}). Try again in a minute."
+        ) from exc
     if r.status_code >= 400:
         try:
             detail = r.json().get("detail") or r.text

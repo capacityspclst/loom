@@ -388,7 +388,7 @@ def test_callback_maps_litellm_payload():
     slo["response"] = {"choices": [{"message": {"content": None, "tool_calls": [call]}}]}
     assert json.loads(cb.normalize(kwargs, None, None, None, failed=False)["response"]) == [call]
     slo["response"] = {"choices": [{"message": {"content": "hello"}}]}
-    # Loom's own shadow-test calls aren't usage
+    # Posterra's own shadow-test calls aren't usage
     kwargs["standard_logging_object"]["request_tags"] = ["loom-shadow", "loom-shadow-candidate"]
     assert cb.normalize(kwargs, None, None, None, failed=False) is None
     kwargs["standard_logging_object"]["request_tags"] = []

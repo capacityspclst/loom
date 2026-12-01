@@ -1,6 +1,6 @@
 # Legal discovery
 
-Compliance officers can search and review every prompt and response that went through the Loom gateway, place legal holds, and export records with a chain of custody. It lives in the admin console under **Legal discovery**. The design and its trade-offs are in [ADR-0009](adr/0009-legal-discovery-record-store.md).
+Compliance officers can search and review every prompt and response that went through the Posterra gateway, place legal holds, and export records with a chain of custody. It lives in the admin console under **Legal discovery**. The design and its trade-offs are in [ADR-0009](adr/0009-legal-discovery-record-store.md).
 
 ## Who can use it
 
@@ -20,13 +20,13 @@ flowchart LR
     GW -. traces .-> LF[Langfuse]
 ```
 
-Each record keeps: time, request id, status, person (when the key belongs to a person), key name, key hash and Loom key id (stable across rotations), agent and workspace, model alias and model, provider, the prompt messages, the response, tokens and cost. For agent keys the agent's builder is noted separately (`meta.agent_owner`); they aren't recorded as the person who sent the prompt.
+Each record keeps: time, request id, status, person (when the key belongs to a person), key name, key hash and Posterra key id (stable across rotations), agent and workspace, model alias and model, provider, the prompt messages, the response, tokens and cost. For agent keys the agent's builder is noted separately (`meta.agent_owner`); they aren't recorded as the person who sent the prompt.
 
 Embedding calls aren't recorded unless `platform.discovery.recordEmbeddingCalls` is true.
 
 ## Searching
 
-- **People, keys, agents, workspaces, models, dates**: exact filters. A key can be its name, its Loom key id or its LiteLLM hash.
+- **People, keys, agents, workspaces, models, dates**: exact filters. A key can be its name, its Posterra key id or its LiteLLM hash.
 - **Words**: full-text search. `"quoted phrase"`, `OR`, and `-word` to exclude. Words are matched as written (no stemming), so search for `merger OR mergers` if needed.
 - **Topic**: describe what you're looking for; records are ranked by meaning using the embedding model. The minimum match slider trades recall for precision. Records are indexed a few seconds after they're recorded.
 

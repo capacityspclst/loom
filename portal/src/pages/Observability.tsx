@@ -198,7 +198,7 @@ function AddDestination({
       {!type && (
         <div className="stack">
           <p className="muted">
-            Send Loom's traces, metrics, logs and alerts to the tools your operations team already uses. Each destination gets its own queue, so a slow one never holds up the others.
+            Send Posterra's traces, metrics, logs and alerts to the tools your operations team already uses. Each destination gets its own queue, so a slow one never holds up the others.
           </p>
           {vendors.map((v) => (
             <div key={v}>
@@ -228,7 +228,7 @@ function AddDestination({
                 </a>
               ) : (
                 <>
-                  Setup guide: <code>{type.docs}</code> in the Loom repository.
+                  Setup guide: <code>{type.docs}</code> in the Posterra repository.
                 </>
               ))}
           </p>
@@ -336,7 +336,7 @@ function EditDestination({
         <DestinationForm type={type} values={values} onChange={setValues} secretsSet={dest.secrets_set} />
         <SignalPicker type={type} value={signals} onChange={setSignals} />
         <TestResult result={test} />
-        {confirmDelete && <Alert tone="info">Loom stops sending to {dest.name}. Data already sent stays there.</Alert>}
+        {confirmDelete && <Alert tone="info">Posterra stops sending to {dest.name}. Data already sent stays there.</Alert>}
       </div>
     </Modal>
   );
@@ -349,7 +349,7 @@ function Alerts() {
     <>
       <Alert>{error}</Alert>
       <div className="row spread" style={{ marginBottom: 12 }}>
-        <span className="muted small">Alerts from Loom's built-in rules (service levels, errors, latency, spend, the telemetry pipeline), and where each was sent.</span>
+        <span className="muted small">Alerts from Posterra's built-in rules (service levels, errors, latency, spend, the telemetry pipeline), and where each was sent.</span>
         <Button onClick={reload}>Refresh</Button>
       </div>
       <Card className="flush">
@@ -472,7 +472,7 @@ export default function Observability() {
             <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
               <Badge tone={s.collector?.ok ? "ok" : "bad"}>OpenTelemetry Collector: {s.collector?.message || "unknown"}</Badge>
               <Badge tone="info">{s.destinations.filter((d) => d.enabled).length} destinations on</Badge>
-              <Badge tone="muted">Prompts and responses stay in Loom</Badge>
+              <Badge tone="muted">Prompts and responses stay in Posterra</Badge>
             </div>
           </Card>
           <div className="tabs">
@@ -492,7 +492,7 @@ export default function Observability() {
               {s.destinations.length === 0 && (
                 <Card title="Connect your operations tools">
                   <p className="muted">
-                    Grafana in this cluster already shows Loom's dashboards and alerts. Add Azure Monitor, Splunk, Datadog, Dynatrace, ServiceNow, PagerDuty, Microsoft Teams or any OpenTelemetry (OTLP) backend to send them there too.
+                    Grafana in this cluster already shows Posterra's dashboards and alerts. Add Azure Monitor, Splunk, Datadog, Dynatrace, ServiceNow, PagerDuty, Microsoft Teams or any OpenTelemetry (OTLP) backend to send them there too.
                   </p>
                   <div className="connector-tiles">
                     {s.catalog.map((t) => (

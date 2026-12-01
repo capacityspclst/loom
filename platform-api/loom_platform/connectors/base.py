@@ -98,7 +98,7 @@ class Action:
 
 @dataclass
 class Connector:
-    """A kind of system Loom can connect to."""
+    """A kind of system Posterra can connect to."""
 
     type: str
     name: str

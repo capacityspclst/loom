@@ -61,7 +61,7 @@ async def handle(
                 "protocolVersion": wanted if wanted in SUPPORTED else SUPPORTED[0],
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": server_name, "title": server_name, "version": __version__},
-                "instructions": "Tools from business systems connected to Loom. Calls are checked against the "
+                "instructions": "Tools from business systems connected to Posterra. Calls are checked against the "
                 "admin's rules and recorded.",
             },
         }

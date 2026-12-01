@@ -1,6 +1,6 @@
-"""Evaluate Loom's Rego policies.
+"""Evaluate Posterra's Rego policies.
 
-Each policy is a Rego (v1) module that Loom places in its own package,
+Each policy is a Rego (v1) module that Posterra places in its own package,
 `loom.policies.<name>` when live and `loom.drafts.<name>` while it's tried
 out, and that defines any of:
 
@@ -8,7 +8,7 @@ out, and that defines any of:
     redact contains entity if { ... }  # replace these detected types in the text
 
 In a cluster, policies run on an Open Policy Agent server (a sidecar of the
-Platform API, LOOM_OPA_URL); Loom pushes the modules to it through OPA's REST
+Platform API, LOOM_OPA_URL); Posterra pushes the modules to it through OPA's REST
 API. Without one (development and tests), the same modules run in-process on
 rego-cpp, in a worker process so a crash there can't take the API down.
 """
@@ -49,7 +49,7 @@ def package_name(policy_id: str) -> str:
 
 
 def module(policy_id: str, body: str, live: bool = True, suffix: str = "") -> str:
-    """The full module for a policy body: Loom owns the package line."""
+    """The full module for a policy body: Posterra owns the package line."""
     lines = [
         ln
         for ln in body.replace("\r\n", "\n").split("\n")
@@ -212,7 +212,7 @@ class Opa:
     async def evaluate(self, inp: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
         raw = await self._query("loom/main/result", inp)
         if raw is None:
-            # Loom's modules aren't there: OPA restarted and lost them.
+            # Posterra's modules aren't there: OPA restarted and lost them.
             raise NotLoaded("The policy engine (OPA) has no policies loaded.")
         return _result(raw)
 
@@ -323,7 +323,7 @@ deny contains sprintf("%s can't use %s", [input.workspace, input.model]) if {
         "id": "mcp-read-only",
         "name": "MCP clients can only read",
         "description": (
-            "Let Claude Desktop, Cursor and other MCP clients look things up through Loom's connections, "
+            "Let Claude Desktop, Cursor and other MCP clients look things up through Posterra's connections, "
             "but not change anything. Studio agents are not affected."
         ),
         "points": ["connector"],

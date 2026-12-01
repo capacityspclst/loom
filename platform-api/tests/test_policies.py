@@ -244,7 +244,7 @@ async def test_validation_and_access(api):
     ).json()
     r = await api.post(f"/api/policies/{p['id']}/mode", json={"mode": "enforce"}, headers=ADMIN)
     assert r.status_code == 409  # never published
-    # Loom owns the package line, whatever the author wrote
+    # Posterra owns the package line, whatever the author wrote
     r = await api.put(
         f"/api/policies/{p['id']}",
         json={"draft": 'package evil.place\nimport rego.v1\ndeny contains "y" if true\n'},
@@ -258,7 +258,7 @@ async def test_validation_and_access(api):
 
 # ------------------------------------------------------------------ OPA protocol
 async def test_opa_client_protocol():
-    """How Loom drives an OPA server: push modules, prune old ones, reload after a restart."""
+    """How Posterra drives an OPA server: push modules, prune old ones, reload after a restart."""
     state: dict[str, str] = {"loom/policies/gone": "package loom.policies.gone", "other/thing": "package other"}
     calls = []
 
@@ -294,7 +294,7 @@ async def test_opa_client_protocol():
 
     opa = engine.Opa("http://opa:8181", transport=httpx.MockTransport(handler))
     await opa.load({"p1": 'deny contains "no" if true'})
-    assert "loom/policies/gone" not in state and "other/thing" in state  # only Loom's own are pruned
+    assert "loom/policies/gone" not in state and "other/thing" in state  # only Posterra's own are pruned
     assert state["loom/policies/p1"].startswith("package loom.policies.p1\n\nimport rego.v1\n")
     assert await opa.check("p1", "deny contains msg if { input.a == }") == "line 5: unexpected } token"
     assert not any(k.startswith("loom/check/") for k in state)

@@ -1,4 +1,4 @@
-// Agent inventory: every agent in one list (Studio agents, apps holding Loom
+// Agent inventory: every agent in one list (Studio agents, apps holding Posterra
 // keys, MCP clients, imported Foundry and Copilot Studio agents), with a risk
 // score, an owner who re-attests each quarter, a kill switch, and leaver
 // detection from Workday or Entra ID.
@@ -8,7 +8,7 @@ import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, u
 
 const KIND_LABEL: Record<InventoryKind, string> = {
   studio: "Studio agent",
-  app: "App with a Loom key",
+  app: "App with a Posterra key",
   mcp: "MCP client",
   foundry: "Azure AI Foundry",
   "copilot-studio": "Copilot Studio",
@@ -88,7 +88,7 @@ export default function Inventory() {
     <div className="stack">
       <PageHeader
         title="Agents"
-        lead="Every agent that acts for the company, wherever it was built: Studio agents, apps holding Loom keys, MCP clients and agents imported from Azure AI Foundry or Copilot Studio. Each has a risk score, an owner who confirms it every quarter, and a switch to turn it off."
+        lead="Every agent that acts for the company, wherever it was built: Studio agents, apps holding Posterra keys, MCP clients and agents imported from Azure AI Foundry or Copilot Studio. Each has a risk score, an owner who confirms it every quarter, and a switch to turn it off."
         actions={
           <>
             <Button onClick={() => setSettingsOpen(true)}>Owner checks</Button>
@@ -162,7 +162,7 @@ export default function Inventory() {
           {rows.length === 0 ? (
             <Empty>
               {d.agents.length === 0
-                ? "No agents yet. Loom lists Studio agents when they're published, apps when they get a Loom key, and MCP clients when they first use a connection. Import Foundry or Copilot Studio agents from an export."
+                ? "No agents yet. Posterra lists Studio agents when they're published, apps when they get a Posterra key, and MCP clients when they first use a connection. Import Foundry or Copilot Studio agents from an export."
                 : "No agents match."}
             </Empty>
           ) : (
@@ -280,7 +280,7 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
     setError("");
     try {
       const r = (await fn()) as { errors?: string[]; outside_loom?: boolean } | undefined;
-      const extra = r?.errors?.length ? ` Some keys couldn't be changed: ${r.errors.join("; ")}` : r?.outside_loom ? " Turn it off where it runs too: Loom can't reach it." : "";
+      const extra = r?.errors?.length ? ` Some keys couldn't be changed: ${r.errors.join("; ")}` : r?.outside_loom ? " Turn it off where it runs too: Posterra can't reach it." : "";
       onChanged(ok + extra);
     } catch (e) {
       setError((e as Error).message);
@@ -404,8 +404,8 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
             {a.kind === "studio" || a.kind === "app"
               ? "Blocks its gateway keys"
               : a.kind === "mcp"
-                ? "Stops this person's MCP clients using Loom's connections"
-                : "Records the decision. Loom can't reach this agent, so turn it off where it runs too"}
+                ? "Stops this person's MCP clients using Posterra's connections"
+                : "Records the decision. Posterra can't reach this agent, so turn it off where it runs too"}
             {a.kind === "studio" && " and stops it running connector actions"}. You can switch it back on.
           </p>
           <div className="row" style={{ gap: 8 }}>
@@ -507,7 +507,7 @@ function OwnerChecks({ settings, sources, onClose, onDone }: { settings: Invento
       <Alert>{error}</Alert>
       <Field
         label="Where to check that owners still work here"
-        hint="Loom looks owners up once a day. When one has left, their agents are frozen: keys blocked and connector actions refused until you give them a new owner."
+        hint="Posterra looks owners up once a day. When one has left, their agents are frozen: keys blocked and connector actions refused until you give them a new owner."
       >
         {sources.length === 0 ? (
           <p className="small muted">Add a Workday or Microsoft Entra ID connection on the Connections page first.</p>

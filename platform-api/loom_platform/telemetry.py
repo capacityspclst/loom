@@ -16,7 +16,7 @@ What it sets up:
   join up in Loki or the AIOps platform;
 - an X-Loom-Trace-Id response header, so a support ticket can quote it.
 
-Loom span attributes follow docs/observability.md §3. Identities are never
+Posterra span attributes follow docs/observability.md §3. Identities are never
 written as-is: people appear as loom.user.pseudo_id (an HMAC of their name).
 """
 
@@ -172,7 +172,7 @@ def span(
     kind: trace.SpanKind = trace.SpanKind.INTERNAL,
     carrier: dict[str, str] | None = None,
 ) -> Iterator[trace.Span]:
-    """A span with Loom attributes. Exceptions mark it as an error and re-raise.
+    """A span with Posterra attributes. Exceptions mark it as an error and re-raise.
 
     With no current span, `carrier` (incoming traceparent/tracestate headers)
     gives the parent, so the span joins the caller's trace."""

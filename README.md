@@ -1,13 +1,13 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loom-banner-dark.svg">
-    <img alt="Loom: the control plane for all AI use" src="docs/assets/loom-banner-light.svg" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/posterra-banner-dark.svg">
+    <img alt="Posterra: the control plane for all AI use" src="docs/assets/posterra-banner-light.svg" width="100%">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/capacityspclst/loom/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/capacityspclst/loom?style=flat-square&color=2A3A8C&label=release"></a>
-  <a href="https://github.com/capacityspclst/loom/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/capacityspclst/loom/ci.yml?branch=main&style=flat-square&label=ci"></a>
+  <a href="https://github.com/capacityspclst/posterra/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/capacityspclst/posterra?style=flat-square&color=2A3A8C&label=release"></a>
+  <a href="https://github.com/capacityspclst/posterra/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/capacityspclst/posterra/ci.yml?branch=main&style=flat-square&label=ci"></a>
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-one_Helm_chart-326CE5?style=flat-square&logo=kubernetes&logoColor=white">
   <img alt="Runs on" src="https://img.shields.io/badge/runs_on-laptop_·_DGX_Spark_·_AKS-D4931C?style=flat-square">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-555?style=flat-square"></a>
@@ -29,18 +29,18 @@
 
 ---
 
-## ✨ Why Loom
+## ✨ Why Posterra
 
 Most organisations already use AI in dozens of places: sanctioned chatbots, shadow SaaS apps, scripts calling OpenAI directly, agents built by enthusiastic citizen developers. Nobody can say what it all costs, who owns which agent, or what data it touches.
 
-**Loom gives people a safe place to build, and gives IT one place to run all of it.**
+**Posterra gives people a safe place to build, and gives IT one place to run all of it.**
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
 ### 🧑‍💻 For builders
-- Drag-and-drop agents in **Loom Studio** (Langflow, themed and locked down)
+- Drag-and-drop agents in **Posterra Studio** (Langflow, themed and locked down)
 - Approved components, templates and connectors only
 - One gateway key per agent; models switch behind the scenes
 - Run on local open models, or frontier models when allowed
@@ -65,7 +65,7 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
 <td width="33%" valign="top">
 
 #### 🏗️ Build
-**[Loom Studio](docs/architecture.md)**: visual agent builder with single sign-in and an approved catalog.
+**[Posterra Studio](docs/architecture.md)**: visual agent builder with single sign-in and an approved catalog.
 
 **[AI gateway](docs/architecture.md)**: LiteLLM with model aliases, fallbacks, budgets and keys, for local models and 12 cloud providers.
 
@@ -77,7 +77,7 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
 #### 🔭 See
 **[AI estate](docs/ai-estate.md)**: find every AI app people use, sanctioned or not.
 
-**[AI usage](docs/ai-usage.md)**: spend across OpenAI, Anthropic, other gateways and CSV exports, next to Loom's own.
+**[AI usage](docs/ai-usage.md)**: spend across OpenAI, Anthropic, other gateways and CSV exports, next to Posterra's own.
 
 **[AI ledger](docs/ai-ledger.md)**: one monthly bill with chargeback, GPU cost per token, seats, and FOCUS export.
 
@@ -102,7 +102,7 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
 
 #### ⚡ Optimise and operate
 - **[Savings](docs/savings.md)**: shadow-test a cheaper or local model on real calls, judged against the original, then switch in one click (and undo).
-- **[Ask Loom](docs/aiops-copilot.md)**: an AIOps copilot that answers "why did spend spike on Tuesday?" and drafts ServiceNow incidents.
+- **[Ask Posterra](docs/aiops-copilot.md)**: an AIOps copilot that answers "why did spend spike on Tuesday?" and drafts ServiceNow incidents.
 - **[My AI](docs/aiops-copilot.md#my-ai)**: everyone sees their own use, keys, budgets and the policies that apply to them.
 
 </td>
@@ -113,8 +113,8 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/ai-estate.png" alt="AI estate: every AI app people use, with risk and a decision for each"><br><sub><b>AI estate.</b> Shadow AI found in Entra ID and proxy logs, each with a risk score and a decision.</sub></td>
-    <td width="50%" valign="top"><img src="docs/images/ask-loom.png" alt="Ask Loom: the copilot explains a spend spike and drafts an incident"><br><sub><b>Ask Loom.</b> Why did spend change? The copilot shows what it looked at and drafts the incident.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/savings.png" alt="Savings: shadow tests of cheaper models on real calls"><br><sub><b>Savings.</b> Shadow-test a cheaper or local model on real calls before switching.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/ask-posterra.png" alt="Ask Posterra: the copilot explains a spend spike and drafts an incident"><br><sub><b>Ask Posterra.</b> Why did spend change? The copilot shows what it looked at and drafts the incident.</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/images/ai-ledger.png" alt="AI ledger: every AI cost charged to a cost centre"><br><sub><b>AI ledger.</b> Gateway, local GPU, outside use and seats, charged to cost centres.</sub></td>
@@ -125,8 +125,8 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
     <td width="50%" valign="top"><img src="docs/images/compliance.png" alt="Compliance: EU AI Act, ISO 42001 and NIST AI RMF controls"><br><sub><b>Compliance.</b> Controls rated from live records, with signed evidence packs.</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/images/ai-usage.png" alt="AI usage across Loom and outside it"><br><sub><b>AI usage.</b> Spend and calls inside and outside Loom, in one view.</sub></td>
-    <td width="50%" valign="top"><img src="docs/images/my-ai.png" alt="My AI: a person's own AI use and limits"><br><sub><b>My AI.</b> What Loom records about you, shown to you.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/ai-usage.png" alt="AI usage across Posterra and outside it"><br><sub><b>AI usage.</b> Spend and calls inside and outside Posterra, in one view.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/my-ai.png" alt="My AI: a person's own AI use and limits"><br><sub><b>My AI.</b> What Posterra records about you, shown to you.</sub></td>
   </tr>
 </table>
 
@@ -140,14 +140,14 @@ flowchart LR
     classDef ext fill:#ffffff,stroke:#9AA3C7,color:#141A3A,stroke-dasharray: 4 3
 
     U([Builders, admins<br/>and everyone]):::people --> SSO[Keycloak sign-in]:::loom
-    SSO --> ST[Loom Studio<br/>Langflow]:::loom
+    SSO --> ST[Posterra Studio<br/>Langflow]:::loom
     SSO --> CON[Admin console<br/>Platform API]:::loom
     ST --> GW[AI gateway<br/>LiteLLM]:::loom
     ST --> HUB[Connector Hub<br/>tools · MCP]:::loom
     GW --> LM[Local models<br/>Ollama · vLLM]:::ext
     GW --> FM[Frontier models<br/>12 providers]:::ext
     HUB --> SYS[Business systems<br/>Entra · ServiceNow · Workday · Salesforce]:::ext
-    OUT[AI outside Loom<br/>SaaS apps · other gateways]:::ext -. usage and logs .-> CON
+    OUT[AI outside Posterra<br/>SaaS apps · other gateways]:::ext -. usage and logs .-> CON
 
     OPA{{OPA policies}}:::gov -. check every call .-> GW
     OPA -. check every action .-> HUB
@@ -163,8 +163,8 @@ Everything above is one Helm chart. The same chart runs on a laptop (k3d), an NV
 You need Docker, [k3d](https://k3d.io), `kubectl`, `helm` and [Ollama](https://ollama.com/download). Port 80 must be free.
 
 ```bash
-git clone https://github.com/capacityspclst/loom && cd loom
-make up      # creates the k3d cluster, installs Loom, prints URLs and passwords
+git clone https://github.com/capacityspclst/posterra && cd posterra
+make up      # creates the k3d cluster, installs Posterra, prints URLs and passwords
 make test    # sign-in, builder, gateway and a real model call
 ```
 
@@ -174,7 +174,7 @@ Then open **http://console.loom.localtest.me** and sign in as `loom-admin`.
 |---|---|
 | `personal` | One person or a small team on one machine (k3d) |
 | `dgx-spark` | NVIDIA DGX Spark: k3s on DGX OS with GPU pods |
-| `dgx-spark-shared` | A DGX Spark that already runs vLLM: Loom shares it |
+| `dgx-spark-shared` | A DGX Spark that already runs vLLM: Posterra shares it |
 | `enterprise` | AKS or any cluster: TLS, Entra ID, managed data, GPU nodes |
 
 The profile is detected automatically, or set with `PROFILE=…`. Data lives in `~/.loom/storage` and survives `make down`. Full guide: [deploy/README.md](deploy/README.md).
@@ -198,16 +198,16 @@ The profile is detected automatically, or set with `PROFILE=…`. Data lives in 
   <img alt="Helm" src="https://img.shields.io/badge/Helm-one_chart-0F1689?style=flat-square&logo=helm&logoColor=white">
 </p>
 
-Loom's own code and libraries use permissive licences only (MIT, BSD, Apache-2.0, MPL-2.0). Grafana, Loki and Tempo (AGPL-3.0) run as separate, unmodified images. Every image is multi-arch (amd64 and arm64).
+Posterra's own code and libraries use permissive licences only (MIT, BSD, Apache-2.0, MPL-2.0). Grafana, Loki and Tempo (AGPL-3.0) run as separate, unmodified images. Every image is multi-arch (amd64 and arm64).
 
 ## 🗓️ Releases
 
 | Version | | Highlights |
 |---|---|---|
-| **[0.4.0](https://github.com/capacityspclst/loom/releases/tag/v0.4.0)** | Control plane for all AI use | AI estate and usage, AI ledger, policies on OPA, agent inventory, savings, compliance packs, Ask Loom, My AI |
+| **[0.4.0](https://github.com/capacityspclst/posterra/releases/tag/v0.4.0)** | Control plane for all AI use | AI estate and usage, AI ledger, policies on OPA, agent inventory, savings, compliance packs, Ask Posterra, My AI |
 | 0.3.0 | Observability and operations | OpenTelemetry tracing, Grafana and AIOps destinations, Health page |
 | 0.2.0 | Cloud models, legal discovery, Connector Hub | 12 cloud providers behind the same aliases, tamper-evident prompt record, governed connections |
-| 0.1.0 | Foundations and MVP | One Helm chart from laptop to DGX Spark, themed Studio, Loom Admin Console |
+| 0.1.0 | Foundations and MVP | One Helm chart from laptop to DGX Spark, themed Studio, Posterra Admin Console |
 
 Full notes in [CHANGELOG.md](CHANGELOG.md), also on the console's **Releases** page.
 
@@ -218,14 +218,14 @@ Full notes in [CHANGELOG.md](CHANGELOG.md), also on the console's **Releases** p
 | 🏛️ [Architecture](docs/architecture.md) | Goals, technology choices, components, security model, deployment profiles |
 | 🗺️ [Delivery plan](docs/mvp-plan.md) | Phases, scope and exit checks |
 | 🧾 [Decision records](docs/adr/) | 20 ADRs, from the builder choice to the licence and the VS Code extension |
-| 🧩 [Loom Code](docs/vscode-extension.md) | Plan for a VS Code coding agent on Loom, based on Cline |
-| 💼 [Loom Enterprise](docs/enterprise.md) | Candidate paid features, each checked against upstream licences |
+| 🧩 [Posterra Code](docs/vscode-extension.md) | Plan for a VS Code coding agent on Posterra, based on Cline |
+| 💼 [Posterra Enterprise](docs/enterprise.md) | Candidate paid features, each checked against upstream licences |
 | 🔌 [Connectors](docs/connectors/README.md) | Microsoft Graph, ServiceNow, Workday, Salesforce, REST and MCP |
 | 📦 [Deploying](deploy/README.md) | Profiles, what gets installed, DGX Spark, upgrades |
 | 🛠️ [Runbooks](docs/runbooks/) | Releasing, Entra ID, cloud keys, observability, service health, demos |
 
 ## 📄 License
 
-Loom is licensed under the [Apache License 2.0](LICENSE). Third-party components keep their own licences ([NOTICE](NOTICE)). How Loom's licence was chosen, and the rules for paid Enterprise features, are in [docs/licensing.md](docs/licensing.md).
+Posterra is licensed under the [Apache License 2.0](LICENSE). Third-party components keep their own licences ([NOTICE](NOTICE)). How Posterra's licence was chosen, and the rules for paid Enterprise features, are in [docs/licensing.md](docs/licensing.md).
 
-<p align="center"><sub>Loom weaves agents, models, data and policy into one fabric.</sub></p>
+<p align="center"><sub>Posterra is built and supported by The Bayesian Group.</sub></p>

@@ -1,8 +1,8 @@
-"""Identity adapter: Keycloak Admin REST API, limited to the Loom realm.
+"""Identity adapter: Keycloak Admin REST API, limited to the Posterra realm.
 
 The Platform API signs in as the service account of its own client
-(loom-platform-api), which only holds realm-management roles in the Loom
-realm. Loom roles are granted through the five role groups; workspaces are
+(loom-platform-api), which only holds realm-management roles in the Posterra
+realm. Posterra roles are granted through the five role groups; workspaces are
 groups under /workspaces.
 """
 

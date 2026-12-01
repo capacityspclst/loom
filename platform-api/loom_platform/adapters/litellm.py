@@ -192,7 +192,7 @@ def plan_deployments(
     """Diff desired (alias, params, info) against the gateway's managed deployments.
 
     Returns (to_add, ids_to_delete). A deployment matches when alias, model,
-    api_base, Loom model and revision (credentials and price) are the same, so
+    api_base, Posterra model and revision (credentials and price) are the same, so
     unchanged deployments are never touched (no gap in service while an alias
     is edited).
     """

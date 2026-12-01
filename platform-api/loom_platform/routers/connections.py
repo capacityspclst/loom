@@ -1,4 +1,4 @@
-"""Connections: admins connect Loom to business systems once, here.
+"""Connections: admins connect Posterra to business systems once, here.
 
 Secrets are write-only: the API says whether each one is set, never what it
 is. Tests and "try it" calls run in the Connector Hub (the only service that
@@ -243,7 +243,7 @@ async def create_connection(
 ) -> dict[str, Any]:
     c = catalog.get(body.type)
     if c is None:
-        raise HTTPException(400, f"Loom has no {body.type} connector.")
+        raise HTTPException(400, f"Posterra has no {body.type} connector.")
     conn_id = body.id or _slug(body.name)
     if not ID_RE.match(conn_id):
         raise HTTPException(400, "Use 3 to 60 lowercase letters, digits and dashes for the id.")
@@ -517,7 +517,7 @@ async def put_entra(
     }
     for m in body.group_mappings:
         if m.loom_group not in allowed_groups and not m.loom_group.startswith("workspaces/"):
-            raise HTTPException(400, f"{m.loom_group} is not a Loom group.")
+            raise HTTPException(400, f"{m.loom_group} is not a Posterra group.")
     try:
         result = await adapters().identity.configure_entra(
             alias=settings.connectors_entra_alias,

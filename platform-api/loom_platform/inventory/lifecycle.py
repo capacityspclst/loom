@@ -3,7 +3,7 @@
 Switching an agent off (killed) or freezing it because its owner left both:
 - block its gateway keys in LiteLLM (a Studio agent's key, every live key of an app);
 - make the Connector Hub refuse its actions (Studio agent or MCP client; see hub.switched_off).
-Imported agents run outside Loom: Loom records the decision and the admin turns
+Imported agents run outside Posterra: Posterra records the decision and the admin turns
 the agent off in Foundry or Copilot Studio.
 """
 

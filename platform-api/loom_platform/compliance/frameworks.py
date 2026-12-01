@@ -2,10 +2,10 @@
 supports it and a check that rates it from that evidence.
 
 Statuses:
-  met       the evidence Loom holds supports the control
+  met       the evidence Posterra holds supports the control
   partial   some evidence, with gaps the findings name
-  gap       nothing in Loom supports it yet
-  manual    a people process Loom can't see: add a note pointing to it
+  gap       nothing in Posterra supports it yet
+  manual    a people process Posterra can't see: add a note pointing to it
   attested  a manual control with a note
 
 Control titles paraphrase the framework; the reference names the article,
@@ -30,7 +30,7 @@ class Control:
     asks: str
     evidence: tuple[str, ...] = ()
     check: Check | None = None
-    # A control that also needs a document Loom doesn't hold (for example an
+    # A control that also needs a document Posterra doesn't hold (for example an
     # impact assessment): rated at most partial until someone adds a note.
     needs_note: str = ""
 
@@ -212,7 +212,7 @@ def lifecycle(ev: dict[str, Any]) -> tuple[str, list[str]]:
 def data(ev: dict[str, Any]) -> tuple[str, list[str]]:
     c = ev["connectors"]
     if not c["enabled"]:
-        return "met", ["No business systems are connected, so agents reach no company data through Loom."]
+        return "met", ["No business systems are connected, so agents reach no company data through Posterra."]
     full = c["draft_access"].get("full", 0)
     f = [
         f"{_n(c['enabled'], 'connection')}: {c['allow_write']} allow writes, "
@@ -238,7 +238,7 @@ def use(ev: dict[str, Any]) -> tuple[str, list[str]]:
     if s["apps"]:
         f.append(f"Discovery found {_n(s['apps'], 'AI app')}; {s['undecided']} still need a decision.")
     else:
-        f.append("No discovery scan or log import yet, so AI use outside Loom isn't covered.")
+        f.append("No discovery scan or log import yet, so AI use outside Posterra isn't covered.")
     ok = s["apps"] and not s["undecided"] and k["with_budget"] == k["active"]
     return ("met" if ok else "partial"), f
 
@@ -541,7 +541,8 @@ def rate(fw: Framework, ev: dict[str, Any], notes: dict[str, Any]) -> list[dict[
             status, findings = ("attested" if note else "manual"), []
             if not note:
                 findings = [
-                    "Loom can't see this. Add a note that points to the evidence (a policy, training record or notice)."
+                    "Posterra can't see this. Add a note that points to the evidence "
+                    "(a policy, training record or notice)."
                 ]
         else:
             status, findings = c.check(ev)

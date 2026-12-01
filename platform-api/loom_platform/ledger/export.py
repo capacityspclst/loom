@@ -7,7 +7,7 @@ import io
 import json
 from typing import Any
 
-# FinOps Open Cost and Usage Specification (FOCUS) 1.0 columns, plus Loom's
+# FinOps Open Cost and Usage Specification (FOCUS) 1.0 columns, plus Posterra's
 # own x_ columns. Columns that don't apply to AI usage are left empty.
 FOCUS_COLUMNS = [
     "BilledCost",
@@ -109,7 +109,7 @@ def focus_rows(ledger: dict[str, Any]) -> list[dict[str, Any]]:
                 # GPU cost is an internal allocation, not a vendor bill.
                 "BilledCost": 0 if cat == "gpu" else cost,
                 "BillingAccountId": "loom",
-                "BillingAccountName": "Loom AI ledger",
+                "BillingAccountName": "Posterra AI ledger",
                 "BillingCurrency": "USD",
                 "BillingPeriodEnd": end,
                 "BillingPeriodStart": start,

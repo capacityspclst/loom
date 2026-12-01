@@ -64,7 +64,7 @@ export default function Activity() {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <>
-      <PageHeader title="Activity" lead="Every change made through Loom: who did it, when, and whether it worked." actions={<Button onClick={reload}>Refresh</Button>} />
+      <PageHeader title="Activity" lead="Every change made through Posterra: who did it, when, and whether it worked." actions={<Button onClick={reload}>Refresh</Button>} />
       <Alert>{error}</Alert>
       <div className="tabs">
         {AREAS.map(([id, label]) => (

@@ -1,12 +1,12 @@
 # Runbook: observability
 
-How to look at Loom's telemetry and what to do when an alert fires. Design: [observability.md](../observability.md); destinations: [observability/destinations.md](../observability/destinations.md).
+How to look at Posterra's telemetry and what to do when an alert fires. Design: [observability.md](../observability.md); destinations: [observability/destinations.md](../observability/destinations.md).
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Dashboards, SLOs, alerts | Grafana at `http://grafana.<baseDomain>` (sign in with Loom; platform admins are Grafana admins, others viewers). Folder **Loom**: *Loom overview*, *Loom agents and connectors*, *Loom models and cost*. |
+| Dashboards, SLOs, alerts | Grafana at `http://grafana.<baseDomain>` (sign in with Posterra; platform admins are Grafana admins, others viewers). Folder **Posterra**: *Posterra overview*, *Posterra agents and connectors*, *Posterra models and cost*. |
 | LLM traces with prompts and responses | Langfuse at `http://traces.<baseDomain>` (unchanged). |
 | Traces and logs without content | Grafana → Explore → Tempo / Loki (tier `standard`), or your AIOps tool. |
 | AIOps destinations, alert history | Console → **Observability**. |
@@ -24,8 +24,8 @@ How to look at Loom's telemetry and what to do when an alert fires. Design: [obs
 
 | Alert | First checks |
 |---|---|
-| `LoomGatewaySLOFastBurn` / `SlowBurn` | *Loom models and cost*: which alias fails. Cloud provider outage or rate limit (429), a local model server down, or budgets exhausted (400). Gateway logs: `kubectl -n loom logs deploy/loom-litellm`. |
-| `LoomAgentSLOFastBurn` / `SlowBurn`, `LoomAgentErrors` | *Loom agents and connectors*: which agent. Open a failing trace (Langfuse or Tempo) and find the failing step: model, tool or knowledge. |
+| `LoomGatewaySLOFastBurn` / `SlowBurn` | *Posterra models and cost*: which alias fails. Cloud provider outage or rate limit (429), a local model server down, or budgets exhausted (400). Gateway logs: `kubectl -n loom logs deploy/loom-litellm`. |
+| `LoomAgentSLOFastBurn` / `SlowBurn`, `LoomAgentErrors` | *Posterra agents and connectors*: which agent. Open a failing trace (Langfuse or Tempo) and find the failing step: model, tool or knowledge. |
 | `LoomModelSlow`, `LoomVllmQueueBacklog` | vLLM queue and KV cache panels. Lower concurrency, add a fallback alias, or move the alias to a bigger deployment (Console → Models). |
 | `LoomConnectorFailing` | Console → Connections → the connection → Test connection. Expired credentials are the usual cause. |
 | `LoomBudgetNearlySpent`, `LoomSpendSpike` | Console → Keys. A spike on one agent key often means an agent looping on a tool; check its recent traces. |

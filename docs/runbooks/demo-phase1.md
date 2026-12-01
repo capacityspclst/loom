@@ -4,7 +4,7 @@ The six checks from the MVP plan, step by step, on one machine. Allow about 45 m
 
 ## Before you start
 
-1. Install or upgrade Loom with your profile, for example on a DGX Spark that already runs vLLM:
+1. Install or upgrade Posterra with your profile, for example on a DGX Spark that already runs vLLM:
 
    ```bash
    PROFILE=dgx-spark-shared K3D_NETWORK=<vllm's docker network> ./deploy/local/bootstrap.sh
@@ -12,13 +12,13 @@ The six checks from the MVP plan, step by step, on one machine. Allow about 45 m
 
    The script builds the Platform API image from this checkout, loads it into the cluster and prints the URLs and passwords.
 
-2. Open these in a browser. All of them use the same Loom sign-in.
+2. Open these in a browser. All of them use the same Posterra sign-in.
 
    | What | URL | Who |
    | --- | --- | --- |
-   | Loom Studio | `http://studio.<base domain>` | builders |
-   | Loom Admin Console | `http://console.<base domain>` | platform admins |
-   | Traces | `http://traces.<base domain>` | everyone with a Loom account |
+   | Posterra Studio | `http://studio.<base domain>` | builders |
+   | Posterra Admin Console | `http://console.<base domain>` | platform admins |
+   | Traces | `http://traces.<base domain>` | everyone with a Posterra account |
 
 3. In the console, open **Health** and check that everything shows **Up**. Open **Models** and check that the starter models are **Ready**. The gateway was set up from the chart values on first start.
 
@@ -27,7 +27,7 @@ The six checks from the MVP plan, step by step, on one machine. Allow about 45 m
 1. Sign in to Studio as `builder` (password printed by the bootstrap script).
    - There is no second Langflow login: Studio opens straight away.
 2. Open the components sidebar.
-   - Only the approved categories are there, with **Loom** at the bottom: Loom Model, Loom Knowledge, Loom Agent Call.
+   - Only the approved categories are there, with **Posterra** at the bottom: Posterra Model, Posterra Knowledge, Posterra Agent Call.
    - There are no OpenAI, Anthropic, Ollama or custom code components.
 3. Optional, as an admin: in the console's **Studio** page, untick a component and save. It disappears from the builder's sidebar after a page refresh. Tick it again.
 
@@ -81,7 +81,7 @@ Do this from the console only.
 
 - **Health** shows which component is down and why a pod isn't ready.
 - `kubectl -n loom logs deploy/loom-platform-api` shows the Platform API's view, including gateway sync and the Studio catalog.
-- **Agent says "outdated components must be updated":** a Loom component changed after the agent was built. Open the agent in Studio and accept the update prompt on the component, then save.
+- **Agent says "outdated components must be updated":** a Posterra component changed after the agent was built. Open the agent in Studio and accept the update prompt on the component, then save.
 - The native admin screens remain available for break-glass troubleshooting:
   - LiteLLM at `http://gateway.<base domain>/ui`, platform admins only.
   - Keycloak at `http://auth.<base domain>/admin`.

@@ -258,7 +258,7 @@ spec:
             - name: LANGFUSE_INIT_USER_EMAIL
               value: {{ $lf.initUserEmail | quote }}
             - name: LANGFUSE_INIT_USER_NAME
-              value: Loom admin
+              value: Posterra admin
             {{- include "loom.secretEnv" (dict "root" . "name" "LANGFUSE_INIT_USER_PASSWORD" "key" "langfuse-admin-password") | nindent 12 }}
             # Everyone else signs in with Keycloak and joins the org automatically.
             - name: AUTH_DISABLE_SIGNUP

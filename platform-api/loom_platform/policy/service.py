@@ -1,4 +1,4 @@
-"""Policy decisions for Loom's control points, and replay against past calls."""
+"""Policy decisions for Posterra's control points, and replay against past calls."""
 
 from __future__ import annotations
 

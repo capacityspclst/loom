@@ -170,7 +170,7 @@ async def test_alias(
     started = time.monotonic()
     async with httpx.AsyncClient(base_url=settings.litellm_url, timeout=180) as c:
         if alias.type == "embedding":
-            r = await c.post("/v1/embeddings", headers=headers, json={"model": name, "input": "Loom test"})
+            r = await c.post("/v1/embeddings", headers=headers, json={"model": name, "input": "Posterra test"})
         else:
             r = await c.post(
                 "/v1/chat/completions",

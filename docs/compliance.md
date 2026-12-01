@@ -1,12 +1,12 @@
 # Compliance: controls rated from runtime records, and signed evidence packs
 
-The **Compliance** page in the Loom Admin Console rates controls from three frameworks using what Loom records as it runs:
+The **Compliance** page in the Posterra Admin Console rates controls from three frameworks using what Posterra records as it runs:
 
 - the **EU AI Act** (Regulation (EU) 2024/1689);
 - **ISO/IEC 42001:2023**, Annex A;
 - the **NIST AI Risk Management Framework 1.0**.
 
-Assessors usually get this evidence from forms people fill in. Loom already holds most of it: the agent inventory, the policies and what they blocked, the audit log, alerts and the hash-chained prompt record. An **evidence pack** freezes the controls and the evidence behind them for a period, then hashes and signs the result, so an assessor can check it later. This is roadmap item 7 (release 0.6).
+Assessors usually get this evidence from forms people fill in. Posterra already holds most of it: the agent inventory, the policies and what they blocked, the audit log, alerts and the hash-chained prompt record. An **evidence pack** freezes the controls and the evidence behind them for a period, then hashes and signs the result, so an assessor can check it later. This is roadmap item 7 (release 0.6).
 
 Platform admins and compliance officers (the legal discovery roles, `loom-compliance` by default) can use the page.
 
@@ -18,19 +18,19 @@ Each control names the article, clause or category to look up, says in a line wh
 
 | Status | Meaning |
 | --- | --- |
-| **Met** | The evidence Loom holds supports the control. |
+| **Met** | The evidence Posterra holds supports the control. |
 | **Partial** | Some evidence, with gaps. The findings say what is missing, for example "1 agent with no current owner" or "Alerts aren't sent anywhere". |
-| **Gap** | Nothing in Loom supports it yet, for example no live policy, or logs kept for less than six months. |
-| **Needs a note** | A people process Loom can't see, such as AI literacy training or telling people they are talking to an AI. |
+| **Gap** | Nothing in Posterra supports it yet, for example no live policy, or logs kept for less than six months. |
+| **Needs a note** | A people process Posterra can't see, such as AI literacy training or telling people they are talking to an AI. |
 | **Attested** | A control that needs a note, and has one. |
 
-Some controls also need a document Loom doesn't hold, for example the risk management procedure (EU AI Act Article 9) or impact assessments (ISO 42001 A.5). They stay **Partial** until someone adds a note that points to it. A note never changes how a check reads the records.
+Some controls also need a document Posterra doesn't hold, for example the risk management procedure (EU AI Act Article 9) or impact assessments (ISO 42001 A.5). They stay **Partial** until someone adds a note that points to it. A note never changes how a check reads the records.
 
 Notes are kept per control, go into every pack, and are audited (`compliance.note`).
 
 ## What each framework covers
 
-| EU AI Act | What Loom checks |
+| EU AI Act | What Posterra checks |
 | --- | --- |
 | Article 4, AI literacy | Needs a note. |
 | Article 9, risk management | Every agent has a risk score; agents without an accountable owner. Needs a note for the procedure. |
@@ -42,7 +42,7 @@ Notes are kept per control, go into every pack, and are audited (`compliance.not
 | Article 50, transparency to people | Needs a note. |
 | Article 73, serious incidents | Alerts fired, agents switched off or frozen, calls blocked, an alert destination set. Needs a note for the reporting procedure. |
 
-| ISO/IEC 42001 Annex A | What Loom checks |
+| ISO/IEC 42001 Annex A | What Posterra checks |
 | --- | --- |
 | A.2 Policies related to AI | Live policies, enforced, replayed before going live. |
 | A.3 Internal organisation | Owners for every agent, checked against HR. |
@@ -54,7 +54,7 @@ Notes are kept per control, go into every pack, and are audited (`compliance.not
 | A.9 Use of AI systems | Spending limits on keys; AI apps found by discovery and decided. |
 | A.10 Third parties | Model providers used, cloud and local servers, third-party AI apps and their decisions. |
 
-| NIST AI RMF | What Loom checks |
+| NIST AI RMF | What Posterra checks |
 | --- | --- |
 | GOVERN 1, policies | As ISO A.2. |
 | GOVERN 2, accountability | As ISO A.3. |
@@ -82,7 +82,7 @@ Evidence holds counts, names and settings. It never holds prompt or response tex
 
 ## Evidence packs
 
-**Make evidence pack** picks a framework and a period. Loom then:
+**Make evidence pack** picks a framework and a period. Posterra then:
 
 1. rates every control on the period's evidence, with the notes;
 2. verifies the prompt record's whole hash chain;
@@ -93,7 +93,7 @@ Each pack downloads as:
 - a **report**: printable HTML with every control, finding and note, the evidence tables, and the hash and signature;
 - **JSON** with `pack_id`, `sha256`, `signature` and `content`.
 
-**Verify a pack** (or `POST /api/compliance/packs/verify` with the JSON file) recomputes the hash and checks the signature. It says whether the pack is unchanged, whether this installation made it, and whether Loom still holds it. Deleting a pack in Loom doesn't stop copies from verifying.
+**Verify a pack** (or `POST /api/compliance/packs/verify` with the JSON file) recomputes the hash and checks the signature. It says whether the pack is unchanged, whether this installation made it, and whether Posterra still holds it. Deleting a pack in Posterra doesn't stop copies from verifying.
 
 Making, downloading, verifying and deleting packs are all in the audit log.
 

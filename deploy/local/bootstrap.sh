@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Loom one-command local install.
+# Posterra one-command local install.
 #
 #   ./deploy/local/bootstrap.sh            # auto-detects the profile
 #   PROFILE=dgx-spark ./deploy/local/bootstrap.sh
 #   PROFILE=personal  ./deploy/local/bootstrap.sh
 #
 # Creates the cluster (if missing), points in-cluster DNS at Traefik, installs
-# the Loom Helm chart, and prints the URLs and sign-in details.
+# the Posterra Helm chart, and prints the URLs and sign-in details.
 #
 #   personal   k3d cluster (k3s in Docker); models from Ollama on the host.
 #   dgx-spark  k3s directly on DGX OS with GPU scheduling (k3s-gpu.sh); vLLM and
@@ -28,11 +28,11 @@
 #   LOOM_BASE_DOMAIN  public base domain (default: the one the release already uses, else loom.localtest.me).
 #                   For access from other machines use <ip-with-dashes>.sslip.io.
 #   K3D_HTTP_BIND   host address for Traefik's port 80 (default: all addresses).
-#                   Set it to a Tailscale or LAN IP to limit who can reach Loom.
+#                   Set it to a Tailscale or LAN IP to limit who can reach Posterra.
 #   K3D_HTTPS       1 to also publish port 443 (default: 1)
 #   K3D_NETWORK     existing Docker network to put the k3d node on, so pods
 #                   can reach containers there (dgx-spark-shared needs this)
-#   BUILD_IMAGES    1 to build the Loom images locally and load them into the
+#   BUILD_IMAGES    1 to build the Posterra images locally and load them into the
 #                   cluster (default: 1). Set 0 when they come from a registry.
 set -euo pipefail
 
@@ -152,7 +152,7 @@ kubectl wait --for=condition=Ready node --all --timeout=180s >/dev/null
 
 # On an upgrade, keep the base domain the release already uses (for example
 # one set by an earlier EXTRA_VALUES file), so re-running this script never
-# moves Loom back to the default address. EXTRA_VALUES and LOOM_BASE_DOMAIN
+# moves Posterra back to the default address. EXTRA_VALUES and LOOM_BASE_DOMAIN
 # still win because they come after it.
 if helm status "$RELEASE" -n "$NAMESPACE" >/dev/null 2>&1; then
   prev_domain="$(helm get values "$RELEASE" -n "$NAMESPACE" -a -o yaml 2>/dev/null \
@@ -177,14 +177,14 @@ kubectl -n kube-system rollout restart deployment coredns >/dev/null
 kubectl -n kube-system rollout status deployment coredns --timeout=120s >/dev/null
 info "DNS: *.$BASE_DOMAIN -> Traefik inside the cluster"
 
-# ---------------------------------------------------------------- Loom images
+# ---------------------------------------------------------------- Posterra images
 # The Platform API image (with the admin console) is built from this checkout
 # and loaded straight into the cluster: no registry needed.
 PLATFORM_IMAGE="$(helm template "$RELEASE" "$CHART" --kube-version 1.33.0 "${VALUES[@]}" \
   --show-only templates/platform.yaml 2>/dev/null | sed -n 's#^ *image: "\{0,1\}\([^"]*platform-api[^"]*\)"\{0,1\}$#\1#p' | head -1)"
 if [[ "${BUILD_IMAGES:-1}" == "1" && -n "$PLATFORM_IMAGE" ]]; then
   bold "Building $PLATFORM_IMAGE"
-  command -v docker >/dev/null 2>&1 || die "docker is needed to build the Loom images (or set BUILD_IMAGES=0 and use a registry)."
+  command -v docker >/dev/null 2>&1 || die "docker is needed to build the Posterra images (or set BUILD_IMAGES=0 and use a registry)."
   docker build -q -f "$ROOT/platform-api/Dockerfile" -t "$PLATFORM_IMAGE" "$ROOT" >/dev/null
   # The tag stays the same, so pass the build's ID: helm rolls the Platform API,
   # Connector Hub and mock SaaS pods only when the image really changed.
@@ -198,7 +198,7 @@ if [[ "${BUILD_IMAGES:-1}" == "1" && -n "$PLATFORM_IMAGE" ]]; then
 fi
 
 # ---------------------------------------------------------------- install
-bold "Installing Loom (helm, timeout $HELM_TIMEOUT)"
+bold "Installing Posterra (helm, timeout $HELM_TIMEOUT)"
 [[ "$PROFILE" == "dgx-spark" ]] && info "First install downloads the vLLM and Ollama models; follow with: kubectl -n $NAMESPACE logs -f deploy/loom-vllm"
 helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" --create-namespace \
   "${VALUES[@]}" --wait --timeout "$HELM_TIMEOUT"
@@ -221,16 +221,16 @@ fi
 
 # ---------------------------------------------------------------- summary
 secret() { kubectl -n "$NAMESPACE" get secret "$RELEASE-secrets" -o "jsonpath={.data.$1}" | base64 -d; }
-bold "Loom is up"
+bold "Posterra is up"
 info "Studio (builders):       http://studio.$BASE_DOMAIN"
 info "Admin console:           http://console.$BASE_DOMAIN"
 info "Gateway admin (LiteLLM): http://gateway.$BASE_DOMAIN/ui   (break-glass)"
 info "Traces (Langfuse):       http://traces.$BASE_DOMAIN"
 info "Sign-in (Keycloak):      http://auth.$BASE_DOMAIN/realms/loom/account"
 echo
-info "Loom sign-in     loom-admin / $(secret loom-admin-password)"
+info "Posterra sign-in     loom-admin / $(secret loom-admin-password)"
 info "                 builder    / $(secret loom-builder-password)"
-info "Studio break-glass admin / $(secret langflow-superuser-password)   (everyone else signs in with Loom)"
+info "Studio break-glass admin / $(secret langflow-superuser-password)   (everyone else signs in with Posterra)"
 info "Gateway UI       admin      / (master key) kubectl -n $NAMESPACE get secret $RELEASE-secrets -o jsonpath='{.data.litellm-master-key}' | base64 -d"
 echo
 [[ "$CLUSTER_TYPE" == "k3s" ]] && info "kubectl access:  export KUBECONFIG=$KUBECONFIG"

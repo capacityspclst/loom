@@ -1,4 +1,4 @@
-"""AIOps copilot: ask Loom about its own operation, and open a ServiceNow
+"""AIOps copilot: ask Posterra about its own operation, and open a ServiceNow
 incident with the evidence and trace ids attached (docs/aiops-copilot.md)."""
 
 from __future__ import annotations
@@ -176,7 +176,7 @@ async def open_incident(
         for t in dict.fromkeys(x.strip() for x in body.trace_ids)
         if len(t) == 32 and all(c in "0123456789abcdef" for c in t)
     ]
-    footer = [f"Raised from Loom's AIOps copilot by {who.username}."]
+    footer = [f"Raised from Posterra's AIOps copilot by {who.username}."]
     if traces:
         footer.append("Trace ids: " + ", ".join(traces))
         if settings.traces_public_url:

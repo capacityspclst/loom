@@ -1,4 +1,4 @@
-"""LiteLLM pre-call hook: ask Loom's policies before every model call.
+"""LiteLLM pre-call hook: ask Posterra's policies before every model call.
 
 Loaded by the gateway from config.yaml (litellm_settings.callbacks:
 loom_policy.proxy_handler_instance). Before a chat or responses call goes to a
@@ -107,10 +107,10 @@ def apply(data: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
     """Change the request as the policies decided, or refuse it."""
     action = verdict.get("action", "allow")
     if action == "deny":
-        reasons = "; ".join(verdict.get("reasons") or []) or "a Loom policy"
+        reasons = "; ".join(verdict.get("reasons") or []) or "a Posterra policy"
         raise HTTPException(
             status_code=400,
-            detail={"error": f"Blocked by Loom policy: {reasons}", "type": "loom_policy"},
+            detail={"error": f"Blocked by Posterra policy: {reasons}", "type": "loom_policy"},
         )
     if action == "redact" and isinstance(verdict.get("messages"), list):
         if "messages" in data:
@@ -147,7 +147,7 @@ class LoomPolicy(CustomLogger):
             raise HTTPException(
                 status_code=503,
                 detail={
-                    "error": "Loom's policy check is unavailable. Try again shortly.",
+                    "error": "Posterra's policy check is unavailable. Try again shortly.",
                     "type": "loom_policy",
                 },
             ) from exc

@@ -21,7 +21,7 @@ interface CatalogData {
 }
 
 const CATEGORY_NAMES: Record<string, string> = {
-  loom: "Loom",
+  loom: "Posterra",
   input_output: "Inputs and outputs",
   models_and_agents: "Models and agents",
   data_source: "Data sources",
@@ -93,7 +93,7 @@ export default function Studio() {
     <>
       <PageHeader
         title="Studio"
-        lead="What builders can use in Studio. Components you don't approve are hidden, and agents that use them won't run. Loom components are always on."
+        lead="What builders can use in Studio. Components you don't approve are hidden, and agents that use them won't run. Posterra components are always on."
         actions={
           <>
             <Button onClick={() => setShowAll(!showAll)}>{showAll ? "Show approved only" : "Show all components"}</Button>

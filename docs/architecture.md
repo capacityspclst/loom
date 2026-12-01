@@ -2,7 +2,7 @@
 
 **Status:** Draft for review · **Last updated:** 2026-11-29 (rev 2)
 
-This document describes the target architecture of **Loom**, a themed low-code/no-code platform for building AI agents and multi-agent systems. It is aimed at citizen developers, with the guardrails IT and security teams need.
+This document describes the target architecture of **Posterra**, a themed low-code/no-code platform for building AI agents and multi-agent systems. It is aimed at citizen developers, with the guardrails IT and security teams need.
 
 The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are recorded in [adr/](adr/).
 
@@ -19,7 +19,7 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 5. **Open source foundation.** Built on permissively licensed projects (MIT / Apache-2.0) so the platform can be themed, extended and redistributed.
 6. **Local models first.** The POC runs entirely on open models served locally by Ollama or vLLM (weights from Hugging Face). Frontier models are added later through the same gateway.
 7. **Portable, from laptop to enterprise.** One Kubernetes-based deployment that runs on a single machine for an individual, and on Azure Kubernetes Service (AKS) or any other cloud or on-prem cluster for an enterprise. See [ADR-0004](adr/0004-portable-kubernetes-deployment.md).
-8. **One place to run it.** Admins manage models, the gateway, users, connectors and platform health from a single admin console in the Loom UI, never component by component. See [ADR-0005](adr/0005-unified-admin-console.md).
+8. **One place to run it.** Admins manage models, the gateway, users, connectors and platform health from a single admin console in the Posterra UI, never component by component. See [ADR-0005](adr/0005-unified-admin-console.md).
 
 ### Non-goals (for now)
 
@@ -39,7 +39,7 @@ The phased delivery plan lives in [mvp-plan.md](mvp-plan.md). Key decisions are 
 | Agent runtime (durable multi-agent) | **LangGraph** library in our own runtime service | MIT | Stateful graphs, checkpointing, human-in-the-loop, supervisor/swarm patterns. We use the OSS library, not the commercial LangGraph Platform. |
 | AI gateway | **LiteLLM Proxy** (open source features only to start) | MIT (core) | OpenAI-compatible API over 100+ providers, virtual keys, model aliases, fallbacks, budgets, rate limits, logging callbacks. Enterprise features are a later To Do. |
 | Local model serving | **Ollama** (laptops, CPU or Apple GPU) and **vLLM** (NVIDIA GPU) | MIT (Ollama), Apache-2.0 (vLLM) | Open-weight chat and embedding models from **Hugging Face**, served locally and routed through the gateway like any other model. Frontier providers can be added later. |
-| Business integrations | **Loom Connector Hub** (our own, in the Platform API image) | Ours | Governed connections to Entra ID, ServiceNow, Workday, Salesforce, REST APIs and MCP servers, configured in the admin console and exposed to agents as tools and MCP servers. See [ADR-0008](adr/0008-connector-hub.md). |
+| Business integrations | **Posterra Connector Hub** (our own, in the Platform API image) | Ours | Governed connections to Entra ID, ServiceNow, Workday, Salesforce, REST APIs and MCP servers, configured in the admin console and exposed to agents as tools and MCP servers. See [ADR-0008](adr/0008-connector-hub.md). |
 | Identity / SSO | **Keycloak** | Apache-2.0 | Local user accounts for the POC. Federates to **Microsoft Entra ID** (or Okta, Google) over OIDC/SAML with no app changes. Groups map to platform roles. |
 | Policy | **Open Policy Agent (OPA)** | Apache-2.0 | One place for "who can use which model, tool, connector, data". |
 | Secrets | Kubernetes Secrets (personal profile); **OpenBao** or **Azure Key Vault** via External Secrets Operator (enterprise profile) | Apache-2.0 / MPL-2.0 | Provider keys and connector credentials never stored in flows. |
@@ -69,8 +69,8 @@ flowchart LR
     end
 
     subgraph Experience["Experience layer"]
-        PORTAL[Loom Portal<br/>React shell · Phase 4]
-        ADMINC[Loom Admin Console<br/>one place to run the stack · Phase 1+]
+        PORTAL[Posterra Portal<br/>React shell · Phase 4]
+        ADMINC[Posterra Admin Console<br/>one place to run the stack · Phase 1+]
         LF_UI[Langflow canvas<br/>themed fork]
     end
 
@@ -194,14 +194,14 @@ sequenceDiagram
 
 ## 4. Components in detail
 
-### 4.1 Builder: Loom Studio (Langflow, themed)
+### 4.1 Builder: Posterra Studio (Langflow, themed)
 
-- **MVP approach (ADR-0006):** the stock Langflow image, pinned to a tested 1.x release, with Loom added through Langflow's own extension points instead of a source fork: single sign-in through a trusted-identity resolver, the Loom theme as a frontend overlay, Loom components from a mounted folder, and the approved catalog written into Langflow's catalog policy by the Platform API. Upgrades take upstream security fixes without merging code.
+- **MVP approach (ADR-0006):** the stock Langflow image, pinned to a tested 1.x release, with Posterra added through Langflow's own extension points instead of a source fork: single sign-in through a trusted-identity resolver, the Posterra theme as a frontend overlay, Posterra components from a mounted folder, and the approved catalog written into Langflow's catalog policy by the Platform API. Upgrades take upstream security fixes without merging code.
 - **Custom component bundle (`loom-components`)** installed into Langflow:
-  - `Loom Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
-  - `Loom Connector`: gives an agent the approved actions of a connection (Entra ID, ServiceNow, Workday, Salesforce, REST, MCP) as tools, through the Connector Hub.
-  - `Loom Knowledge`: retrieval over the agent's documents. Phase 1 indexes the connected files per agent with the gateway's `embed-default` alias (keyword search if no embedding model is available); governed shared collections in pgvector follow in Phase 2.
-  - `Loom Agent Call`: calls another published agent, so agents can be composed into teams.
+  - `Posterra Model`: the only LLM / embedding component exposed to citizen users. It always points at the LiteLLM gateway, shows only the model aliases the user is allowed to use, and injects the agent's virtual key at runtime. Direct provider components (OpenAI, Anthropic, etc.) are hidden.
+  - `Posterra Connector`: gives an agent the approved actions of a connection (Entra ID, ServiceNow, Workday, Salesforce, REST, MCP) as tools, through the Connector Hub.
+  - `Posterra Knowledge`: retrieval over the agent's documents. Phase 1 indexes the connected files per agent with the gateway's `embed-default` alias (keyword search if no embedding model is available); governed shared collections in pgvector follow in Phase 2.
+  - `Posterra Agent Call`: calls another published agent, so agents can be composed into teams.
 - **Publishing:** a Publish button in Studio calls the Platform API, which creates the agent's own gateway key (budget, rate limits, allowed aliases) and a Studio API key for its endpoint, and returns the endpoint, a curl example and the embed code.
 - **Configuration hardening:** `LANGFLOW_AUTO_LOGIN=false`, PostgreSQL instead of SQLite, a fixed component path, custom-code editing disabled for non-admin roles, unapproved components blocked by the catalog policy (hidden and refused at run time), and the version pinned to a release with all known security advisories fixed (for example the 2025 code-validation RCE, CVE-2025-3248, fixed in 1.3.0).
 - **Long term:** see §6, Frontend strategy.
@@ -236,16 +236,16 @@ The gateway is a separate service with its own database. It is the only componen
 | Pattern | Where it runs | Phase |
 |---|---|---|
 | Single agent with tools, RAG, memory | Langflow engine | MVP |
-| Agent calls other agents as tools | Langflow (`Loom Agent Call`) | MVP |
+| Agent calls other agents as tools | Langflow (`Posterra Agent Call`) | MVP |
 | Supervisor / swarm teams, long-running work, human approval steps, resumable state | LangGraph runtime service with a PostgreSQL checkpointer | Phase 5 |
 
 The LangGraph runtime is a small Python service we own (FastAPI + LangGraph library). A citizen user designs the team on the canvas using a restricted set of "team" nodes. The platform compiles that design into a LangGraph graph and runs it in the runtime service. This keeps the canvas simple while giving production multi-agent workloads checkpointing, retries and human-in-the-loop.
 
-### 4.4 Integration layer: Loom Connector Hub
+### 4.4 Integration layer: Posterra Connector Hub
 
 See [ADR-0008](adr/0008-connector-hub.md), which replaces the Activepieces proposal in ADR-0003. Setup guides are in [docs/connectors](connectors/README.md).
 
-- **The Hub.** A small service built from the Platform API image (`loom-platform connectors`). It is the only Loom service that should reach business systems.
+- **The Hub.** A small service built from the Platform API image (`loom-platform connectors`). It is the only Posterra service that should reach business systems.
 - **Connectors in the first batch:**
   - Microsoft Entra ID (Microsoft Graph)
   - ServiceNow
@@ -259,8 +259,8 @@ See [ADR-0008](adr/0008-connector-hub.md), which replaces the Activepieces propo
   - the workspaces that may use it, what draft agents may do, and a rate limit.
 - **Every call goes through the Hub.** The Hub checks those rules, signs the request (OAuth 2.0 where the system offers it), and records the call with its trace id. Data is never recorded.
 - **Agents use connections as tools:**
-  - in Studio, through the **Loom Connector** component (Tool Mode), with the **IT help desk** template as a starting point,
-  - from any MCP client: each connection is an MCP server at `connectors.<domain>/mcp/<id>`, signed in with a Loom token.
+  - in Studio, through the **Posterra Connector** component (Tool Mode), with the **IT help desk** template as a starting point,
+  - from any MCP client: each connection is an MCP server at `connectors.<domain>/mcp/<id>`, signed in with a Posterra token.
 - **Entra ID sign-in** is still a Keycloak identity provider. The Connections page can now set it up, reusing the Graph connection's app registration.
 - Activepieces can be added later for citizen-built workflows, behind the MCP connector.
 
@@ -306,11 +306,11 @@ It starts in Phase 1 as the backend of the admin console (§4.7) and becomes the
 
 ### 4.7 Unified admin console
 
-Admins run the whole stack from **one place in the Loom UI**. Nobody has to sign in to LiteLLM, vLLM, Ollama, Keycloak, Langflow or Langfuse separately, or into any connected business system's admin UI for Loom's connections, to do routine work. See [ADR-0005](adr/0005-unified-admin-console.md).
+Admins run the whole stack from **one place in the Posterra UI**. Nobody has to sign in to LiteLLM, vLLM, Ollama, Keycloak, Langflow or Langfuse separately, or into any connected business system's admin UI for Posterra's connections, to do routine work. See [ADR-0005](adr/0005-unified-admin-console.md).
 
 **How it works**
 
-- The **Loom Admin Console** is a section of the Loom web UI, visible only to the Platform admin role (and parts of it to Reviewers and Workspace owners).
+- The **Posterra Admin Console** is a section of the Posterra web UI, visible only to the Platform admin role (and parts of it to Reviewers and Workspace owners).
 - It talks only to the **Platform API**. The Platform API holds one **admin adapter** per component, which calls that component's own admin API or the Kubernetes API.
 - Every change is stored as **desired state** in the Platform API database (and optionally exported to Git), then applied by the adapter. Drift between desired and actual state is shown in the console.
 - Every admin action is checked by OPA and written to the audit log.
@@ -318,7 +318,7 @@ Admins run the whole stack from **one place in the Loom UI**. Nobody has to sign
 
 ```mermaid
 flowchart LR
-    ADM[Platform admin] --> CON[Loom Admin Console<br/>in the Loom UI]
+    ADM[Platform admin] --> CON[Posterra Admin Console<br/>in the Posterra UI]
     CON --> PAPI[Platform API<br/>desired state, audit, OPA checks]
     subgraph Adapters["Admin adapters"]
         A1[Gateway adapter]
@@ -347,7 +347,7 @@ flowchart LR
 |---|---|---|
 | Models | Browse and approve Hugging Face models; deploy a model on vLLM or pull it on Ollama; set GPU memory share, context length and quantization; start, stop, scale; see load status | Model server adapter creates or updates a vLLM Deployment per model through the Kubernetes API (from a template in the chart), or calls Ollama's pull/delete/list APIs; then registers the model in LiteLLM |
 | Gateway | Create and edit model aliases, fallback chains and routing; manage agent keys, budgets and rate limits; see spend and errors per key, workspace and model | Gateway adapter uses LiteLLM's open source management API (models, keys, teams, spend) |
-| Users and sign-in | Manage local users and groups; map groups to Loom roles; set up Entra ID with a guided wizard (tenant, client ID, secret, group mapping) and test it | Identity adapter uses the Keycloak Admin REST API |
+| Users and sign-in | Manage local users and groups; map groups to Posterra roles; set up Entra ID with a guided wizard (tenant, client ID, secret, group mapping) and test it | Identity adapter uses the Keycloak Admin REST API |
 | Builder | Manage the approved component catalog, templates and workspaces; see and retire agents | Builder adapter uses the Langflow API and the component package registry |
 | Integrations | Set up connections, approve actions, allow changes, pick workspaces, see every call, set up Entra ID sign-in | The Connector Hub (our own); Entra ID sign-in through the Keycloak admin API |
 | Policies | Edit data classifications and model/tool access rules from forms, not policy code | Platform API generates OPA policy bundles |
@@ -358,7 +358,7 @@ flowchart LR
 
 1. **The console is the front door, not a fork.** Adapters call each component's public API, so components can be upgraded without changing the console, and adapters are versioned with the component versions we pin.
 2. **Desired state, then apply.** The console never just "clicks buttons" in a component. It records intent, applies it and checks the result, so the setup can be rebuilt from the Platform API (or Git) after a reinstall.
-3. **Least privilege for adapters.** Each adapter has its own scoped credential (a LiteLLM admin key, a Keycloak service account limited to the Loom realm, a Kubernetes service account limited to the `loom-models` namespace for model deployments).
+3. **Least privilege for adapters.** Each adapter has its own scoped credential (a LiteLLM admin key, a Keycloak service account limited to the Posterra realm, a Kubernetes service account limited to the `loom-models` namespace for model deployments).
 4. **Same console on a DGX Spark and on AKS.** Cluster-level tasks that differ (node pools, managed databases) are read-only in the console and handled by infrastructure as code.
 5. **Open source APIs only.** Where a component keeps an admin feature in a paid edition (some LiteLLM admin features), the console relies on the open source API and our own Platform API instead.
 
@@ -368,7 +368,7 @@ flowchart LR
 
 ### 5.1 Identity and access
 
-- **One sign-in everywhere.** Keycloak is the single identity broker. Langflow, the portal, Langfuse and the LiteLLM admin UI sit behind oauth2-proxy (the Connector Hub's MCP endpoint checks Loom tokens itself), so nothing is reachable without a Keycloak session.
+- **One sign-in everywhere.** Keycloak is the single identity broker. Langflow, the portal, Langfuse and the LiteLLM admin UI sit behind oauth2-proxy (the Connector Hub's MCP endpoint checks Posterra tokens itself), so nothing is reachable without a Keycloak session.
 - **Local sign-in to start, Entra ID ready.** The POC uses Keycloak's own user accounts (with MFA available). For an enterprise, Microsoft Entra ID is added as an OIDC identity provider in Keycloak, and Entra security groups are mapped to platform roles. Because every app trusts Keycloak, switching to Entra ID is a configuration change with no app changes. Local accounts can stay enabled for break-glass admin access.
 - **Roles** (mapped from IdP groups):
 
@@ -409,9 +409,9 @@ flowchart LR
 - Every lifecycle and admin action in the platform audit log.
 - Every tool invocation traced in Langfuse.
 - End-to-end OpenTelemetry tracing, metrics, SLOs and export to AIOps platforms: proposed in [observability.md](observability.md) and [ADR-0010](adr/0010-opentelemetry-observability.md).
-- AI use outside the gateway (SaaS AI apps, direct model API keys) found through Entra ID and proxy logs on the **AI estate** page, then sanctioned, moved behind a Loom key or blocked ([ai-estate.md](ai-estate.md), [ADR-0011](adr/0011-ai-estate-discovery.md)).
-- AI usage and spend outside the gateway (OpenAI and Anthropic organisation reports, other gateways' OpenTelemetry GenAI spans, CSV exports) next to Loom's own, with the share that goes through Loom, on the **AI usage** page ([ai-usage.md](ai-usage.md), [ADR-0012](adr/0012-ai-usage-from-other-gateways.md)).
-- One monthly AI bill (gateway spend, local GPU cost per token, usage outside Loom, seat subscriptions) charged to cost centres by rules, reconciled with invoices and exported as FOCUS or a chargeback CSV, on the **AI ledger** page ([ai-ledger.md](ai-ledger.md), [ADR-0013](adr/0013-ai-ledger.md)).
+- AI use outside the gateway (SaaS AI apps, direct model API keys) found through Entra ID and proxy logs on the **AI estate** page, then sanctioned, moved behind a Posterra key or blocked ([ai-estate.md](ai-estate.md), [ADR-0011](adr/0011-ai-estate-discovery.md)).
+- AI usage and spend outside the gateway (OpenAI and Anthropic organisation reports, other gateways' OpenTelemetry GenAI spans, CSV exports) next to Posterra's own, with the share that goes through Posterra, on the **AI usage** page ([ai-usage.md](ai-usage.md), [ADR-0012](adr/0012-ai-usage-from-other-gateways.md)).
+- One monthly AI bill (gateway spend, local GPU cost per token, usage outside Posterra, seat subscriptions) charged to cost centres by rules, reconciled with invoices and exported as FOCUS or a chargeback CSV, on the **AI ledger** page ([ai-ledger.md](ai-ledger.md), [ADR-0013](adr/0013-ai-ledger.md)).
 - Rego policies on an OPA sidecar, checked by the gateway before every chat call: block, redact personal data or secrets, or monitor. Each is replayed on the prompt record before it goes live, on the **Policies** page ([policies.md](policies.md), [ADR-0014](adr/0014-policies-on-opa-with-replay.md)).
 - Logs shipped to the organization's SIEM.
 - Dependency and image scanning in CI (for example Trivy and Dependabot), with a fast path for upstream Langflow and LiteLLM security releases.
@@ -541,10 +541,10 @@ To keep "runs on my laptop" and "runs on AKS" the same product:
 - **Sign-in:** Keycloak local accounts first, Entra ID compatible from day one.
 - **Models:** local open models on Ollama or vLLM first; frontier providers later.
 - **Audience:** both individuals and enterprises, through `personal` and `enterprise` profiles.
-- **Product name:** Loom.
+- **Product name:** Posterra.
 
 ### Still open
 
-1. **Theme.** What colors, typography and tone should the Loom UI use?
-2. **Integration layer.** Decided: Loom Connector Hub ([ADR-0008](adr/0008-connector-hub.md)).
+1. **Theme.** What colors, typography and tone should the Posterra UI use?
+2. **Integration layer.** Decided: Posterra Connector Hub ([ADR-0008](adr/0008-connector-hub.md)).
 3. **Scale.** Expected number of builders, published agents and requests per day in year one.

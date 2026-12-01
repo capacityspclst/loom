@@ -1,6 +1,6 @@
 # Savings: shadow tests, judged answers and one-click route changes
 
-The **Savings** page in the Loom Admin Console shows what a cheaper or local model would save before you switch to it. A **shadow test** replays a sample of real calls on a candidate model in the background. A **judge** model compares each pair of answers. When the candidate holds up, you switch the alias to it in one click, and you can undo the switch. This is roadmap item 6 (release 0.5).
+The **Savings** page in the Posterra Admin Console shows what a cheaper or local model would save before you switch to it. A **shadow test** replays a sample of real calls on a candidate model in the background. A **judge** model compares each pair of answers. When the candidate holds up, you switch the alias to it in one click, and you can undo the switch. This is roadmap item 6 (release 0.5).
 
 ## How a shadow test works
 
@@ -10,8 +10,8 @@ The **Savings** page in the Loom Admin Console shows what a cheaper or local mod
    - **judge:** the model that compares the answers.
 
    You also pick the share of calls to sample (10% by default), when to stop (200 samples by default), and a **quality bar** (90% by default).
-2. Every minute, Loom reads new calls to the source alias from the prompt record. Callers are never slowed down or affected, because nothing sits in the request path. It picks a deterministic sample of successful chat calls whose content hasn't been purged. A new test also takes the last day of calls, so results come sooner.
-3. Each sampled call is sent again to the candidate with the same messages. Loom records the candidate's answer, tokens, cost and latency.
+2. Every minute, Posterra reads new calls to the source alias from the prompt record. Callers are never slowed down or affected, because nothing sits in the request path. It picks a deterministic sample of successful chat calls whose content hasn't been purged. A new test also takes the last day of calls, so results come sooner.
+3. Each sampled call is sent again to the candidate with the same messages. Posterra records the candidate's answer, tokens, cost and latency.
 4. The judge receives the request, the original answer (A) and the candidate's answer (B). It scores B against A:
    - **1**: as good or better;
    - **0.5**: somewhat worse but acceptable;
@@ -25,7 +25,7 @@ The **Savings** page in the Loom Admin Console shows what a cheaper or local mod
    - **Latency:** median, before and after.
    - **Projected saving per month:** the cost difference per call times the source alias's calls in the last 30 days.
 
-Loom recommends **switching** once at least 20 calls are judged, quality is at or above the bar, and the candidate is cheaper.
+Posterra recommends **switching** once at least 20 calls are judged, quality is at or above the bar, and the candidate is cheaper.
 
 ## Data stays where it was going
 
@@ -33,7 +33,7 @@ A shadow test re-sends real prompts, so it has guard rails:
 
 - **No new providers.** The candidate and the judge may only reach cloud providers the source alias already reaches, or local models. A test from a local alias to a cloud model, or from Anthropic to OpenAI, is refused.
 - **Not counted as usage.** Replays and judge calls go through the gateway with the master key and the `loom-shadow` tag. The prompt-record callback skips them, so they never appear as usage, spend or legal records. They do appear on your provider's bill.
-- **Prompts are not stored twice.** Loom keeps the candidate's answer for review, but not a copy of the prompt. The original call stays in the prompt record under its id, for Legal discovery.
+- **Prompts are not stored twice.** Posterra keeps the candidate's answer for review, but not a copy of the prompt. The original call stays in the prompt record under its id, for Legal discovery.
 
 ## Switching the route
 
@@ -43,7 +43,7 @@ A shadow test re-sends real prompts, so it has guard rails:
 - The gateway is updated at once.
 - **Undo** puts both aliases back exactly as they were.
 
-A switch Loom doesn't recommend needs **Switch anyway**, which the audit log records. After a switch, the page estimates the money saved since then. Only one switched test per alias is allowed at a time.
+A switch Posterra doesn't recommend needs **Switch anyway**, which the audit log records. After a switch, the page estimates the money saved since then. Only one switched test per alias is allowed at a time.
 
 ## API
 

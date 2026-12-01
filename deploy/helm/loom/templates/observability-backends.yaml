@@ -305,7 +305,7 @@ data:
     apiVersion: 1
     providers:
       - name: loom
-        folder: Loom
+        folder: Posterra
         type: file
         disableDeletion: true
         allowUiUpdates: false
@@ -387,7 +387,7 @@ spec:
             # an in-cluster Keycloak doesn't have, so JWT auth isn't used.
             - { name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true" }
             - { name: GF_AUTH_GENERIC_OAUTH_ENABLED, value: "true" }
-            - { name: GF_AUTH_GENERIC_OAUTH_NAME, value: Loom }
+            - { name: GF_AUTH_GENERIC_OAUTH_NAME, value: Posterra }
             - { name: GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN, value: "true" }
             - { name: GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP, value: "true" }
             - { name: GF_AUTH_GENERIC_OAUTH_CLIENT_ID, value: loom-oauth2-proxy }

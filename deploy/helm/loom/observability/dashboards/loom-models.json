@@ -1,6 +1,6 @@
 {
  "uid": "loom-models",
- "title": "Loom models and cost",
+ "title": "Posterra models and cost",
  "description": "Gateway traffic, latency and errors per model alias, model servers, and spend per gateway key.",
  "tags": [
   "loom",
@@ -797,7 +797,7 @@
  },
  "links": [
   {
-   "title": "Loom dashboards",
+   "title": "Posterra dashboards",
    "type": "dashboards",
    "tags": [
     "loom"

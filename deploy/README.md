@@ -1,12 +1,12 @@
-# Deploying Loom
+# Deploying Posterra
 
-Loom installs with one Helm chart (`deploy/helm/loom`) on any Kubernetes cluster. Profiles are values files, not forks:
+Posterra installs with one Helm chart (`deploy/helm/loom`) on any Kubernetes cluster. Profiles are values files, not forks:
 
 | Profile | File(s) | For |
 |---|---|---|
 | personal | `values-personal.yaml` | One person or a small team on one machine (k3d) |
 | dgx-spark | `values-personal.yaml` + `values-dgx-spark.yaml` | NVIDIA DGX Spark: bigger local models on the host GPU |
-| dgx-spark-shared | `values-personal.yaml` + `values-dgx-spark-shared.yaml` | DGX Spark whose GPU already runs a vLLM server: Loom shares it (k3d, no sudo) |
+| dgx-spark-shared | `values-personal.yaml` + `values-dgx-spark-shared.yaml` | DGX Spark whose GPU already runs a vLLM server: Posterra shares it (k3d, no sudo) |
 | enterprise | `values-enterprise.yaml` | AKS or any other cluster: TLS, Entra ID, managed data, vLLM on GPU nodes (Phase 3) |
 
 ## What it installs
@@ -15,8 +15,8 @@ Loom installs with one Helm chart (`deploy/helm/loom`) on any Kubernetes cluster
 |---|---|---|---|
 | Keycloak | `keycloak/keycloak` | Sign-in for everything. Local accounts now, Entra ID later | `http://auth.loom.localtest.me` |
 | oauth2-proxy (x3) | `oauth2-proxy/oauth2-proxy` | Puts Keycloak sign-in in front of Studio, the console and the gateway admin UI | |
-| Loom Studio | `langflowai/langflow` (pinned, Loom theme, components and templates added, ADR-0006) | Visual agent builder, single sign-in | `http://studio.loom.localtest.me` |
-| Platform API + Loom Admin Console | `loom/platform-api` (built from this repo by `bootstrap.sh`) | Models, gateway, Studio catalog, users, health, audit log; agent publishing | `http://console.loom.localtest.me` |
+| Posterra Studio | `langflowai/langflow` (pinned, Posterra theme, components and templates added, ADR-0006) | Visual agent builder, single sign-in | `http://studio.loom.localtest.me` |
+| Platform API + Posterra Admin Console | `loom/platform-api` (built from this repo by `bootstrap.sh`) | Models, gateway, Studio catalog, users, health, audit log; agent publishing | `http://console.loom.localtest.me` |
 | LiteLLM | `litellm/litellm` (pinned, OSS features only) | AI gateway: model aliases, fallbacks, keys, spend logs | `http://gateway.loom.localtest.me/ui` |
 | Langfuse | `langfuse/langfuse`, `langfuse-worker` | Traces for every model call | `http://traces.loom.localtest.me` |
 | PostgreSQL + pgvector | `pgvector/pgvector` | Databases for Keycloak, Langflow, LiteLLM, Langfuse | |
@@ -42,20 +42,20 @@ The script detects the profile, pulls the models the profile needs into Ollama, 
 
 | Sign-in | User | Password (in the `loom-secrets` Secret) |
 |---|---|---|
-| Loom (Keycloak), platform admin | `loom-admin` | `loom-admin-password` |
-| Loom (Keycloak), builder | `builder` | `loom-builder-password` |
-| Studio break-glass superuser (people sign in with Loom) | `admin` | `langflow-superuser-password` |
-| Gateway admin UI break-glass (admins open it from the console's **Tools** with their Loom sign-in) | `admin` | `litellm-master-key` |
-| Keycloak admin console break-glass (`/admin`, master realm; admins use `/admin/loom/console/` with their Loom sign-in) | `kcadmin` | `keycloak-admin-password` |
+| Posterra (Keycloak), platform admin | `loom-admin` | `loom-admin-password` |
+| Posterra (Keycloak), builder | `builder` | `loom-builder-password` |
+| Studio break-glass superuser (people sign in with Posterra) | `admin` | `langflow-superuser-password` |
+| Gateway admin UI break-glass (admins open it from the console's **Tools** with their Posterra sign-in) | `admin` | `litellm-master-key` |
+| Keycloak admin console break-glass (`/admin`, master realm; admins use `/admin/loom/console/` with their Posterra sign-in) | `kcadmin` | `keycloak-admin-password` |
 
-Everything a platform admin opens from the console's **Tools** menu (Studio, the gateway admin UI, Grafana, Langfuse and Keycloak's admin console) uses their Loom sign-in. The other passwords above are break-glass only, for when Keycloak is down. Which groups open Keycloak's admin console, and with which roles, is `keycloak.adminConsole` in the chart values.
+Everything a platform admin opens from the console's **Tools** menu (Studio, the gateway admin UI, Grafana, Langfuse and Keycloak's admin console) uses their Posterra sign-in. The other passwords above are break-glass only, for when Keycloak is down. Which groups open Keycloak's admin console, and with which roles, is `keycloak.adminConsole` in the chart values.
 
 ## DGX Spark
 
 The Spark (Grace Blackwell GB10, arm64, 128 GB unified memory, DGX OS) is detected automatically and gets the `dgx-spark` profile. Following architecture §7.2, it runs **k3s directly on DGX OS** with GPU scheduling instead of k3d, and models run as **GPU pods**, the same way they will on an AKS GPU node pool.
 
 ```bash
-git clone https://github.com/capacityspclst/loom && cd loom
+git clone https://github.com/capacityspclst/posterra && cd posterra
 ./deploy/local/bootstrap.sh      # asks for sudo once, to install k3s
 export KUBECONFIG=~/.kube/loom-k3s.yaml
 make test
@@ -84,7 +84,7 @@ Alternatives on the Spark: `CLUSTER_TYPE=k3d` runs the laptop-style setup, with 
 
 ### Spark that already runs a model server
 
-If the Spark's GPU is already taken by a vLLM server in Docker (for example a gpt-oss-120b stack used by other tools), there is no room for Loom's own GPU models. The `dgx-spark-shared` profile runs Loom on k3d, which needs no sudo, and points the gateway at the existing server:
+If the Spark's GPU is already taken by a vLLM server in Docker (for example a gpt-oss-120b stack used by other tools), there is no room for Posterra's own GPU models. The `dgx-spark-shared` profile runs Posterra on k3d, which needs no sudo, and points the gateway at the existing server:
 
 ```bash
 PROFILE=dgx-spark-shared \
@@ -117,7 +117,7 @@ Change a model with `helm upgrade` (or re-run `bootstrap.sh`); no agent changes 
 
 ### Starter flow
 
-Langflow opens with a ready-made flow, **Loom starter agent**: Chat Input, an Agent with calculator and date tools, and Chat Output. Its Language Model is `agent-default` from the gateway provider, so it works on first sign-in with no setup. Open it and use the Playground. The flow lives in `deploy/helm/loom/flows/` and is upserted into the Langflow superuser's workspace on every start; turn it off with `langflow.starterFlows=false`. It was exported from the pinned Langflow version, so re-export it when Langflow is upgraded.
+Langflow opens with a ready-made flow, **Posterra starter agent**: Chat Input, an Agent with calculator and date tools, and Chat Output. Its Language Model is `agent-default` from the gateway provider, so it works on first sign-in with no setup. Open it and use the Playground. The flow lives in `deploy/helm/loom/flows/` and is upserted into the Langflow superuser's workspace on every start; turn it off with `langflow.starterFlows=false`. It was exported from the pinned Langflow version, so re-export it when Langflow is upgraded.
 
 Langflow refuses to send a server-provided key to a private address unless allowed, so the chart sets `LANGFLOW_PROVIDER_CREDENTIAL_ALLOWED_HOSTS` and `LANGFLOW_SSRF_ALLOWED_HOSTS` to the gateway Service.
 

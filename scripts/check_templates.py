@@ -3,7 +3,7 @@
 
 - every template only uses components in the default approved Studio catalog
   (platform-api/loom_platform/routers/studio.py),
-- Loom components carry the current code from deploy/helm/loom/studio/components,
+- Posterra components carry the current code from deploy/helm/loom/studio/components,
   so Studio doesn't flag them as outdated (run scripts/build_templates.py),
 - links survive loading in Studio: a link from a node whose outputs share one
   handle must come from the node's selected output, or Studio drops it.

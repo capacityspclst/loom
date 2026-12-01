@@ -1,12 +1,12 @@
 """Known AI apps and how to recognise them.
 
 Each entry says how to spot the app (web domains in proxy logs, enterprise app
-names in Entra ID) and what Loom can do about it:
+names in Entra ID) and what Posterra can do about it:
 
 - ``gateway``: the tool or API accepts another base URL, so its traffic can
-  move behind a Loom key (budgets, policy, the legal record) with no new tool.
-- ``sanction``: a SaaS product with its own service. Loom can't carry its
-  traffic; admins sanction a company plan, offer a Loom agent instead, or block it.
+  move behind a Posterra key (budgets, policy, the legal record) with no new tool.
+- ``sanction``: a SaaS product with its own service. Posterra can't carry its
+  traffic; admins sanction a company plan, offer a Posterra agent instead, or block it.
 
 Risk notes are generic prompts for the reviewer, not statements about a
 vendor's terms. The catalog is data: add an entry to recognise a new app.
@@ -44,7 +44,7 @@ BASE_RISK = {
 CATEGORY_NOTES = {
     "assistant": "People paste work into chat assistants. Check which plan they're on and its data-use terms.",
     "coding": "Coding assistants send source code to the vendor. Check the plan's data-use terms.",
-    "api": "Direct API keys bypass Loom budgets, policy and the legal record.",
+    "api": "Direct API keys bypass Posterra budgets, policy and the legal record.",
     "meetings": "Meeting bots record and transcribe calls, often with calendar access.",
     "writing": "Writing tools see whatever text people put in them.",
     "media": "Media tools may receive brand assets, voices or likenesses.",
@@ -63,7 +63,7 @@ class AiApp:
     # Matched (case-insensitive, whole words) against Entra ID enterprise app names
     entra_names: tuple[str, ...] = ()
     onboard: str = "sanction"
-    # How a person points the tool at Loom: openai | anthropic | cursor | ""
+    # How a person points the tool at Posterra: openai | anthropic | cursor | ""
     setup: str = ""
     note: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
@@ -95,7 +95,7 @@ def _a(id: str, name: str, vendor: str, category: str, domains: str = "", entra:
 
 
 APPS: list[AiApp] = [
-    # Model APIs: move behind a Loom key
+    # Model APIs: move behind a Posterra key
     _a("openai-api", "OpenAI API", "OpenAI", "api", "api.openai.com", onboard="gateway", setup="openai"),
     _a("anthropic-api", "Anthropic API", "Anthropic", "api", "api.anthropic.com", onboard="gateway", setup="anthropic"),
     _a(

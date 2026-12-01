@@ -1,4 +1,4 @@
-# Demo: connect Loom to enterprise systems
+# Demo: connect Posterra to enterprise systems
 
 This demo uses the mock Entra ID, ServiceNow, Workday and Salesforce that come with the `personal` and DGX Spark profiles (`connectors.mockSaas.enabled`). It takes about 15 minutes.
 
@@ -14,7 +14,7 @@ This demo uses the mock Entra ID, ServiceNow, Workday and Salesforce that come w
 ## 2. A builder makes a help desk agent
 
 1. In Studio, choose **New agent**, then **IT help desk**.
-2. In the first **Loom Connector**, pick *ServiceNow (demo)*. In the second, pick *Entra ID (demo)*.
+2. In the first **Posterra Connector**, pick *ServiceNow (demo)*. In the second, pick *Entra ID (demo)*.
    - The node's **Actions** table lists the tools the agent gets.
 3. In the **Playground**, ask *My VPN keeps dropping on hotel wifi*. The agent answers from KB0010001.
 4. Ask *Who is Sam Rivera's manager?* The agent answers Jordan Patel, using Entra ID.
@@ -37,7 +37,7 @@ This demo uses the mock Entra ID, ServiceNow, Workday and Salesforce that come w
 
 ## 4. The same tools from an MCP client
 
-Point an MCP client at `http://connectors.<base domain>/mcp/servicenow-demo`. Send a Loom access token as a bearer token. The client sees only the approved actions, and its calls show on the **Calls** tab with `MCP` as the source.
+Point an MCP client at `http://connectors.<base domain>/mcp/servicenow-demo`. Send a Posterra access token as a bearer token. The client sees only the approved actions, and its calls show on the **Calls** tab with `MCP` as the source.
 
 ## 5. Entra ID sign-in, from the console
 

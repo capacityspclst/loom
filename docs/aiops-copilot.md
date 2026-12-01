@@ -1,13 +1,13 @@
-# Ask Loom and My AI
+# Ask Posterra and My AI
 
-Roadmap item 8 (release 0.6) adds two pages to the Loom Admin Console:
+Roadmap item 8 (release 0.6) adds two pages to the Posterra Admin Console:
 
-- **Ask Loom**, an AIOps copilot for admins. Ask "why did spend spike on Tuesday?" and it answers from Loom's own records. It can also draft a ServiceNow incident with the trace ids attached.
-- **My AI**, for everyone who signs in. It shows people their own AI use through Loom, the limits and policies that apply to them, and what Loom keeps about it.
+- **Ask Posterra**, an AIOps copilot for admins. Ask "why did spend spike on Tuesday?" and it answers from Posterra's own records. It can also draft a ServiceNow incident with the trace ids attached.
+- **My AI**, for everyone who signs in. It shows people their own AI use through Posterra, the limits and policies that apply to them, and what Posterra keeps about it.
 
-## Ask Loom
+## Ask Posterra
 
-The copilot is a chat model on Loom's own gateway with a set of read-only tools. Each tool reads one part of Loom's records and returns a small JSON result:
+The copilot is a chat model on Posterra's own gateway with a set of read-only tools. Each tool reads one part of Posterra's records and returns a small JSON result:
 
 | Tool | What it reads |
 | --- | --- |
@@ -15,7 +15,7 @@ The copilot is a chat model on Loom's own gateway with a set of read-only tools.
 | `explain_spend_change` | One day against the average of the days before. It returns the biggest changes by workspace, alias, provider, user, key and agent, and the admin changes made around then. |
 | `top_spenders` | The biggest spenders over a period, by any of those dimensions. |
 | `failures` | Failed model calls by alias and provider, the commonest errors, failed or refused Connector Hub actions, and trace ids of recent failed actions. |
-| `recent_alerts` | Alerts Loom raised. |
+| `recent_alerts` | Alerts Posterra raised. |
 | `recent_changes` | Admin changes from the audit log, optionally for one area (gateway, keys, policy, models...). Legal discovery actions are left out. |
 | `policy_activity` | What each policy blocked, redacted or flagged. |
 | `agent_risks` | The riskiest agents in the inventory, with owner and state. |
@@ -35,7 +35,7 @@ Copilot calls go through the gateway with the `loom-copilot` tag and the admin a
 
 When you ask for an incident, or the copilot finds an ongoing problem, it calls `propose_incident`. That only drafts one: the page shows the short description, urgency and description for you to edit. **Open incident** then runs the ServiceNow connection's `create_incident` action as you, through the Connector Hub, with its usual checks. The connection must allow writes and have **Open an incident** approved.
 
-Loom appends to the description:
+Posterra appends to the description:
 
 - who raised it, from the copilot;
 - the trace id of the copilot's answer, and any trace ids in the draft (for example a failed connector action found by `failures`);
@@ -62,8 +62,8 @@ Everyone who signs in sees **My AI**. Admins find it in the menu. People who are
 - **your keys and limits:** each key you own, its models, its budget and how much of it you have used, and when it expires;
 - **policies that apply to you:** every live policy, whether it is enforced or only logged, and what it checks;
 - **what they did on your calls:** blocks, redactions and flags on your own calls, with the reason;
-- **AI apps Loom found you using** outside Loom (from the AI estate), and whether each one is approved, blocked or moved behind Loom;
-- **what Loom keeps:** how long your prompts and responses are kept, who can search them, and that every search is audited.
+- **AI apps Posterra found you using** outside Posterra (from the AI estate), and whether each one is approved, blocked or moved behind Posterra;
+- **what Posterra keeps:** how long your prompts and responses are kept, who can search them, and that every search is audited.
 
 Calls are matched on your username and your email. The page never shows prompt text, not even your own. `GET /api/my-ai` returns the same data.
 

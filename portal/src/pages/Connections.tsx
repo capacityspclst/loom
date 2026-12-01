@@ -418,7 +418,7 @@ function ConnectionDetail({
           </Card>
           <Card title="Use it from any MCP client">
             <p className="small" style={{ marginTop: 0 }}>
-              Builders sign in with their Loom account. They only see the actions approved here.
+              Builders sign in with their Posterra account. They only see the actions approved here.
             </p>
             <div className="row">
               <code className="secret" style={{ flex: 1 }}>
@@ -556,7 +556,7 @@ function EntraSignIn({ connections }: { connections: ConnectionEntry[] }) {
         >
           <div className="stack">
             <p className="small" style={{ margin: 0 }}>
-              People sign in to Loom with their work account. Loom accounts keep working for break-glass access. Entra ID groups decide each person's Loom role.
+              People sign in to Posterra with their work account. Posterra accounts keep working for break-glass access. Entra ID groups decide each person's Posterra role.
             </p>
             <label className="checks">
               <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
@@ -594,8 +594,8 @@ function EntraSignIn({ connections }: { connections: ConnectionEntry[] }) {
             </Field>
           </div>
         </Card>
-        <Card title="Map Entra ID groups to Loom roles" actions={<Button onClick={() => setMaps([...maps, { entra_group_id: "", loom_group: "loom-builders" }])}>Add a group</Button>}>
-          {maps.length === 0 && <Empty>No groups mapped. People can sign in but get no Loom role until you map their groups.</Empty>}
+        <Card title="Map Entra ID groups to Posterra roles" actions={<Button onClick={() => setMaps([...maps, { entra_group_id: "", loom_group: "loom-builders" }])}>Add a group</Button>}>
+          {maps.length === 0 && <Empty>No groups mapped. People can sign in but get no Posterra role until you map their groups.</Empty>}
           <div className="stack">
             {maps.map((m, i) => (
               <div key={i} className="row">
@@ -680,7 +680,7 @@ export default function Connections() {
     <>
       <PageHeader
         title="Connections"
-        lead="Connect Loom to your business systems once. Builders use the actions you approve as tools in Studio, and any MCP client can use them too. Every call is checked and recorded."
+        lead="Connect Posterra to your business systems once. Builders use the actions you approve as tools in Studio, and any MCP client can use them too. Every call is checked and recorded."
         actions={
           <Button variant="primary" onClick={() => setAdding(true)} disabled={!types.data}>
             Add a connection

@@ -45,7 +45,7 @@ function ReleaseCard({ release, current, repo }: { release: Release; current: st
       className="release"
       title={
         <span className="row">
-          <span>{unreleased ? "Unreleased" : `Loom ${release.version}`}</span>
+          <span>{unreleased ? "Unreleased" : `Posterra ${release.version}`}</span>
           {release.title && <span className="muted release-title">{release.title}</span>}
         </span>
       }
@@ -82,7 +82,7 @@ export default function Releases() {
     <>
       <PageHeader
         title="Releases"
-        lead={data ? `You're running Loom ${data.current}. What changed in each release, newest first.` : "What changed in each release, newest first."}
+        lead={data ? `You're running Posterra ${data.current}. What changed in each release, newest first.` : "What changed in each release, newest first."}
         actions={
           data?.repository && (
             <a className="btn btn-secondary" href={`${data.repository}/blob/main/CHANGELOG.md`} target="_blank" rel="noreferrer">

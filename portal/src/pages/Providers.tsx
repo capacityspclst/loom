@@ -309,7 +309,7 @@ function ConnectProvider({
         </Alert>
       )}
       <div className="form-grid">
-        <Field label="Name" hint="How it shows up in Loom, for example Anthropic production.">
+        <Field label="Name" hint="How it shows up in Posterra, for example Anthropic production.">
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {entry.fields.map((f) => {

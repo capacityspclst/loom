@@ -1,8 +1,8 @@
-"""Build the agent inventory from what Loom records, and score each agent's risk.
+"""Build the agent inventory from what Posterra records, and score each agent's risk.
 
 Sources (docs/agent-inventory.md):
 - studio: published (and retired) Studio agents
-- app: service and workspace keys, i.e. outside apps calling the gateway with a Loom key
+- app: service and workspace keys, i.e. outside apps calling the gateway with a Posterra key
 - mcp: people whose MCP clients (Claude Desktop, Cursor, ...) used the Connector Hub
 - foundry, copilot-studio, other: imported from an export (see import_agents)
 
@@ -92,7 +92,7 @@ def owner_email(owner: str, domain: str) -> str:
 
 # ---------------------------------------------------------------- sync
 async def sync(session: AsyncSession) -> None:
-    """Add what Loom found since the last look; mark what's gone as retired.
+    """Add what Posterra found since the last look; mark what's gone as retired.
     Owners set by an admin and imported agents are left as they are."""
     cfg = await get_config(session)
     existing = {r.id: r for r in (await session.scalars(select(InventoryAgent))).all()}
@@ -136,7 +136,7 @@ async def sync(session: AsyncSession) -> None:
             "name": f"MCP clients of {user}",
             "workspace": "",
             "owner": user,
-            "description": "Claude Desktop, Cursor or another MCP client using Loom's connections",
+            "description": "Claude Desktop, Cursor or another MCP client using Posterra's connections",
             "status": "active",
             "last": aware(last),
         }

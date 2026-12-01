@@ -1,7 +1,7 @@
 """Agents: publish a Studio flow, give it its own gateway key, retire it.
 
 Builders call these from Studio (same sign-in, through /loom-api on the Studio
-host). The Loom Model component fetches the agent's key at run time through
+host). The Posterra Model component fetches the agent's key at run time through
 the internal endpoint, so the key never sits in the flow.
 """
 
@@ -253,7 +253,7 @@ async def internal_aliases(session: AsyncSession = Depends(get_session)) -> list
 
 @router.get("/internal/agents", dependencies=[Depends(require_internal)])
 async def internal_agents(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
-    """Published agents another agent may call (Loom Agent Call)."""
+    """Published agents another agent may call (Posterra Agent Call)."""
     rows = (await session.scalars(select(Agent).where(Agent.status == "published").order_by(Agent.name))).all()
     return [{"flow_id": a.flow_id, "name": a.name, "workspace": a.workspace} for a in rows if a.endpoint_key_encrypted]
 

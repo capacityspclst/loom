@@ -1,6 +1,6 @@
-"""Loom's services as the Health page shows them, and the rules for restarting one.
+"""Posterra's services as the Health page shows them, and the rules for restarting one.
 
-A service is one Deployment or StatefulSet of this Loom release (plus any
+A service is one Deployment or StatefulSet of this Posterra release (plus any
 health target with no workload in the cluster, such as an Ollama on the host).
 Its status combines the workload's ready pods, an in-progress rollout and the
 service's own health endpoint.
@@ -54,7 +54,7 @@ COMPONENTS: dict[str, Info] = {
     "postgres": Info(
         "Database (PostgreSQL)",
         "Stores agents, keys, connections, audit and the gateway's data.",
-        "Every Loom service pauses until the database is back, usually under a minute.",
+        "Every Posterra service pauses until the database is back, usually under a minute.",
     ),
     "valkey": Info(
         "Cache (Valkey)",
@@ -119,7 +119,7 @@ def info(component: str) -> Info:
     if component.startswith("oauth2-proxy"):
         return Info(
             "Sign-in proxy" + (f" ({component.removeprefix('oauth2-proxy-')})" if component != "oauth2-proxy" else ""),
-            "Checks sign-in in front of a Loom web app.",
+            "Checks sign-in in front of a Posterra web app.",
             "People using that app see a short error and need to reload.",
         )
     return Info(component, "", "Its pods are replaced one by one.")
@@ -261,7 +261,7 @@ def build(
                 "actions": {
                     "restart": {
                         "allowed": False,
-                        "why": "Runs outside this Kubernetes namespace, so Loom can't restart it.",
+                        "why": "Runs outside this Kubernetes namespace, so Posterra can't restart it.",
                         "code": 403,
                     }
                 },
@@ -314,7 +314,7 @@ def can_restart(w: dict[str, Any], *, release: str, protected: set[str], actions
     """The restart rule for one workload, checked again when the restart is asked for."""
     labels = w["metadata"].get("labels") or {}
     if labels.get(INSTANCE_LABEL) != release:
-        return {"allowed": False, "why": "Not part of this Loom installation.", "code": 403}
+        return {"allowed": False, "why": "Not part of this Posterra installation.", "code": 403}
     return _restart_allowed(
         labels.get(COMPONENT_LABEL, w["metadata"]["name"]),
         w.get("spec", {}).get("replicas", 1),

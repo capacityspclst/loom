@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build the Loom Studio starter templates (deploy/helm/loom/flows/*.json).
+"""Build the Posterra Studio starter templates (deploy/helm/loom/flows/*.json).
 
-Templates are generated from a running Loom Studio so that every node carries
+Templates are generated from a running Posterra Studio so that every node carries
 the exact component code of the Langflow version in use. Re-run after
-upgrading Langflow or changing a Loom component:
+upgrading Langflow or changing a Posterra component:
 
     STUDIO_URL=http://localhost:7860 STUDIO_TOKEN=<Keycloak access token> \
         python scripts/build_templates.py
@@ -13,7 +13,7 @@ X-Forwarded-Access-Token header, as behind oauth2-proxy). Name templates as
 arguments to rebuild only those, for example `python scripts/build_templates.py
 it-help-desk`.
 
-Every template uses only approved components and the Loom Model, so it runs
+Every template uses only approved components and the Posterra Model, so it runs
 with the agent's own gateway key once published. Prompts are short and
 explicit because the default models are small.
 """
@@ -58,7 +58,7 @@ def component(key: str) -> dict:
     for comps in CATALOG.values():
         if isinstance(comps, dict) and key in comps:
             return copy.deepcopy(comps[key])
-    raise SystemExit(f"Component {key} is not in this Studio. Is the Loom catalog loaded?")
+    raise SystemExit(f"Component {key} is not in this Studio. Is the Posterra catalog loaded?")
 
 
 def handle(d: dict) -> str:
@@ -143,7 +143,7 @@ class Flow:
         if len(outputs) > 1 and not any(o.get("group_outputs") for o in outputs):
             # Ungrouped outputs share one handle, and Studio drops links from
             # any output other than the node's selected one (the first, unless
-            # selected_output says otherwise), e.g. Loom Model -> Agent.
+            # selected_output says otherwise), e.g. Posterra Model -> Agent.
             s["data"]["selected_output"] = output
         tf = t["data"]["node"]["template"][field]
         sh = {"dataType": s["data"]["type"], "id": src, "name": output, "output_types": out["types"]}
@@ -209,8 +209,8 @@ def ask_your_documents() -> None:
     f.note(
         "## Ask your documents\n\n1. In **Read File**, upload your PDFs, Word files or text.\n"
         "2. Open the **Playground** and ask a question.\n\n"
-        "**Loom Knowledge** indexes the files once and finds the passages that match each question. "
-        "**Loom Model** writes the answer from those passages only.\n\n"
+        "**Posterra Knowledge** indexes the files once and finds the passages that match each question. "
+        "**Posterra Model** writes the answer from those passages only.\n\n"
         "When you're happy, click **Publish**.",
         -40,
         -380,
@@ -245,8 +245,8 @@ def assistant_with_tools() -> None:
     f.link(chat, "message", agent, "input_value")
     f.link(agent, "response", out, "input_value")
     f.note(
-        "## Assistant with tools\n\nThe **Agent** decides when to use its tools. Its brain is the **Loom Model**, "
-        "which goes through the Loom gateway, so your admin controls which model answers.\n\n"
+        "## Assistant with tools\n\nThe **Agent** decides when to use its tools. Its brain is the **Posterra Model**, "
+        "which goes through the Posterra gateway, so your admin controls which model answers.\n\n"
         "Change the instructions in the Agent, then try it in the **Playground**.",
         -40,
         -500,
@@ -351,7 +351,7 @@ def agent_team() -> None:
     f.link(agent, "response", out, "input_value")
     f.note(
         "## Agent team\n\n1. Publish one or more agents first (for example *Ask your documents*).\n"
-        "2. In **Loom Agent Call**, pick the agent to call. Add one Agent Call per specialist.\n"
+        "2. In **Posterra Agent Call**, pick the agent to call. Add one Agent Call per specialist.\n"
         "3. Describe each specialist in the tool's description so the coordinator knows when to use it.",
         -40,
         -480,
@@ -390,7 +390,7 @@ def it_help_desk() -> None:
     f.link(chat, "message", agent, "input_value")
     f.link(agent, "response", out, "input_value")
     f.note(
-        "## IT help desk\n\n1. In the first **Loom Connector**, pick your ServiceNow connection, and in the "
+        "## IT help desk\n\n1. In the first **Posterra Connector**, pick your ServiceNow connection, and in the "
         "second your Entra ID connection. Click the refresh button if the list is empty.\n"
         "2. Pick the **Actions** the agent may use, or leave them empty for all it's allowed.\n"
         "3. Try it in the **Playground**, for example *my VPN keeps dropping*.\n\n"

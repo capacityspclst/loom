@@ -1,5 +1,5 @@
-"""AI usage outside Loom: provider pulls, OpenTelemetry pushes, CSV imports,
-and the comparison with Loom's own gateway record."""
+"""AI usage outside Posterra: provider pulls, OpenTelemetry pushes, CSV imports,
+and the comparison with Posterra's own gateway record."""
 
 import gzip
 import json
@@ -243,14 +243,14 @@ async def test_pull_openai_and_anthropic_and_overlap_with_loom(api):
     ).json()
     assert (await api.post(f"/api/usage/sources/{an['id']}/sync", json={}, headers=ADMIN)).status_code == 200
 
-    # Loom's gateway: $1 and 100 tokens through Anthropic (also billed in that org), $0.50 through OpenAI's
-    # Loom key (a different org, so not deducted)
+    # Posterra's gateway: $1 and 100 tokens through Anthropic (also billed in that org), $0.50 through OpenAI's
+    # Posterra key (a different org, so not deducted)
     await loom_calls("anthropic", 0.5, 50, n=2)
     await loom_calls("openai", 0.5, 100)
 
     data = (await api.get("/api/usage?days=7", headers=ADMIN)).json()
     t = data["totals"]
-    # outside: OpenAI $2.00 + Anthropic $3.00 - $1.00 Loom's own = $4.00
+    # outside: OpenAI $2.00 + Anthropic $3.00 - $1.00 Posterra's own = $4.00
     assert t["loom"] == {"requests": 3, "tokens": 200, "cost_usd": 1.5}
     assert t["outside"]["cost_usd"] == 4.0
     assert t["outside"]["tokens"] == 3500 + 200 - 100

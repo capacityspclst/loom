@@ -50,7 +50,7 @@ spec:
           grep -q '"choices"' /tmp/out.json
           # Reasoning models can spend the whole budget thinking; require an answer.
           grep -q '"content":"' /tmp/out.json
-          echo "Loom smoke test passed"
+          echo "Posterra smoke test passed"
       resources:
         requests: { cpu: 10m, memory: 16Mi }
         limits: { memory: 64Mi }

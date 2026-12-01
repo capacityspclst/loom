@@ -20,7 +20,7 @@ DEFAULT_ALIASES = ["agent-default", "agent-fast"]
 
 
 class LoomModelComponent(LCModelComponent):
-    display_name = "Loom Model"
+    display_name = "Posterra Model"
     description = "A language model approved by your admin. Usage counts against this agent's budget."
     icon = "sparkles"
     name = "LoomModel"

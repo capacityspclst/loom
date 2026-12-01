@@ -1,7 +1,7 @@
-"""Build the Loom Studio frontend from Langflow's bundled frontend.
+"""Build the Posterra Studio frontend from Langflow's bundled frontend.
 
 Runs in an init container that uses the same Langflow image. It copies the
-built frontend to a writable folder, adds the Loom theme and brand files, and
+built frontend to a writable folder, adds the Posterra theme and brand files, and
 patches index.html (title, favicon, stylesheets). Langflow then serves that
 folder (LANGFLOW_FRONTEND_PATH). Nothing in Langflow's code changes, so an
 upgrade only needs a new image tag.
@@ -76,7 +76,7 @@ def main() -> None:
     ]
     if (loom / "studio.js").exists():
         extra.append(f'<script defer src="{url("studio.js")}"></script>')
-    # After Langflow's stylesheet, so the Loom tokens win.
+    # After Langflow's stylesheet, so the Posterra tokens win.
     page = page.replace("</head>", "    " + "\n    ".join(extra) + "\n  </head>", 1)
     index.write_text(page)
 
@@ -85,7 +85,7 @@ def main() -> None:
         text = manifest.read_text()
         text = re.sub(r'"(short_name|name)"\s*:\s*"[^"]*"', lambda m: f'"{m.group(1)}": "{product}"', text)
         manifest.write_text(text)
-    print(f"Loom Studio frontend ready in {out} (from {src})")
+    print(f"Posterra Studio frontend ready in {out} (from {src})")
 
 
 if __name__ == "__main__":

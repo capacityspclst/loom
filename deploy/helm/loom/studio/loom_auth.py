@@ -1,4 +1,4 @@
-"""Loom single sign-in for Langflow (Loom Studio).
+"""Posterra single sign-in for Langflow (Posterra Studio).
 
 Langflow 1.13 can trust an identity issued by an upstream proxy
 (LANGFLOW_EXTERNAL_AUTH_*), map it to a local user and create that user on
@@ -10,7 +10,7 @@ Why a custom resolver instead of Langflow's built-in JWKS check: the built-in
 check only accepts an https JWKS URL (or localhost), and inside the cluster
 Keycloak is reached over plain http on its Service name. The signature, issuer,
 audience, expiry and group checks are the same, plus one more: the person must
-be in one of the Loom groups allowed into Studio.
+be in one of the Posterra groups allowed into Studio.
 
 Settings (environment):
   LOOM_OIDC_JWKS_URL        Keycloak certs endpoint (in-cluster URL)

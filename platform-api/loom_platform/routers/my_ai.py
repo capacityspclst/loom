@@ -1,8 +1,8 @@
-"""My AI: what Loom records about you, for everyone who signs in.
+"""My AI: what Posterra records about you, for everyone who signs in.
 
 Your model calls and spend, your keys and their limits, the policies that
 apply to you and what they blocked or redacted on your calls, the AI apps
-Loom found you using, and how long your prompts are kept. Metadata only: the
+Posterra found you using, and how long your prompts are kept. Metadata only: the
 page never shows prompt text, not even your own (docs/my-ai.md).
 """
 
@@ -22,7 +22,7 @@ from ..db import ApiKey, EstateApp, EstateUse, Policy, PolicyDecision, PromptRec
 router = APIRouter(prefix="/api/my-ai", tags=["my-ai"])
 DAYS = 30
 APP_STATUS = {
-    "onboarded": "Moved behind Loom",
+    "onboarded": "Moved behind Posterra",
     "sanctioned": "Approved",
     "blocked": "Blocked",
     "discovered": "Not reviewed yet",

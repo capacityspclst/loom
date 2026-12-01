@@ -1,4 +1,4 @@
-"""One Loom sign-in for the gateway admin UI and Keycloak's admin console."""
+"""One Posterra sign-in for the gateway admin UI and Keycloak's admin console."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ async def test_only_admins_on_the_gateway_host(setup):
     app, logins = setup
     assert (await _get(app, "gateway.loom.example", None)).status_code == 401
     assert (await _get(app, "gateway.loom.example", ["loom-builder"])).status_code == 403
-    # Never sets the UI session on another Loom address (the console).
+    # Never sets the UI session on another Posterra address (the console).
     assert (await _get(app, "console.loom.example", ["loom-platform-admin"])).status_code == 404
     assert logins == []
 

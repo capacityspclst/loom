@@ -1,6 +1,6 @@
-// My AI: what Loom records about your own AI use, for everyone who signs in.
+// My AI: what Posterra records about your own AI use, for everyone who signs in.
 // Your calls and spend, your keys and limits, the policies that apply to you
-// and what they did on your calls, the AI apps Loom found you using, and how
+// and what they did on your calls, the AI apps Posterra found you using, and how
 // long your prompts are kept. Metadata only, never prompt text.
 import { api, type MyAi as MyAiData } from "../api";
 import { Alert, Badge, Card, Empty, Meter, PageHeader, tokens, useLoad, usd, when } from "../ui";
@@ -38,7 +38,7 @@ export function MyAiPanel() {
 
       <Card title="Your use">
         {d.usage.calls === 0 ? (
-          <Empty>No model calls through Loom from you in the last {d.days} days.</Empty>
+          <Empty>No model calls through Posterra from you in the last {d.days} days.</Empty>
         ) : (
           <div className="stack">
             <div className="day-bars" role="img" aria-label="Spend per day">
@@ -178,9 +178,9 @@ export function MyAiPanel() {
             </>
           )}
         </Card>
-        <Card title="AI apps Loom found you using">
+        <Card title="AI apps Posterra found you using">
           {d.apps.length === 0 ? (
-            <Empty>None outside Loom.</Empty>
+            <Empty>None outside Posterra.</Empty>
           ) : (
             <table>
               <tbody>
@@ -202,11 +202,11 @@ export function MyAiPanel() {
         </Card>
       </div>
 
-      <Card title="What Loom keeps">
+      <Card title="What Posterra keeps">
         <p className="small" style={{ margin: 0 }}>
           {d.record.enabled
-            ? `Loom keeps each model call you make, prompt and response included, for ${d.record.retention_days ? `${d.record.retention_days} days` : "as long as your organisation decides"} as a legal record. Only compliance officers can search it, and every search is in the audit log. A legal hold can keep records longer.`
-            : "Loom doesn't keep the text of your prompts and responses."}{" "}
+            ? `Posterra keeps each model call you make, prompt and response included, for ${d.record.retention_days ? `${d.record.retention_days} days` : "as long as your organisation decides"} as a legal record. Only compliance officers can search it, and every search is in the audit log. A legal hold can keep records longer.`
+            : "Posterra doesn't keep the text of your prompts and responses."}{" "}
           Admins see the usage figures on this page for everyone. This page shows you the same figures about yourself.
         </p>
       </Card>
@@ -217,7 +217,7 @@ export function MyAiPanel() {
 export default function MyAi() {
   return (
     <div className="stack">
-      <PageHeader title="My AI" lead="Your own AI use through Loom, the limits and policies that apply to you, and what Loom keeps about it." />
+      <PageHeader title="My AI" lead="Your own AI use through Posterra, the limits and policies that apply to you, and what Posterra keeps about it." />
       <MyAiPanel />
     </div>
   );

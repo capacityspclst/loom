@@ -1,5 +1,5 @@
 {{- /*
-The Loom theme (deploy/helm/loom/theme): design tokens, mark and the Studio
+The Posterra theme (deploy/helm/loom/theme): design tokens, mark and the Studio
 brand layer, shared by Studio and the admin console. Replace it without
 editing the chart by setting theme.existingConfigMap.
 */ -}}

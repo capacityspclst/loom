@@ -1,5 +1,5 @@
 """The AI ledger: one month of AI cost from the gateway, local GPUs, usage
-outside Loom and seat subscriptions, charged to cost centres."""
+outside Posterra and seat subscriptions, charged to cost centres."""
 
 import csv
 import io
@@ -60,11 +60,11 @@ async def seed():
     async with db.sessions()() as s:
         s.add_all(
             [
-                # Through Loom to cloud providers
+                # Through Posterra to cloud providers
                 call("dana", "sales-team", cost=1.0),
                 call("dana", "sales-team", cost=1.0),
                 call("zed", provider="anthropic", model="claude-opus-5-5", tokens=50, cost=1.0),
-                # Through Loom to local models: one Loom knows the server of, one it doesn't
+                # Through Posterra to local models: one Posterra knows the server of, one it doesn't
                 call("dev-bob", provider="ollama", model="ollama/qwen3:8b", tokens=1000),
                 call("zed", provider="hosted_vllm", model="hosted_vllm/some-other-model", tokens=1000),
                 # Next month: not in October's ledger
@@ -74,7 +74,7 @@ async def seed():
                 db.Model(server_id="spark", source="qwen3:8b", served_name="qwen3:8b"),
                 db.GpuCost(server_id="spark", monthly_usd=300.0),
                 db.GpuCost(server_id="rack", monthly_usd=100.0),
-                # Outside Loom: an Anthropic organisation that also holds Loom's key
+                # Outside Posterra: an Anthropic organisation that also holds Posterra's key
                 db.UsageSource(
                     id="anthropic-org", name="Anthropic org", kind="anthropic", config={"includes_loom": True}
                 ),
@@ -182,7 +182,7 @@ async def test_ledger_month_end_to_end(api):
     t = d["totals"]
     assert t["gateway_usd"] == 3.0
     assert t["gpu_usd"] == 400.0  # the whole of both servers' month, nothing idle
-    assert t["outside_usd"] == 4.5  # Anthropic $5 less Loom's own $1, plus Kong's $0.50
+    assert t["outside_usd"] == 4.5  # Anthropic $5 less Posterra's own $1, plus Kong's $0.50
     assert t["seats_usd"] == round(600 * 16 / 31 + 150, 2)
     assert t["idle_seats_usd"] == round(4 * 60 * 16 / 31, 2) and t["idle_gpu_usd"] == 0
 
