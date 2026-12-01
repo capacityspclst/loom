@@ -1,0 +1,18 @@
+Loom
+Copyright 2026 The Loom Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Loom installs and runs the following open source components as separate,
+unmodified container images. Each keeps its own licence:
+
+- Langflow, LiteLLM (open source features only), Langfuse (open source
+  features only), oauth2-proxy and Ollama: MIT
+- Keycloak, Open Policy Agent, vLLM, ClickHouse, SeaweedFS, Prometheus,
+  Alertmanager and the OpenTelemetry Collector: Apache-2.0
+- PostgreSQL with pgvector: PostgreSQL License
+- Valkey: BSD-3-Clause
+- Grafana, Loki and Tempo: AGPL-3.0, shipped unmodified
+
+Loom does not include or enable the commercially licensed parts of LiteLLM
+(its enterprise directory) or Langfuse (its ee directories).

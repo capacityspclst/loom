@@ -10,7 +10,7 @@
   <a href="https://github.com/capacityspclst/loom/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/capacityspclst/loom/ci.yml?branch=main&style=flat-square&label=ci"></a>
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-one_Helm_chart-326CE5?style=flat-square&logo=kubernetes&logoColor=white">
   <img alt="Runs on" src="https://img.shields.io/badge/runs_on-laptop_·_DGX_Spark_·_AKS-D4931C?style=flat-square">
-  <img alt="Open source stack" src="https://img.shields.io/badge/stack-MIT_·_Apache--2.0-555?style=flat-square">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-555?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -224,6 +224,6 @@ Full notes in [CHANGELOG.md](CHANGELOG.md), also on the console's **Releases** p
 
 ## 📄 License
 
-To be decided. All core dependencies are MIT, Apache-2.0 or MPL-2.0.
+Loom is licensed under the [Apache License 2.0](LICENSE). The components it installs keep their own licences, listed in [NOTICE](NOTICE). All core dependencies are MIT, Apache-2.0 or MPL-2.0, and Grafana, Loki and Tempo (AGPL-3.0) run unmodified.
 
 <p align="center"><sub>Loom weaves agents, models, data and policy into one fabric.</sub></p>
