@@ -8,6 +8,10 @@ The Loom Admin Console shows this history on its **Releases** page, and the vers
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-01 · Control plane for all AI use
+
+Loom now finds, prices, governs and explains AI use beyond its own gateway: the AI estate and AI usage from other providers, one AI ledger with chargeback, policies at the gateway and connector actions with replay, an agent inventory with owners and a kill switch, shadow-tested savings, compliance evidence packs, the Ask Loom copilot and a My AI page for everyone.
+
 ### Added
 
 - **AI estate** page: find every AI app people use, sanctioned or not, and decide what to do about each one. Loom scans an Entra ID connection (enterprise apps, consent grants and, with Entra ID P1 or P2, sign-ins) and imports proxy, firewall or DNS log exports. It recognises about 40 AI apps and flags unknown apps whose names look like AI. Each app gets a risk score with reasons, the people using it, and a decision: **move behind Loom** (issues a gateway key and shows the setup steps for the OpenAI and Anthropic SDKs, Claude Code and Cursor), **sanction**, **block** (optionally turning off its sign-in in Entra ID) or **ignore**. ([docs](docs/ai-estate.md), ADR-0011) (#13)
