@@ -62,7 +62,9 @@ def _platform(path: str, method: str = "GET", json: Any = None, timeout: float =
     try:
         r = httpx.request(method, f"{base}{path}", headers=headers, json=json, timeout=timeout)
     except httpx.HTTPError as exc:
-        raise LoomError(f"The Posterra platform didn't answer ({exc.__class__.__name__}). Try again in a minute.") from exc
+        raise LoomError(
+            f"The Posterra platform didn't answer ({exc.__class__.__name__}). Try again in a minute."
+        ) from exc
     if r.status_code >= 400:
         try:
             detail = r.json().get("detail") or r.text
