@@ -228,4 +228,4 @@ Full notes in [CHANGELOG.md](CHANGELOG.md), also on the console's **Releases** p
 
 Posterra is licensed under the [Apache License 2.0](LICENSE). Third-party components keep their own licences ([NOTICE](NOTICE)). How Posterra's licence was chosen, and the rules for paid Enterprise features, are in [docs/licensing.md](docs/licensing.md).
 
-<p align="center"><sub>Posterra is built and supported by The Bayesian Group.</sub></p>
+<p align="center"><sub>Posterra is built and supported by The Bayes Group.</sub></p>
