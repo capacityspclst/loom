@@ -4,11 +4,11 @@
 
 ## Context
 
-The product was built under the name Loom. Atlassian sells Loom, a well-known screen-recording product, and holds the trademark in the software classes this product falls into. Both would be sold to the same IT and enterprise buyers, so selling under that name risks a trademark dispute and a forced rename later. The product will be offered by The Bayesian Group, a consulting firm, and hasn't been advertised yet.
+The product was built under the name Loom. Atlassian sells Loom, a well-known screen-recording product, and holds the trademark in the software classes this product falls into. Both would be sold to the same IT and enterprise buyers, so selling under that name risks a trademark dispute and a forced rename later. The product will be offered by The Bayes Group, a consulting firm, and hasn't been advertised yet.
 
 ## Decision
 
-- The product is called **Posterra**: "posterior" (the Bayesian update of what you believe after you see the evidence) plus "terra". It ties the product to The Bayesian Group's name.
+- The product is called **Posterra**: "posterior" (the Bayesian update of what you believe after you see the evidence) plus "terra". It ties the product to The Bayes Group's name.
 - Everything people see is renamed: the README and banner, docs, the console, Studio and sign-in branding, Grafana and Langfuse display names, the VS Code extension plan (Posterra Code) and the GitHub repository (`capacityspclst/posterra`).
 - Internal identifiers keep the codename `loom`: the Helm chart and release, the Kubernetes namespace, the `loom_platform` Python package, `LOOM_*` settings, the `X-Loom-Internal-Token` header, the Keycloak realm and groups, and the local hostnames (`*.loom.localtest.me`). Customers don't see them, and renaming them would mean reinstalling every install for no benefit to users.
 - Release notes for 0.1.0 to 0.4.0 keep the name Loom, because that's what was released.
