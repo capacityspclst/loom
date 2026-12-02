@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { api, type Me } from "./api";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { api, type AlertEntry, type InventoryOverview, type Me } from "./api";
 import Activity from "./pages/Activity";
 import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
@@ -14,6 +14,7 @@ import Copilot from "./pages/Copilot";
 import MyAi, { MyAiPanel } from "./pages/MyAi";
 import Gateway from "./pages/Gateway";
 import Health from "./pages/Health";
+import Home from "./pages/Home";
 import Models from "./pages/Models";
 import Observability from "./pages/Observability";
 import Releases from "./pages/Releases";
@@ -21,7 +22,8 @@ import Studio from "./pages/Studio";
 import Users from "./pages/Users";
 import { Alert } from "./ui";
 
-type PageId =
+export type PageId =
+  | "home"
   | "health"
   | "estate"
   | "usage"
@@ -48,66 +50,237 @@ const icon = (d: string) => (
   </svg>
 );
 
-const PAGES: { id: PageId; label: string; icon: ReactNode }[] = [
-  { id: "health", label: "Health", icon: icon("M3 12h4l3-8 4 16 3-8h4") },
-  { id: "copilot", label: "Ask Posterra", icon: icon("M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM9 11h.01M12 11h.01M15 11h.01") },
-  { id: "estate", label: "AI estate", icon: icon("M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17") },
-  { id: "usage", label: "AI usage", icon: icon("M4 20V10M10 20V4M16 20v-7M22 20H2") },
-  { id: "ledger", label: "AI ledger", icon: icon("M4 4h16v16H4zM4 9h16M9 9v11") },
-  { id: "policies", label: "Policies", icon: icon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4") },
-  { id: "inventory", label: "Agents", icon: icon("M9 3h6M12 3v3M5 9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM9.5 12h.01M14.5 12h.01M9 16h6") },
-  { id: "savings", label: "Savings", icon: icon("M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6") },
-  {
-    id: "compliance",
-    label: "Compliance",
-    icon: icon("M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 13l2 2 4-4"),
+export const ICONS = {
+  search: icon("M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"),
+  bell: icon("M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"),
+  menu: icon("M4 6h16M4 12h16M4 18h16"),
+  collapse: icon("M15 6l-6 6 6 6M20 4v16"),
+  expand: icon("M9 6l6 6-6 6M4 4v16"),
+  tools: icon("M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"),
+  external: icon("M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"),
+  spend: icon("M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"),
+  calls: icon("M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3"),
+  shield: icon("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"),
+  share: icon("M12 3a9 9 0 1 0 9 9h-9z M14 3.3A9 9 0 0 1 20.7 10H14z"),
+  agent: icon("M9 3h6M12 3v3M5 9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM9.5 12h.01M14.5 12h.01M9 16h6"),
+  pulse: icon("M3 12h4l3-8 4 16 3-8h4"),
+  globe: icon("M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17"),
+  check: icon("M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 13l2 2 4-4"),
+};
+
+interface NavPage {
+  id: PageId;
+  label: string;
+  icon: ReactNode;
+  keywords?: string;
+}
+
+const P: Record<PageId, NavPage> = {
+  home: { id: "home", label: "Home", icon: icon("M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"), keywords: "dashboard overview start" },
+  copilot: {
+    id: "copilot",
+    label: "Ask Posterra",
+    icon: icon("M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM9 11h.01M12 11h.01M15 11h.01"),
+    keywords: "copilot aiops chat question",
   },
-  { id: "models", label: "Models", icon: icon("M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4") },
-  { id: "gateway", label: "Gateway", icon: icon("M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3") },
-  { id: "studio", label: "Studio", icon: icon("M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z") },
-  { id: "connections", label: "Connections", icon: icon("M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5") },
-  { id: "observability", label: "Observability", icon: icon("M3 3v18h18M7 15l4-4 3 3 5-6") },
-  { id: "users", label: "Users", icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8") },
-  { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z") },
-  { id: "discovery", label: "Legal discovery", icon: icon("M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6l8-3zM10 11a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM13.5 12.5L16 15") },
-  { id: "my-ai", label: "My AI", icon: icon("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0") },
-  {
+  estate: { id: "estate", label: "AI estate", icon: ICONS.globe, keywords: "shadow ai apps discovery entra" },
+  usage: { id: "usage", label: "AI usage", icon: icon("M4 20V10M10 20V4M16 20v-7M22 20H2"), keywords: "tokens spend providers openai anthropic" },
+  ledger: { id: "ledger", label: "AI ledger", icon: icon("M4 4h16v16H4zM4 9h16M9 9v11"), keywords: "cost chargeback finops focus invoices seats" },
+  savings: { id: "savings", label: "Savings", icon: ICONS.spend, keywords: "shadow tests cheaper model" },
+  policies: { id: "policies", label: "Policies", icon: ICONS.shield, keywords: "rego opa guardrails block redact" },
+  inventory: { id: "inventory", label: "Agents", icon: ICONS.agent, keywords: "inventory risk owners kill switch attestation" },
+  compliance: { id: "compliance", label: "Compliance", icon: ICONS.check, keywords: "eu ai act iso 42001 nist evidence" },
+  discovery: {
+    id: "discovery",
+    label: "Legal discovery",
+    icon: icon("M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6l8-3zM10 11a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM13.5 12.5L16 15"),
+    keywords: "ediscovery holds prompts records",
+  },
+  models: { id: "models", label: "Models", icon: icon("M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4M4 17l8 4 8-4"), keywords: "ollama vllm providers deploy" },
+  gateway: { id: "gateway", label: "Gateway", icon: ICONS.calls, keywords: "aliases keys budgets litellm" },
+  studio: { id: "studio", label: "Studio", icon: icon("M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z"), keywords: "components templates langflow" },
+  connections: {
+    id: "connections",
+    label: "Connections",
+    icon: icon("M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"),
+    keywords: "connectors mcp servicenow workday entra",
+  },
+  health: { id: "health", label: "Health", icon: ICONS.pulse, keywords: "services pods status restart" },
+  observability: { id: "observability", label: "Observability", icon: icon("M3 3v18h18M7 15l4-4 3 3 5-6"), keywords: "alerts traces datadog destinations" },
+  activity: { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"), keywords: "audit log changes" },
+  users: {
+    id: "users",
+    label: "Users",
+    icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"),
+    keywords: "people roles workspaces",
+  },
+  "my-ai": { id: "my-ai", label: "My AI", icon: icon("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"), keywords: "me my usage keys" },
+  releases: {
     id: "releases",
     label: "Releases",
     icon: icon("M7 7h.01M3 12.6V4a1 1 0 0 1 1-1h8.6a1 1 0 0 1 .7.3l7.4 7.4a1 1 0 0 1 0 1.4l-8.6 8.6a1 1 0 0 1-1.4 0l-7.4-7.4a1 1 0 0 1-.3-.7z"),
+    keywords: "changelog what's new version",
   },
+};
+
+export const SECTIONS: { label: string; pages: PageId[] }[] = [
+  { label: "Overview", pages: ["home", "copilot", "my-ai"] },
+  { label: "Visibility", pages: ["estate", "usage", "ledger", "savings"] },
+  { label: "Governance", pages: ["policies", "inventory", "compliance", "discovery"] },
+  { label: "Build", pages: ["models", "gateway", "studio", "connections"] },
+  { label: "Operations", pages: ["health", "observability", "activity", "users", "releases"] },
 ];
+
+const sectionOf = (id: PageId) => SECTIONS.find((s) => s.pages.includes(id))?.label ?? "";
 
 // Platform admins see everything except legal discovery; compliance officers
 // see legal discovery and compliance (and only those, unless they're also admins). Everyone
-// who can open the console sees Releases.
+// who can open the console sees Releases and My AI.
 function allowed(me: Me | null): PageId[] {
-  if (!me) return PAGES.filter((p) => p.id !== "discovery").map((p) => p.id);
-  return PAGES.filter((p) =>
-    p.id === "releases" || p.id === "my-ai" ? true : p.id === "discovery" ? me.is_compliance : p.id === "compliance" ? me.is_admin || me.is_compliance : me.is_admin,
-  ).map((p) => p.id);
+  const all = Object.keys(P) as PageId[];
+  if (!me) return all.filter((p) => p !== "discovery");
+  return all.filter((p) =>
+    p === "releases" || p === "my-ai" ? true : p === "discovery" ? me.is_compliance : p === "compliance" ? me.is_admin || me.is_compliance : me.is_admin,
+  );
 }
 
 function pageFromPath(): PageId {
   const p = window.location.pathname.replace(/^\/+/, "").split("/")[0];
-  return (PAGES.find((x) => x.id === p)?.id ?? "health") as PageId;
+  return (p in P ? p : "home") as PageId;
 }
 
 function useDarkMode() {
+  const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => document.documentElement.classList.toggle("dark", mq.matches);
+    const apply = () => {
+      document.documentElement.classList.toggle("dark", mq.matches);
+      setDark(mq.matches);
+    };
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
   }, []);
+  return dark;
+}
+
+function useClickAway(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && close();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, close]);
+  return ref;
+}
+
+const initials = (me: Me | null) =>
+  (me?.name || me?.username || "?")
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0]?.toUpperCase())
+    .join("");
+
+function Palette({ pages, onGo, onClose, tools }: { pages: PageId[]; onGo: (id: PageId) => void; onClose: () => void; tools: Me["tools"] }) {
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  const items = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const pageItems = pages
+      .map((id) => P[id])
+      .filter((p) => !s || `${p.label} ${sectionOf(p.id)} ${p.keywords ?? ""}`.toLowerCase().includes(s))
+      .map((p) => ({ key: p.id, label: p.label, hint: sectionOf(p.id), icon: p.icon, run: () => onGo(p.id) }));
+    const toolItems = (tools ?? [])
+      .filter((t) => !s || `${t.name} ${t.description} tools`.toLowerCase().includes(s))
+      .map((t) => ({
+        key: `tool-${t.id}`,
+        label: `Open ${t.name}`,
+        hint: "Tools",
+        icon: ICONS.external,
+        run: () => window.open(t.url, "_blank", "noreferrer"),
+      }));
+    return [...pageItems, ...toolItems];
+  }, [q, pages, tools, onGo]);
+  useEffect(() => setSel(0), [q]);
+  return (
+    <div className="palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Go to a page">
+        <input
+          autoFocus
+          placeholder="Go to a page or tool…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Search pages"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onClose();
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setSel((n) => Math.min(items.length - 1, n + 1));
+            }
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setSel((n) => Math.max(0, n - 1));
+            }
+            if (e.key === "Enter" && items[sel]) {
+              items[sel].run();
+              onClose();
+            }
+          }}
+        />
+        <ul role="listbox" aria-label="Results">
+          {items.length === 0 && (
+            <li className="muted small" style={{ padding: "10px 12px" }}>
+              Nothing matches “{q}”.
+            </li>
+          )}
+          {items.map((it, i) => (
+            <li key={it.key} role="option" aria-selected={i === sel}>
+              <button
+                className={i === sel ? "on" : ""}
+                onMouseEnter={() => setSel(i)}
+                onClick={() => {
+                  it.run();
+                  onClose();
+                }}
+              >
+                {it.icon}
+                {it.label}
+                <span className="hint">{it.hint}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
-  useDarkMode();
+  const dark = useDarkMode();
   const [page, setPage] = useState<PageId>(pageFromPath());
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState("");
+  const [palette, setPalette] = useState(false);
+  const [userMenu, setUserMenu] = useState(false);
+  const [toolsMenu, setToolsMenu] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("posterra.nav.collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [badges, setBadges] = useState<{ agents: number; alerts: number }>({ agents: 0, alerts: 0 });
+  const userRef = useClickAway(userMenu, () => setUserMenu(false));
+  const toolsRef = useClickAway(toolsMenu, () => setToolsMenu(false));
 
   useEffect(() => {
     api
@@ -116,21 +289,60 @@ export default function App() {
       .catch((e) => setError(e.message));
     const onPop = () => setPage(pageFromPath());
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
+
+  // Counts on the sidebar and the alerts bell. Best effort: a failure just hides them.
+  useEffect(() => {
+    if (!me?.is_admin) return;
+    api
+      .get<InventoryOverview>("/api/inventory")
+      .then((d) => setBadges((b) => ({ ...b, agents: d.summary.high_risk + d.summary.owner_left + d.summary.attestation_overdue })))
+      .catch(() => undefined);
+    api
+      .get<AlertEntry[]>("/api/observability/alerts?limit=100")
+      .then((a) => setBadges((b) => ({ ...b, alerts: a.filter((x) => x.status === "firing").length })))
+      .catch(() => undefined);
+  }, [me]);
 
   const go = (id: PageId) => {
     window.history.pushState({}, "", `/${id}`);
     setPage(id);
+    setNavOpen(false);
+    setUserMenu(false);
+    window.scrollTo(0, 0);
   };
 
-  const dark = document.documentElement.classList.contains("dark");
+  const toggleCollapsed = () => {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem("posterra.nav.collapsed", c ? "0" : "1");
+      } catch {
+        /* per-browser convenience only */
+      }
+      return !c;
+    });
+  };
 
   const pages = allowed(me);
   useEffect(() => {
-    if (me && pages.length && !pages.includes(page)) setPage(pages[0]);
+    if (me && pages.length && !pages.includes(page)) setPage(pages.includes("compliance") ? "compliance" : pages[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
+
+  useEffect(() => {
+    document.title = `${P[page]?.label ?? "Admin"} · Posterra`;
+  }, [page]);
 
   if (me && !me.is_admin && !me.is_compliance) {
     return (
@@ -146,74 +358,155 @@ export default function App() {
     );
   }
 
+  const tools = me?.tools ?? [];
   return (
-    <div className="shell">
+    <div className={`shell ${collapsed ? "collapsed" : ""} ${navOpen ? "nav-open" : ""}`}>
+      <div className="nav-scrim" onClick={() => setNavOpen(false)} />
       <nav className="sidebar" aria-label="Admin sections">
         <div className="brand">
           <img src={dark ? "/theme/loom-mark-dark.svg" : "/theme/loom-mark.svg"} alt="" />
           <span className="wordmark">posterra</span>
           <span className="brand-sub">Admin</span>
         </div>
-        {PAGES.filter((p) => pages.includes(p.id)).map((p) => (
-          <button key={p.id} className={`nav-item ${page === p.id ? "active" : ""}`} onClick={() => go(p.id)} aria-current={page === p.id ? "page" : undefined}>
-            {p.icon}
-            {p.label}
+        {SECTIONS.map((s) => {
+          const visible = s.pages.filter((id) => pages.includes(id));
+          if (!visible.length) return null;
+          return (
+            <div key={s.label} className="nav-section" role="group" aria-label={s.label}>
+              <div className="nav-section-label">{s.label}</div>
+              {visible.map((id) => {
+                const p = P[id];
+                const count = id === "inventory" ? badges.agents : 0;
+                return (
+                  <button
+                    key={id}
+                    className={`nav-item ${page === id ? "active" : ""}`}
+                    onClick={() => go(id)}
+                    aria-current={page === id ? "page" : undefined}
+                    title={collapsed ? p.label : undefined}
+                  >
+                    {p.icon}
+                    <span className="nav-label">{p.label}</span>
+                    {count > 0 && (
+                      <span className="nav-count" aria-label={`${count} need attention`}>
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+        <button className="nav-item collapse-btn" onClick={toggleCollapsed} aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}>
+          {collapsed ? ICONS.expand : ICONS.collapse}
+          <span className="nav-label">Collapse</span>
+        </button>
+      </nav>
+      <div className="main-col">
+        <header className="topbar">
+          <button className="top-btn menu-toggle" onClick={() => setNavOpen(true)} aria-label="Open navigation">
+            {ICONS.menu}
           </button>
-        ))}
-        {me?.tools && me.tools.length > 0 && (
-          <div className="nav-group" aria-label="Tools">
-            <div className="nav-group-label">Tools</div>
-            {me.tools.map((t) => (
-              <a key={t.id} className="nav-item nav-link" href={t.url} target="_blank" rel="noreferrer" title={t.description}>
-                <span className="nav-link-name">{t.name}</span>
-                <span aria-hidden="true" className="muted">
-                  ↗
-                </span>
-              </a>
-            ))}
+          <div className="crumbs">
+            <span className="crumbs-group">{sectionOf(page)} / </span>
+            <strong>{P[page]?.label}</strong>
           </div>
-        )}
-        <div className="sidebar-foot">
-          {me && (
-            <>
-              <span>
-                Signed in as <strong>{me.name || me.username}</strong>
-              </span>
-              <a href={me.studio_url}>Open Posterra Studio</a>
-              <a href="/oauth2/sign_out?rd=/">Sign out</a>
-              <button className="version-link small" onClick={() => go("releases")} title="See what's new in each release">
-                Posterra {me.version}
+          <button className="search-btn" onClick={() => setPalette(true)} aria-label="Go to a page (Ctrl K)">
+            {ICONS.search}
+            <span className="search-text">Go to a page or tool…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          {tools.length > 0 && (
+            <div className="menu-wrap" ref={toolsRef}>
+              <button className="top-btn" onClick={() => setToolsMenu((v) => !v)} aria-expanded={toolsMenu} aria-haspopup="menu">
+                {ICONS.tools}
+                <span className="top-label">Tools</span>
               </button>
+              {toolsMenu && (
+                <div className="menu" role="menu">
+                  {tools.map((t) => (
+                    <a key={t.id} href={t.url} target="_blank" rel="noreferrer" role="menuitem" onClick={() => setToolsMenu(false)}>
+                      <span>
+                        <span style={{ display: "block" }}>{t.name}</span>
+                        <span className="muted small">{t.description}</span>
+                      </span>
+                      <span aria-hidden="true" className="muted">
+                        ↗
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {pages.includes("observability") && (
+            <button
+              className="top-btn icon-only"
+              onClick={() => go("observability")}
+              aria-label={badges.alerts ? `${badges.alerts} alerts firing` : "Alerts"}
+              title={badges.alerts ? `${badges.alerts} alerts firing` : "No alerts firing"}
+            >
+              {ICONS.bell}
+              {badges.alerts > 0 && <span className="top-dot" />}
+            </button>
+          )}
+          <div className="menu-wrap" ref={userRef}>
+            <button className="avatar-btn" onClick={() => setUserMenu((v) => !v)} aria-expanded={userMenu} aria-haspopup="menu" aria-label="Account menu">
+              <span className="avatar">{initials(me)}</span>
+            </button>
+            {userMenu && me && (
+              <div className="menu" role="menu">
+                <div className="menu-head">
+                  <div style={{ fontWeight: 600 }}>{me.name || me.username}</div>
+                  <div className="muted small">{me.is_admin ? "Platform admin" : "Compliance officer"}</div>
+                </div>
+                <button role="menuitem" onClick={() => go("my-ai")}>
+                  My AI
+                </button>
+                <a role="menuitem" href={me.studio_url}>
+                  Open Posterra Studio <span className="muted">↗</span>
+                </a>
+                <button role="menuitem" onClick={() => go("releases")}>
+                  What's new <span className="muted small">Posterra {me.version}</span>
+                </button>
+                <div className="menu-sep" />
+                <a role="menuitem" href="/oauth2/sign_out?rd=/">
+                  Sign out
+                </a>
+              </div>
+            )}
+          </div>
+        </header>
+        <main>
+          <Alert>{error}</Alert>
+          {pages.includes(page) && (
+            <>
+              {page === "home" && <Home me={me} go={go} />}
+              {page === "health" && <Health />}
+              {page === "estate" && <Estate />}
+              {page === "usage" && <Usage />}
+              {page === "ledger" && <Ledger />}
+              {page === "policies" && <Policies />}
+              {page === "inventory" && <Inventory />}
+              {page === "savings" && <Savings />}
+              {page === "compliance" && <Compliance />}
+              {page === "copilot" && <Copilot />}
+              {page === "my-ai" && <MyAi />}
+              {page === "models" && <Models />}
+              {page === "gateway" && <Gateway />}
+              {page === "studio" && <Studio />}
+              {page === "connections" && <Connections />}
+              {page === "observability" && <Observability />}
+              {page === "users" && <Users me={me} />}
+              {page === "activity" && <Activity />}
+              {page === "discovery" && <Discovery />}
+              {page === "releases" && <Releases />}
             </>
           )}
-        </div>
-      </nav>
-      <main>
-        <Alert>{error}</Alert>
-        {pages.includes(page) && (
-          <>
-            {page === "health" && <Health />}
-            {page === "estate" && <Estate />}
-            {page === "usage" && <Usage />}
-            {page === "ledger" && <Ledger />}
-            {page === "policies" && <Policies />}
-            {page === "inventory" && <Inventory />}
-            {page === "savings" && <Savings />}
-            {page === "compliance" && <Compliance />}
-            {page === "copilot" && <Copilot />}
-            {page === "my-ai" && <MyAi />}
-            {page === "models" && <Models />}
-            {page === "gateway" && <Gateway />}
-            {page === "studio" && <Studio />}
-            {page === "connections" && <Connections />}
-            {page === "observability" && <Observability />}
-            {page === "users" && <Users me={me} />}
-            {page === "activity" && <Activity />}
-            {page === "discovery" && <Discovery />}
-            {page === "releases" && <Releases />}
-          </>
-        )}
-      </main>
+        </main>
+      </div>
+      {palette && <Palette pages={pages} tools={tools} onGo={go} onClose={() => setPalette(false)} />}
     </div>
   );
 }

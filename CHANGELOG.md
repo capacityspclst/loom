@@ -2,7 +2,7 @@
 
 Every Posterra release (called Loom up to 0.4.0), newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). While Posterra is below 1.0, a minor version (0.x.0) can change settings or APIs; the notes say when an upgrade needs a step from you.
 
-The Posterra Admin Console shows this history on its **Releases** page, and the version you're running at the bottom of the sidebar. How to cut a release: [docs/runbooks/releasing.md](docs/runbooks/releasing.md).
+The Posterra Admin Console shows this history on its **Releases** page, and the version you're running in the account menu (top right). How to cut a release: [docs/runbooks/releasing.md](docs/runbooks/releasing.md).
 
 `(#n)` is the pull request that made the change.
 
@@ -11,10 +11,13 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 ### Changed
 
 - **Loom is now Posterra.** The product has a new name, offered by The Bayes Group, because Atlassian owns the Loom trademark for software. The console, Studio, sign-in pages, Grafana and Langfuse, the docs and the GitHub repository (`capacityspclst/posterra`) use the new name. Internal names stay `loom` (Helm chart and release, namespace, Python package, `LOOM_*` settings, Keycloak realm, local hostnames), so upgrades need no step from you. An upgrade also renames the sign-in pages of an existing install, which Keycloak otherwise keeps from the first install. (ADR-0021)
+- **A redesigned Admin Console.** The sidebar is grouped into Overview, Visibility, Governance, Build and Operations, with a count on Agents for those needing attention. A top bar has breadcrumbs, **Ctrl K** to jump to any page or tool, a Tools menu, an alerts bell and an account menu (My AI, Studio, what's new, sign out). The sidebar collapses to icons, and on a phone it opens as a drawer. Page intros show one line, with the rest a click away. (#28)
+- **Charts on every busy page**, drawn by a small built-in chart kit in the Posterra colours, checked for colour-blind readers, with its own dark-mode steps and a tooltip on every mark: Health (service tiles, status and memory), Compliance (coverage rings, a heatmap of every control, gaps to close first, filters by status), Activity (changes per day, by area and person), Releases (a timeline with notes folded away), AI ledger, AI usage, Agents, Policies, Savings, AI estate and My AI. (#28)
 - Posterra is licensed under **Apache-2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE), [licensing](docs/licensing.md), ADR-0019).
 
 ### Added
 
+- **Home**, the console's new landing page: AI spend with its trend, the share of AI use going through Posterra, policy actions, daily spend inside and outside Posterra, compliance coverage, agents needing attention, spend by cost centre, platform health, the AI apps people use and savings, each linked to its page. (#28)
 - Plans for **Posterra Code**, a VS Code extension based on Cline ([docs](docs/vscode-extension.md), ADR-0020), and a licence-checked list of candidate **Posterra Enterprise** features ([docs](docs/enterprise.md)).
 
 ## 0.4.0 - 2026-12-01 · Control plane for all AI use

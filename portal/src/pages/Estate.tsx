@@ -13,6 +13,7 @@ import {
   type TeamEntry,
 } from "../api";
 import { Alert, Badge, Button, Card, Copy, Empty, Field, Modal, PageHeader, bytes, useLoad, when } from "../ui";
+import { BarList, Donut, OTHER, SERIES, STATUS } from "../charts";
 
 const STATUS_LABEL: Record<EstateStatus, string> = {
   discovered: "Needs a decision",
@@ -105,6 +106,60 @@ export default function Estate() {
           <Card className="kpi">
             <div className="kpi-label">Can move behind Posterra</div>
             <div className="kpi-value num">{d.summary.onboardable}</div>
+          </Card>
+        </div>
+      )}
+
+      {d && d.apps.length > 0 && (
+        <div className="dash dash-3">
+          <Card title="Decisions">
+            <Donut
+              label="AI apps by decision"
+              size={116}
+              format={(n) => String(n)}
+              centerLabel="apps"
+              items={[
+                { label: "Through Posterra", value: d.summary.by_status.onboarded ?? 0, color: SERIES[0] },
+                { label: "Approved", value: d.summary.by_status.sanctioned ?? 0, color: SERIES[2] },
+                { label: "Not decided", value: d.summary.by_status.discovered ?? 0, color: SERIES[1] },
+                { label: "Blocked", value: d.summary.by_status.blocked ?? 0, color: SERIES[4] },
+                { label: "Ignored", value: d.summary.by_status.ignored ?? 0, color: OTHER },
+              ]}
+            />
+          </Card>
+          <Card title="Most used">
+            <BarList
+              label="AI apps with the most people"
+              format={(n) => `${n} people`}
+              onSelect={(id) => setOpen(id)}
+              items={[...d.apps]
+                .sort((a, b) => b.people - a.people)
+                .slice(0, 5)
+                .map((a) => ({ key: a.id, label: a.name, sub: a.vendor, value: a.people }))}
+            />
+          </Card>
+          <Card title="Riskiest, not decided">
+            {d.apps.some((a) => a.status === "discovered") ? (
+              <BarList
+                label="Undecided AI apps with the highest risk"
+                format={(n) => String(n)}
+                max={100}
+                onSelect={(id) => setOpen(id)}
+                items={d.apps
+                  .filter((a) => a.status === "discovered")
+                  .sort((a, b) => b.risk.score - a.risk.score)
+                  .slice(0, 5)
+                  .map((a) => ({
+                    key: a.id,
+                    label: a.name,
+                    sub: `${a.people} people`,
+                    value: a.risk.score,
+                    color: a.risk.level === "high" ? STATUS.bad : a.risk.level === "medium" ? STATUS.warn : STATUS.ok,
+                  }))}
+              />
+            ) : (
+              <p className="muted">Every app has a decision.</p>
+            )}
           </Card>
         </div>
       )}
@@ -216,7 +271,8 @@ export default function Estate() {
                       {s.kind === "entra" ? "Entra ID" : "Log"} · {s.source}
                     </td>
                     <td>
-                      <Badge tone={s.outcome === "ok" ? "ok" : s.outcome === "partial" ? "warn" : "bad"}>{s.outcome}</Badge> <span className="small">{s.message}</span>
+                      <Badge tone={s.outcome === "ok" ? "ok" : s.outcome === "partial" ? "warn" : "bad"}>{s.outcome}</Badge>{" "}
+                      <span className="small">{s.message}</span>
                       {s.steps
                         .filter((x) => !x.ok)
                         .map((x) => (
@@ -251,7 +307,15 @@ export default function Estate() {
   );
 }
 
-function ScanEntra({ connections, onClose, onDone }: { connections: EstateOverview["entra_connections"]; onClose: () => void; onDone: (s: EstateScan) => void }) {
+function ScanEntra({
+  connections,
+  onClose,
+  onDone,
+}: {
+  connections: EstateOverview["entra_connections"];
+  onClose: () => void;
+  onDone: (s: EstateScan) => void;
+}) {
   const [conn, setConn] = useState(connections.find((c) => c.enabled)?.id ?? "");
   const [days, setDays] = useState("30");
   const [error, setError] = useState("");
@@ -303,8 +367,8 @@ function ScanEntra({ connections, onClose, onDone }: { connections: EstateOvervi
             </select>
           </Field>
           <p className="full muted small">
-            Posterra reads enterprise apps and consent grants (Application.Read.All, DelegatedPermissionGrant.Read.All) and, if the tenant has Entra ID P1 or P2, sign-in logs (AuditLog.Read.All). It keeps only
-            AI apps. A missing permission skips that part and says so.
+            Posterra reads enterprise apps and consent grants (Application.Read.All, DelegatedPermissionGrant.Read.All) and, if the tenant has Entra ID P1 or
+            P2, sign-in logs (AuditLog.Read.All). It keeps only AI apps. A missing permission skips that part and says so.
           </p>
         </div>
       )}
@@ -360,15 +424,25 @@ function ImportLog({ onClose, onDone }: { onClose: () => void; onDone: (s: Estat
           <input type="file" accept=".csv,.tsv,.txt,.log,.json,.jsonl" onChange={(e) => read(e.target.files?.[0])} />
         </Field>
         <p className="full muted small">
-          Columns are matched by name: the person (user, username, src_user, upn), where they went (host, url, dest_host, sni), and optionally bytes and time. Lines that don't reach a known AI app are dropped
-          as they're read and never stored.
+          Columns are matched by name: the person (user, username, src_user, upn), where they went (host, url, dest_host, sni), and optionally bytes and time.
+          Lines that don't reach a known AI app are dropped as they're read and never stored.
         </p>
       </div>
     </Modal>
   );
 }
 
-function Review({ id, connections, onClose, onChanged }: { id: string; connections: EstateOverview["entra_connections"]; onClose: () => void; onChanged: (t: string) => void }) {
+function Review({
+  id,
+  connections,
+  onClose,
+  onChanged,
+}: {
+  id: string;
+  connections: EstateOverview["entra_connections"];
+  onClose: () => void;
+  onChanged: (t: string) => void;
+}) {
   const app = useLoad(() => api.get<EstateAppDetail>(`/api/estate/apps/${id}`), [id]);
   const steps = useLoad(() => api.get<{ onboard: boolean; steps: EstateStep[] }>(`/api/estate/apps/${id}/steps`), [id]);
   const [owner, setOwner] = useState<string | null>(null);
@@ -393,15 +467,30 @@ function Review({ id, connections, onClose, onChanged }: { id: string; connectio
     }
   };
 
-  if (onboarding && a) return <Onboard app={a} onClose={() => setOnboarding(false)} onDone={(t) => {
+  if (onboarding && a)
+    return (
+      <Onboard
+        app={a}
+        onClose={() => setOnboarding(false)}
+        onDone={(t) => {
           onChanged(t);
           app.reload();
-        }} />;
-  if (blocking && a) return <Block app={a} connections={connections} onClose={() => setBlocking(false)} onDone={(t) => {
+        }}
+      />
+    );
+  if (blocking && a)
+    return (
+      <Block
+        app={a}
+        connections={connections}
+        onClose={() => setBlocking(false)}
+        onDone={(t) => {
           setBlocking(false);
           onChanged(t);
           app.reload();
-        }} />;
+        }}
+      />
+    );
 
   return (
     <Modal
@@ -426,9 +515,7 @@ function Review({ id, connections, onClose, onChanged }: { id: string; connectio
                 Block…
               </Button>
             )}
-            {a.status !== "sanctioned" && a.status !== "onboarded" && (
-              <Button onClick={() => decide("sanctioned", `${a.name} sanctioned.`)}>Sanction</Button>
-            )}
+            {a.status !== "sanctioned" && a.status !== "onboarded" && <Button onClick={() => decide("sanctioned", `${a.name} sanctioned.`)}>Sanction</Button>}
             {a.onboard === "gateway" && a.status !== "onboarded" && (
               <Button variant="primary" onClick={() => setOnboarding(true)}>
                 Move behind Posterra…
@@ -465,7 +552,8 @@ function Review({ id, connections, onClose, onChanged }: { id: string; connectio
               <h3>In Entra ID</h3>
               {a.entra_apps.map((e) => (
                 <div key={e.id} className="small">
-                  {e.name} <span className="mono muted">{e.app_id}</span> {e.enabled ? <Badge tone="info">sign-in on</Badge> : <Badge tone="bad">sign-in off</Badge>}
+                  {e.name} <span className="mono muted">{e.app_id}</span>{" "}
+                  {e.enabled ? <Badge tone="info">sign-in on</Badge> : <Badge tone="bad">sign-in off</Badge>}
                 </div>
               ))}
               {a.scopes.length > 0 && (
@@ -606,7 +694,15 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
 
   if (done)
     return (
-      <Modal title={`${app.name} goes through Posterra`} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+      <Modal
+        title={`${app.name} goes through Posterra`}
+        onClose={onClose}
+        footer={
+          <Button variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        }
+      >
         <Alert tone="info">Copy the key now. Posterra doesn't keep it and can't show it again.</Alert>
         <div className="row">
           <div className="secret" style={{ flex: 1 }}>
@@ -634,8 +730,8 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
     >
       <Alert>{error}</Alert>
       <p className="small">
-        Posterra issues a gateway key for the {app.people || ""} {app.people === 1 ? "person" : "people"} using {app.name}. Their calls then count against a budget, follow your model aliases, and are kept in
-        the legal record.
+        Posterra issues a gateway key for the {app.people || ""} {app.people === 1 ? "person" : "people"} using {app.name}. Their calls then count against a
+        budget, follow your model aliases, and are kept in the legal record.
       </p>
       <div className="form-grid">
         <Field label="Key for">
@@ -670,7 +766,11 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
             <div className="checks">
               {names.map((n) => (
                 <label key={n}>
-                  <input type="checkbox" checked={chosen.includes(n)} onChange={(e) => setModels(e.target.checked ? [...chosen, n] : chosen.filter((x) => x !== n))} />
+                  <input
+                    type="checkbox"
+                    checked={chosen.includes(n)}
+                    onChange={(e) => setModels(e.target.checked ? [...chosen, n] : chosen.filter((x) => x !== n))}
+                  />
                   <span className="chip chip-alias">{n}</span>
                 </label>
               ))}
@@ -700,7 +800,17 @@ function Onboard({ app, onClose, onDone }: { app: EstateApp; onClose: () => void
   );
 }
 
-function Block({ app, connections, onClose, onDone }: { app: EstateApp; connections: EstateOverview["entra_connections"]; onClose: () => void; onDone: (t: string) => void }) {
+function Block({
+  app,
+  connections,
+  onClose,
+  onDone,
+}: {
+  app: EstateApp;
+  connections: EstateOverview["entra_connections"];
+  onClose: () => void;
+  onDone: (t: string) => void;
+}) {
   const usable = connections.filter((c) => c.can_block);
   const [reason, setReason] = useState("");
   const [conn, setConn] = useState(app.entra_apps.length && usable.length ? usable[0].id : "");
@@ -710,7 +820,10 @@ function Block({ app, connections, onClose, onDone }: { app: EstateApp; connecti
     setBusy(true);
     setError("");
     try {
-      const r = await api.post<EstateApp & { entra_results: { entra_app: string; ok: boolean; message: string }[] }>(`/api/estate/apps/${app.id}/block`, { reason, connection_id: conn });
+      const r = await api.post<EstateApp & { entra_results: { entra_app: string; ok: boolean; message: string }[] }>(`/api/estate/apps/${app.id}/block`, {
+        reason,
+        connection_id: conn,
+      });
       const failed = r.entra_results.filter((x) => !x.ok);
       if (failed.length) setError(`${app.name} is marked blocked, but Entra ID didn't change: ${failed.map((x) => x.message).join(" ")}`);
       else onDone(conn ? `${app.name} blocked, and its sign-in is off in Entra ID.` : `${app.name} marked blocked.`);
@@ -762,7 +875,10 @@ function Block({ app, connections, onClose, onDone }: { app: EstateApp; connecti
           </div>
         )}
         {app.entra_apps.length === 0 && (
-          <p className="full muted small">It wasn't found in Entra ID, so Posterra can't turn it off there. {app.domains.length ? `Block ${app.domains.join(", ")} on your proxy or firewall.` : "Block it on your proxy or firewall."}</p>
+          <p className="full muted small">
+            It wasn't found in Entra ID, so Posterra can't turn it off there.{" "}
+            {app.domains.length ? `Block ${app.domains.join(", ")} on your proxy or firewall.` : "Block it on your proxy or firewall."}
+          </p>
         )}
       </div>
     </Modal>

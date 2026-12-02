@@ -4,6 +4,7 @@
 // long your prompts are kept. Metadata only, never prompt text.
 import { api, type MyAi as MyAiData } from "../api";
 import { Alert, Badge, Card, Empty, Meter, PageHeader, tokens, useLoad, usd, when } from "../ui";
+import { AreaChart, money } from "../charts";
 
 const APP_TONE: Record<string, "ok" | "warn" | "bad" | "muted"> = { onboarded: "ok", sanctioned: "ok", blocked: "bad", discovered: "warn" };
 const POINTS: Record<string, string> = { gateway: "model calls", connector: "connector actions" };
@@ -13,7 +14,6 @@ export function MyAiPanel() {
   const d = data.data;
   if (data.error) return <Alert>{data.error}</Alert>;
   if (!d) return null;
-  const max = Math.max(...d.usage.by_day.map((x) => x.spend_usd), 0);
   return (
     <div className="stack">
       <div className="grid grid-4">
@@ -41,13 +41,7 @@ export function MyAiPanel() {
           <Empty>No model calls through Posterra from you in the last {d.days} days.</Empty>
         ) : (
           <div className="stack">
-            <div className="day-bars" role="img" aria-label="Spend per day">
-              {d.usage.by_day.map((x) => (
-                <div key={x.day} className="day-bar" title={`${x.day}: ${x.calls} calls, ${usd(x.spend_usd)}`}>
-                  <div style={{ height: `${max ? Math.max(4, (100 * x.spend_usd) / max) : 4}%` }} />
-                </div>
-              ))}
-            </div>
+            <AreaChart label="Your spend per day" data={d.usage.by_day} x="day" format={money} height={180} series={[{ key: "spend_usd", label: "Spend" }]} />
             <div className="grid grid-2">
               <table>
                 <thead>

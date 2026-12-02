@@ -28,12 +28,20 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = [], refresh
   return { data, error, loading, reload };
 }
 
+// The intro shows its first line; long intros open with "More".
 export function PageHeader({ title, lead, actions }: { title: string; lead?: string; actions?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const long = !!lead && lead.length > 110;
   return (
     <header className="page-header">
-      <div>
+      <div style={{ minWidth: 0 }}>
         <h1>{title}</h1>
-        {lead && <p className="lead">{lead}</p>}
+        {lead && <p className={`lead ${long && !open ? "clamped" : ""}`}>{lead}</p>}
+        {long && (
+          <button className="lead-more" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {open ? "Less" : "More about this page"}
+          </button>
+        )}
       </div>
       {actions && <div className="actions">{actions}</div>}
     </header>

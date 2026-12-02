@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api, type PoliciesOverview, type PolicyFull, type PolicyMode, type PolicyPoint, type PolicyReplay, type PolicyTry } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, when } from "../ui";
+import { BarChart, BarList, SERIES, STATUS } from "../charts";
 
 const MODE_LABEL: Record<PolicyMode, string> = { draft: "Draft", monitor: "Monitoring", enforce: "Enforcing", off: "Off" };
 const MODE_TONE: Record<PolicyMode, "ok" | "warn" | "info" | "muted"> = { draft: "muted", monitor: "info", enforce: "ok", off: "muted" };
@@ -64,14 +65,57 @@ export default function Policies() {
         }
       />
       <Alert>{data.error}</Alert>
-      {d?.engine === "rego-cpp" && <Alert tone="info">Policies run in-process here (development). In a cluster they run on the Open Policy Agent sidecar.</Alert>}
+      {d?.engine === "rego-cpp" && (
+        <Alert tone="info">Policies run in-process here (development). In a cluster they run on the Open Policy Agent sidecar.</Alert>
+      )}
+
+      {d && d.policies.length > 0 && (
+        <div className="dash dash-2-1">
+          <Card title="Decisions per day" actions={<span className="muted small">last 14 days</span>}>
+            <BarChart
+              label="Policy decisions per day: blocked, redacted, would block"
+              height={190}
+              x="day"
+              xLabel={(v) => new Date(`${v}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+              data={(() => {
+                const rows = new Map<string, { day: string; deny: number; redact: number; monitor: number }>();
+                const t = new Date();
+                for (let i = 13; i >= 0; i--) {
+                  const k = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i).toLocaleDateString("en-CA");
+                  rows.set(k, { day: k, deny: 0, redact: 0, monitor: 0 });
+                }
+                for (const x of d.decisions) {
+                  const r = rows.get(new Date(x.at).toLocaleDateString("en-CA"));
+                  if (r) r[x.mode === "monitor" ? "monitor" : x.action]++;
+                }
+                return [...rows.values()];
+              })()}
+              series={[
+                { key: "deny", label: "Blocked", color: STATUS.bad },
+                { key: "redact", label: "Redacted", color: SERIES[0] },
+                { key: "monitor", label: "Would block (monitoring)", color: SERIES[1] },
+              ]}
+            />
+          </Card>
+          <Card title="Last 7 days by policy">
+            <BarList
+              label="Calls each policy acted on in the last 7 days"
+              format={(n) => n.toLocaleString()}
+              items={[...d.policies]
+                .map((p) => ({ key: p.id, label: p.name, sub: MODE_LABEL[p.mode], value: Object.values(p.last_7_days ?? {}).reduce((a, b) => a + b, 0) }))
+                .sort((a, b) => b.value - a.value)
+                .slice(0, 6)}
+            />
+          </Card>
+        </div>
+      )}
 
       {d && (
         <Card className="flush" title="Policies">
           {d.policies.length === 0 ? (
             <Empty>
-              No policies yet. Start from a template: block secrets, keep personal data away from cloud models, block jailbreak attempts, limit models per workspace, or let MCP
-              clients only read.
+              No policies yet. Start from a template: block secrets, keep personal data away from cloud models, block jailbreak attempts, limit models per
+              workspace, or let MCP clients only read.
             </Empty>
           ) : (
             <div className="table-wrap">
@@ -220,7 +264,9 @@ function NewPolicy({ templates, onClose, onDone }: { templates: PoliciesOverview
       <Field label="Name">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={tpl?.name} />
       </Field>
-      <p className="muted small">{tpl && `Applies to ${pointsText(tpl.points).toLowerCase()}. `}It starts as a draft. Nothing is checked until you publish it.</p>
+      <p className="muted small">
+        {tpl && `Applies to ${pointsText(tpl.points).toLowerCase()}. `}It starts as a draft. Nothing is checked until you publish it.
+      </p>
     </Modal>
   );
 }
@@ -309,7 +355,9 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
           <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
             <Badge tone={MODE_TONE[p.mode]}>{MODE_LABEL[p.mode]}</Badge>
             <span className="small">
-              {p.version > 0 ? `Version ${p.version}, published ${when(p.published_at)} by ${p.published_by}. Checks ${pointsText(p.points).toLowerCase()}.` : "Never published."}
+              {p.version > 0
+                ? `Version ${p.version}, published ${when(p.published_at)} by ${p.published_by}. Checks ${pointsText(p.points).toLowerCase()}.`
+                : "Never published."}
               {p.unpublished_changes && p.version > 0 && " The draft below has changes that aren't live yet."}
             </span>
           </div>
@@ -353,10 +401,11 @@ function Editor({ id, overview, onBack }: { id: string; overview: PoliciesOvervi
             aria-label="Policy source"
           />
           <p className="muted small">
-            Define <code>deny contains reason if {"{ … }"}</code> to block a call, and <code>redact contains "EMAIL_ADDRESS" if {"{ … }"}</code> to replace detected types (model
-            calls only). The input has <code>point</code>, the caller, the text, and <code>detections</code> (counts of personal data, secrets and a jailbreak score). Model calls
-            add the model and where it runs (<code>model_location</code>). Connector actions add <code>connection</code>, <code>connector</code>, <code>action</code>,{" "}
-            <code>access</code> (read or write), <code>via</code> (flow, mcp or console) and <code>agent_stage</code>, and the text is the action&apos;s arguments.
+            Define <code>deny contains reason if {"{ … }"}</code> to block a call, and <code>redact contains "EMAIL_ADDRESS" if {"{ … }"}</code> to replace
+            detected types (model calls only). The input has <code>point</code>, the caller, the text, and <code>detections</code> (counts of personal data,
+            secrets and a jailbreak score). Model calls add the model and where it runs (<code>model_location</code>). Connector actions add{" "}
+            <code>connection</code>, <code>connector</code>, <code>action</code>, <code>access</code> (read or write), <code>via</code> (flow, mcp or console)
+            and <code>agent_stage</code>, and the text is the action&apos;s arguments.
           </p>
         </Card>
       )}
@@ -496,7 +545,13 @@ function TryIt({
     >
       <Alert>{error}</Alert>
       <Field label={point === "gateway" ? "Prompt" : "Arguments (JSON)"}>
-        <textarea value={v.text} onChange={(e) => set("text", e.target.value)} rows={3} style={{ width: "100%" }} className={point === "gateway" ? undefined : "mono"} />
+        <textarea
+          value={v.text}
+          onChange={(e) => set("text", e.target.value)}
+          rows={3}
+          style={{ width: "100%" }}
+          className={point === "gateway" ? undefined : "mono"}
+        />
       </Field>
       {point === "gateway" ? (
         <div className="form-grid">
@@ -580,8 +635,8 @@ function ReplayResult({ r, stale }: { r: PolicyReplay; stale: boolean }) {
   if (!r.status)
     return (
       <Empty>
-        Not replayed yet. A replay runs this draft on past model calls (from the legal record) and connector actions (from the Connector Hub&apos;s call log) and shows what it
-        would have blocked or redacted. Nothing is changed.
+        Not replayed yet. A replay runs this draft on past model calls (from the legal record) and connector actions (from the Connector Hub&apos;s call log)
+        and shows what it would have blocked or redacted. Nothing is changed.
       </Empty>
     );
   if (r.status === "running") return <p className="small">Replaying the last {r.days} days…</p>;

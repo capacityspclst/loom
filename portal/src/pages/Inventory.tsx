@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { api, type InventoryAgent, type InventoryKind, type InventoryOverview, type InventorySettings, type LeaverCheck, type OwnerStatus } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, usd, when } from "../ui";
+import { BarList, Donut, OTHER, SERIES, STATUS, money } from "../charts";
 
 const KIND_LABEL: Record<InventoryKind, string> = {
   studio: "Studio agent",
@@ -104,7 +105,9 @@ export default function Inventory() {
           <Card className="kpi">
             <div className="kpi-label">Agents</div>
             <div className="kpi-value num">{d.summary.total}</div>
-            <div className="muted small">{(Object.entries(d.summary.by_kind) as [InventoryKind, number][]).map(([k, n]) => `${n} ${KIND_COUNT[k]}`).join(", ") || "None yet"}</div>
+            <div className="muted small">
+              {(Object.entries(d.summary.by_kind) as [InventoryKind, number][]).map(([k, n]) => `${n} ${KIND_COUNT[k]}`).join(", ") || "None yet"}
+            </div>
           </Card>
           <Card className="kpi">
             <div className="kpi-label">High risk</div>
@@ -127,6 +130,55 @@ export default function Inventory() {
             <div className="kpi-label">Attestation overdue</div>
             <div className="kpi-value num">{d.summary.attestation_overdue}</div>
             <div className="muted small">Owners confirm every {d.settings.attest_days} days</div>
+          </Card>
+        </div>
+      )}
+
+      {d && d.agents.length > 0 && (
+        <div className="dash dash-3">
+          <Card title="Risk">
+            <Donut
+              label="Agents by risk level"
+              size={116}
+              format={(n) => String(n)}
+              centerLabel="agents"
+              items={[
+                { label: "High", value: d.agents.filter((a) => a.risk_level === "high" && a.state !== "retired").length, color: STATUS.bad },
+                { label: "Medium", value: d.agents.filter((a) => a.risk_level === "medium" && a.state !== "retired").length, color: STATUS.warn },
+                { label: "Low", value: d.agents.filter((a) => a.risk_level === "low" && a.state !== "retired").length, color: STATUS.ok },
+              ]}
+            />
+          </Card>
+          <Card title="Riskiest agents">
+            <BarList
+              label="Agents with the highest risk score"
+              format={(n) => String(n)}
+              max={100}
+              onSelect={(id) => setOpen(id)}
+              items={[...d.agents]
+                .filter((a) => a.state !== "retired")
+                .sort((a, b) => b.risk_score - a.risk_score)
+                .slice(0, 5)
+                .map((a) => ({
+                  key: a.id,
+                  label: a.name,
+                  sub: a.owner,
+                  value: a.risk_score,
+                  color: a.risk_level === "high" ? STATUS.bad : a.risk_level === "medium" ? STATUS.warn : STATUS.ok,
+                }))}
+            />
+          </Card>
+          <Card title="Spend, last 30 days">
+            <BarList
+              label="Agents that spent the most in 30 days"
+              format={money}
+              onSelect={(id) => setOpen(id)}
+              items={[...d.agents]
+                .filter((a) => a.signals.spend_usd > 0)
+                .sort((a, b) => b.signals.spend_usd - a.signals.spend_usd)
+                .slice(0, 5)
+                .map((a, i) => ({ key: a.id, label: a.name, sub: KIND_LABEL[a.kind], value: a.signals.spend_usd, color: i < 5 ? SERIES[0] : OTHER }))}
+            />
           </Card>
         </div>
       )}
@@ -280,7 +332,11 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
     setError("");
     try {
       const r = (await fn()) as { errors?: string[]; outside_loom?: boolean } | undefined;
-      const extra = r?.errors?.length ? ` Some keys couldn't be changed: ${r.errors.join("; ")}` : r?.outside_loom ? " Turn it off where it runs too: Posterra can't reach it." : "";
+      const extra = r?.errors?.length
+        ? ` Some keys couldn't be changed: ${r.errors.join("; ")}`
+        : r?.outside_loom
+          ? " Turn it off where it runs too: Posterra can't reach it."
+          : "";
       onChanged(ok + extra);
     } catch (e) {
       setError((e as Error).message);
@@ -359,7 +415,9 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
         {a.owner_status === "left" && "Workday or Entra ID says this owner has left. "}
         {a.owner_status === "not_found" && "This owner wasn't found in Workday or Entra ID. Check the email. "}
         {a.owner_checked_at && `Checked ${when(a.owner_checked_at)}. `}
-        {a.attested_at ? `Confirmed ${when(a.attested_at)} by ${a.attested_by}${a.attestation_note ? `: "${a.attestation_note}"` : ""}. ` : "Not confirmed yet. "}
+        {a.attested_at
+          ? `Confirmed ${when(a.attested_at)} by ${a.attested_by}${a.attestation_note ? `: "${a.attestation_note}"` : ""}. `
+          : "Not confirmed yet. "}
         Next confirmation due {new Date(a.attestation_due).toLocaleDateString()}.
       </p>
       <div className="form-grid">
@@ -386,7 +444,13 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
         {a.status === "active" && (
           <Button
             disabled={busy !== ""}
-            onClick={() => act("attest", () => api.post(`/api/inventory/${enc}/attest`, { still_needed: true, note: "Confirmed by an admin" }), "Confirmed for another period.")}
+            onClick={() =>
+              act(
+                "attest",
+                () => api.post(`/api/inventory/${enc}/attest`, { still_needed: true, note: "Confirmed by an admin" }),
+                "Confirmed for another period.",
+              )
+            }
           >
             Confirm for the owner
           </Button>
@@ -409,7 +473,13 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
             {a.kind === "studio" && " and stops it running connector actions"}. You can switch it back on.
           </p>
           <div className="row" style={{ gap: 8 }}>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why (recorded in the audit log)" aria-label="Reason" style={{ flex: 1 }} />
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Why (recorded in the audit log)"
+              aria-label="Reason"
+              style={{ flex: 1 }}
+            />
             <Button
               variant="danger"
               disabled={busy !== "" || !reason.trim()}
@@ -471,13 +541,24 @@ function ImportAgents({ onClose, onDone }: { onClose: () => void; onDone: (text:
         <textarea className="mono" value={text} onChange={(e) => setText(e.target.value)} rows={8} style={{ width: "100%" }} />
       </Field>
       <label className="checks small">
-        <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Retire this platform&apos;s agents that aren&apos;t in this import
+        <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Retire this platform&apos;s agents that aren&apos;t in this
+        import
       </label>
     </Modal>
   );
 }
 
-function OwnerChecks({ settings, sources, onClose, onDone }: { settings: InventorySettings; sources: InventoryOverview["hr_sources"]; onClose: () => void; onDone: () => void }) {
+function OwnerChecks({
+  settings,
+  sources,
+  onClose,
+  onDone,
+}: {
+  settings: InventorySettings;
+  sources: InventoryOverview["hr_sources"];
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const [hr, setHr] = useState(settings.hr_connections);
   const [domain, setDomain] = useState(settings.owner_domain);
   const [days, setDays] = useState(settings.attest_days);
@@ -515,8 +596,8 @@ function OwnerChecks({ settings, sources, onClose, onDone }: { settings: Invento
           <div className="checks">
             {sources.map((s) => (
               <label key={s.id}>
-                <input type="checkbox" checked={hr.includes(s.id)} onChange={(e) => setHr(e.target.checked ? [...hr, s.id] : hr.filter((x) => x !== s.id))} /> {s.name}{" "}
-                <span className="muted small">({s.type === "workday" ? "Workday" : "Entra ID"})</span>
+                <input type="checkbox" checked={hr.includes(s.id)} onChange={(e) => setHr(e.target.checked ? [...hr, s.id] : hr.filter((x) => x !== s.id))} />{" "}
+                {s.name} <span className="muted small">({s.type === "workday" ? "Workday" : "Entra ID"})</span>
               </label>
             ))}
           </div>
@@ -562,7 +643,11 @@ export function MyAgents() {
                   <div className="muted small">{KIND_LABEL[a.kind]}</div>
                 </td>
                 <td className="small">
-                  {a.attestation_overdue ? <Badge tone="warn">Confirmation overdue</Badge> : `Confirmed until ${new Date(a.attestation_due).toLocaleDateString()}`}
+                  {a.attestation_overdue ? (
+                    <Badge tone="warn">Confirmation overdue</Badge>
+                  ) : (
+                    `Confirmed until ${new Date(a.attestation_due).toLocaleDateString()}`
+                  )}
                 </td>
                 <td className="actions-cell">
                   {a.state === "active" && (

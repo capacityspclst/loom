@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api, type UsageKind, type UsageOverview, type UsageSource } from "../api";
 import { Alert, Badge, Button, Card, Copy, Empty, Field, Modal, PageHeader, tokens, useLoad, usd, when } from "../ui";
+import { AreaChart, BarList, Donut, SERIES, compact, money } from "../charts";
 
 const PERIODS = [7, 30, 90];
 
@@ -87,20 +88,62 @@ export default function Usage() {
       {d && d.sources.length === 0 && (
         <Card>
           <Empty>
-            Posterra only sees its own gateway so far. Add an OpenAI or Anthropic organisation to see every key's use, point another gateway's OpenTelemetry exporter at Posterra, or import a usage export.
+            Posterra only sees its own gateway so far. Add an OpenAI or Anthropic organisation to see every key's use, point another gateway's OpenTelemetry
+            exporter at Posterra, or import a usage export.
           </Empty>
         </Card>
       )}
 
       {d && d.daily.length > 0 && (
-        <Card title={`Daily ${by === "cost" ? "spend" : "tokens"}`}>
-          <Daily daily={d.daily} by={by} />
-        </Card>
+        <div className="dash dash-2-1">
+          <Card title={`Daily ${by === "cost" ? "spend" : "tokens"}`}>
+            {d.daily.length > 1 ? (
+              <AreaChart
+                label={`Daily ${by === "cost" ? "spend" : "tokens"}, through Posterra and outside it`}
+                data={d.daily}
+                x="day"
+                stacked
+                format={by === "cost" ? money : compact}
+                height={240}
+                series={[
+                  { key: by === "cost" ? "loom_cost_usd" : "loom_tokens", label: "Through Posterra" },
+                  { key: by === "cost" ? "outside_cost_usd" : "outside_tokens", label: "Outside Posterra" },
+                ]}
+              />
+            ) : (
+              <Daily daily={d.daily} by={by} />
+            )}
+          </Card>
+          <Card title="Top models">
+            <div className="stack" style={{ gap: 16 }}>
+              <Donut
+                label={`Share of ${by === "cost" ? "spend" : "tokens"} through Posterra`}
+                size={120}
+                format={by === "cost" ? money : compact}
+                center={pct(share)}
+                centerLabel="through Posterra"
+                items={[
+                  { label: "Through Posterra", value: by === "cost" ? d.totals.loom.cost_usd : d.totals.loom.tokens, color: SERIES[0] },
+                  { label: "Outside Posterra", value: by === "cost" ? d.totals.outside.cost_usd : d.totals.outside.tokens, color: SERIES[1] },
+                ]}
+              />
+              <BarList
+                label="Models with the most use"
+                format={by === "cost" ? money : compact}
+                items={[...d.top_models]
+                  .sort((a, b) => (by === "cost" ? b.cost_usd - a.cost_usd : b.tokens - a.tokens))
+                  .slice(0, 5)
+                  .map((m) => ({ key: `${m.provider}/${m.model}`, label: m.model, sub: m.provider, value: by === "cost" ? m.cost_usd : m.tokens }))}
+              />
+            </div>
+          </Card>
+        </div>
       )}
 
       {d && d.overlap_providers.length > 0 && (
         <Alert tone="info">
-          Posterra's own gateway traffic is taken out of {d.overlap_providers.join(", ")} organisation totals, because those organisations also hold Posterra's key.
+          Posterra's own gateway traffic is taken out of {d.overlap_providers.join(", ")} organisation totals, because those organisations also hold Posterra's
+          key.
         </Alert>
       )}
 
@@ -261,7 +304,13 @@ function Daily({ daily, by }: { daily: UsageOverview["daily"]; by: "cost" | "tok
   const w = 100 / daily.length;
   return (
     <div>
-      <svg viewBox={`0 0 100 ${h}`} preserveAspectRatio="none" style={{ width: "100%", height: h, display: "block" }} role="img" aria-label="Daily usage, Posterra and outside Posterra">
+      <svg
+        viewBox={`0 0 100 ${h}`}
+        preserveAspectRatio="none"
+        style={{ width: "100%", height: h, display: "block" }}
+        role="img"
+        aria-label="Daily usage, Posterra and outside Posterra"
+      >
         {daily.map((x, i) => {
           const [loom, out] = vals[i];
           const hl = (loom / max) * (h - 4);
@@ -283,7 +332,8 @@ function Daily({ daily, by }: { daily: UsageOverview["daily"]; by: "cost" | "tok
             <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--primary))", borderRadius: 2 }} /> Posterra
           </span>
           <span>
-            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--muted-foreground) / 0.45)", borderRadius: 2 }} /> Outside Posterra
+            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--muted-foreground) / 0.45)", borderRadius: 2 }} /> Outside
+            Posterra
           </span>
         </span>
         <span>{daily[daily.length - 1].day}</span>
@@ -370,7 +420,17 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
   );
 }
 
-function EditSource({ source, onClose, onToken, onDone }: { source: UsageSource; onClose: () => void; onToken: (s: UsageSource) => void; onDone: (text: string) => void }) {
+function EditSource({
+  source,
+  onClose,
+  onToken,
+  onDone,
+}: {
+  source: UsageSource;
+  onClose: () => void;
+  onToken: (s: UsageSource) => void;
+  onDone: (text: string) => void;
+}) {
   const [name, setName] = useState(source.name);
   const [enabled, setEnabled] = useState(source.enabled);
   const [key, setKey] = useState("");
@@ -412,7 +472,11 @@ function EditSource({ source, onClose, onToken, onDone }: { source: UsageSource;
       footer={
         <>
           {confirmDelete ? (
-            <Button variant="danger" disabled={busy} onClick={() => run(async () => (await api.del(`/api/usage/sources/${source.id}`), `${source.name} and its usage were removed.`))}>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => run(async () => (await api.del(`/api/usage/sources/${source.id}`), `${source.name} and its usage were removed.`))}
+            >
               Remove source and its usage
             </Button>
           ) : (
@@ -480,7 +544,8 @@ function Setup({ source, token }: { source: UsageSource; token?: string }) {
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="small">
-        Point the gateway's or app's OpenTelemetry trace exporter at Posterra. Posterra reads the <code>gen_ai.*</code> attributes (provider, model, token counts) and the user or service name, and drops everything else.
+        Point the gateway's or app's OpenTelemetry trace exporter at Posterra. Posterra reads the <code>gen_ai.*</code> attributes (provider, model, token
+        counts) and the user or service name, and drops everything else.
       </div>
       <pre className="mono small" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
         {env}
@@ -494,7 +559,15 @@ function Setup({ source, token }: { source: UsageSource; token?: string }) {
 
 function TokenShown({ source, onClose }: { source: UsageSource; onClose: () => void }) {
   return (
-    <Modal title={`Send usage from ${source.name}`} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+    <Modal
+      title={`Send usage from ${source.name}`}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
       <Alert tone="info">Copy the token now. Posterra only keeps a hash of it and can't show it again.</Alert>
       <Setup source={source} token={source.ingest_token} />
     </Modal>
