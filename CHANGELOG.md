@@ -17,6 +17,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Added
 
+- **A setup checklist on Home.** A new install shows the seven steps that make Posterra ready for an organisation: connect a frontier model, Entra ID sign-in, add your team, turn on a policy, cost centres, publish a first agent, and alert destinations. Each step ticks itself off from live data and opens the right page. Steps that don't apply can be skipped, and the list can be hidden and brought back from the account menu. (#31)
 - **A step-by-step installation guide** in `docs/install/`: one page each for a laptop, a DGX Spark (free GPU, or sharing an existing vLLM server) and AKS or any cluster, then first steps from sign-in to a published agent, upgrades, backups, removal and troubleshooting. Linked from the README. (#29)
 - **Home**, the console's new landing page: AI spend with its trend, the share of AI use going through Posterra, policy actions, daily spend inside and outside Posterra, compliance coverage, agents needing attention, spend by cost centre, platform health, the AI apps people use and savings, each linked to its page. (#28)
 - Plans for **Posterra Code**, a VS Code extension based on Cline ([docs](docs/vscode-extension.md), ADR-0020), and a licence-checked list of candidate **Posterra Enterprise** features ([docs](docs/enterprise.md)).

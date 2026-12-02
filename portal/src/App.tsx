@@ -3,6 +3,7 @@ import { api, type AlertEntry, type InventoryOverview, type Me } from "./api";
 import Activity from "./pages/Activity";
 import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
+import { showSetup } from "./pages/Setup";
 import Estate from "./pages/Estate";
 import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
@@ -467,6 +468,17 @@ export default function App() {
                 <a role="menuitem" href={me.studio_url}>
                   Open Posterra Studio <span className="muted">↗</span>
                 </a>
+                {me.is_admin && (
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      showSetup();
+                      go("home");
+                    }}
+                  >
+                    Setup checklist
+                  </button>
+                )}
                 <button role="menuitem" onClick={() => go("releases")}>
                   What's new <span className="muted small">Posterra {me.version}</span>
                 </button>
