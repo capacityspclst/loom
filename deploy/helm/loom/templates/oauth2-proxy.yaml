@@ -34,7 +34,7 @@ auth annotations). Sign-in is always through Keycloak.
 {{- $apps = append $apps (dict
     "host" "console"
     "upstreams" (list (printf "%s/" (include "loom.platformUrl" .)))
-    "groups" (concat .Values.platform.adminGroups (list .Values.platform.approvals.group) (ternary (list .Values.platform.discovery.group) (list) .Values.platform.discovery.enabled))
+    "groups" (concat .Values.platform.adminGroups (list .Values.platform.approvals.group) (.Values.platform.selfServiceGroups | default list) (ternary (list .Values.platform.discovery.group) (list) .Values.platform.discovery.enabled))
     "skipAuthRoutes" (list "^/healthz$" "POST=^/ingest/usage/[a-z0-9-]+/v1/traces$")) }}
 {{- end }}
 {{- if include "loom.otelMetricsStack" . }}

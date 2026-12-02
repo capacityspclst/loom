@@ -62,6 +62,8 @@ export interface Me {
   is_admin: boolean;
   is_compliance: boolean;
   is_reviewer?: boolean;
+  is_builder?: boolean;
+  console_url?: string;
   studio_url: string;
   tools?: { id: string; name: string; description: string; url: string }[];
   gateway_url: string;
@@ -1052,4 +1054,74 @@ export interface ReviewQueue {
   me: string;
   pending: AgentReview[];
   decided: AgentReview[];
+}
+
+// Coding tools: a developer requests a key for Cline, Continue, Cursor, Claude
+// Code; a platform admin approves it (with ServiceNow as the record when set).
+export type KeyRequestStatus = "pending" | "approved" | "collected" | "rejected" | "cancelled" | "expired";
+export interface KeyRequest {
+  id: string;
+  status: KeyRequestStatus;
+  tool: string;
+  purpose: string;
+  models: string[];
+  budget_usd: number;
+  ticket: string;
+  ticket_kind: "" | "catalog" | "incident";
+  ticket_link: string;
+  ticket_approval: string;
+  decided_by: string;
+  decided_at: string | null;
+  note: string;
+  collect_by: string | null;
+  collected_at: string | null;
+  created_at: string;
+}
+export interface CodingTools {
+  gateway_url: string;
+  openai_base_url: string;
+  mcp_url: string;
+  models: string[];
+  chat_models: string[];
+  offered_models: string[];
+  itsm: { kind: "" | "catalog" | "incident"; name: string };
+  request: KeyRequest | null;
+  key: {
+    hint: string;
+    status: string;
+    models: string[];
+    created_at: string;
+    expires_at: string | null;
+    budget_usd: number;
+    budget_duration: string;
+    spent_30d_usd: number;
+  } | null;
+}
+export interface AdminKeyRequest extends KeyRequest {
+  requester: string;
+  requester_name: string;
+  requester_email: string;
+  ticket_state: string;
+  ticket_error: string;
+  key_id: string;
+  waiting_on_itsm: boolean;
+  can_approve: boolean;
+  current_key: { id: string; hint: string; status: string; models: string[] } | null;
+}
+export interface ItsmSettings {
+  connection: string;
+  connection_id: string;
+  connection_name: string;
+  catalog_item: string;
+  wait_for_approval: boolean;
+  kind: "" | "catalog" | "incident";
+  problem: string;
+  connections: { id: string; name: string; enabled: boolean }[];
+}
+export interface KeyRequestQueue {
+  pending: AdminKeyRequest[];
+  recent: AdminKeyRequest[];
+  itsm: ItsmSettings;
+  offered_models: string[];
+  defaults: { budget_usd: number; budget_duration: string; days: number; collect_days: number };
 }

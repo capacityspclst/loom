@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, telemetry
+from . import __version__, coding_keys, telemetry
 from .config import get_settings
 from .db import create_schema, init_engine, sessions
 from .deps import Adapters, adapters, set_adapters
@@ -24,12 +24,14 @@ from .routers import (
     compliance,
     connections,
     copilot,
+    dev_tools,
     discovery,
     estate,
     gateway,
     health,
     hub,
     inventory,
+    key_requests,
     keys,
     ledger,
     misc,
@@ -89,6 +91,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(models.track_deployments()),
         asyncio.create_task(studio.startup_apply()),
         asyncio.create_task(keys.sweep_loop()),
+        asyncio.create_task(coding_keys.poll_loop()),
         asyncio.create_task(usage.sync_loop()),
         asyncio.create_task(leaver_loop()),
         asyncio.create_task(shadow.loop()),
@@ -122,6 +125,7 @@ def create_app() -> FastAPI:
         misc.router,
         providers.router,
         keys.router,
+        key_requests.router,
         discovery.router,
         connections.router,
         estate.router,
@@ -134,6 +138,7 @@ def create_app() -> FastAPI:
         compliance.router,
         copilot.router,
         my_ai.router,
+        dev_tools.router,
         tool_sign_in.router,
     ):
         app.include_router(r)

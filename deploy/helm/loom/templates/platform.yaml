@@ -305,6 +305,24 @@ spec:
               value: {{ $p.approvals.required | quote }}
             - name: LOOM_REVIEWER_ROLE
               value: {{ $p.approvals.role | quote }}
+            - name: LOOM_DEV_KEY_MODELS
+              value: {{ toJson $p.codingTools.models | quote }}
+            - name: LOOM_DEV_KEY_BUDGET_USD
+              value: {{ $p.codingTools.budgetUsd | quote }}
+            - name: LOOM_DEV_KEY_BUDGET_DURATION
+              value: {{ $p.codingTools.budgetDuration | quote }}
+            - name: LOOM_DEV_KEY_DAYS
+              value: {{ $p.codingTools.days | quote }}
+            - name: LOOM_DEV_KEY_COLLECT_DAYS
+              value: {{ $p.codingTools.collectDays | default 7 | quote }}
+            {{- with $p.codingTools.itsm }}
+            - name: LOOM_KEY_REQUEST_CONNECTION
+              value: {{ .connection | default "" | quote }}
+            - name: LOOM_KEY_REQUEST_CATALOG_ITEM
+              value: {{ .catalogItem | default "" | quote }}
+            - name: LOOM_KEY_REQUEST_WAIT_FOR_APPROVAL
+              value: {{ ternary "true" "false" (ne .waitForApproval false) | quote }}
+            {{- end }}
             {{- if include "loom.connectorsEnabled" . }}
             # Connection tests and "try it" run in the Connector Hub.
             - name: LOOM_CONNECTOR_HUB_URL

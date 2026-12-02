@@ -86,6 +86,29 @@ class Settings(BaseSettings):
     # Agents need a reviewer's approval before they are first published. This is
     # the starting value: an admin can change it on the console's Approvals page.
     agent_approval_required: bool = False
+    # Coding tools (My AI > Use Posterra in your coding tools). Developers
+    # request a key; a platform admin approves it. These are what a request
+    # offers and what approving it starts from (the admin can change them):
+    # the aliases (those that exist; all chat aliases if none do), the budget
+    # per budget duration (0 = none) and how long the key lasts.
+    dev_key_models: list[str] = Field(
+        default_factory=lambda: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier", "embed-default"]
+    )
+    dev_key_budget_usd: float = 0.0
+    dev_key_budget_duration: str = "30d"
+    dev_key_days: int = 90
+    # Days the developer has to collect an approved key before it is revoked.
+    dev_key_collect_days: int = 7
+    # ITSM hand-off of key requests: a ServiceNow connection (id or name).
+    # With a catalog item (its sys_id) each request orders it, and Posterra
+    # waits for that item's approval before an admin can approve; without one,
+    # each request opens an incident. Empty = requests stay in Posterra. These
+    # are starting values: an admin can change them on the Keys page.
+    key_request_connection: str = ""
+    key_request_catalog_item: str = ""
+    key_request_wait_for_approval: bool = True
+    # How often pending tickets are checked for their approval, in seconds.
+    key_request_poll_seconds: int = 120
 
     # Legal discovery (prompt records, holds, export). Only people with one of
     # discovery_roles can use it; platform admins don't get it automatically.

@@ -24,3 +24,11 @@ models:
 connectors:
   mockSaas:
     enabled: true
+
+# Key requests from My AI order the mock ServiceNow's "Posterra AI key"
+# catalog item; the mock approves it after 30 seconds.
+platform:
+  codingTools:
+    itsm:
+      connection: ServiceNow (demo)
+      catalogItem: posterra-ai-key

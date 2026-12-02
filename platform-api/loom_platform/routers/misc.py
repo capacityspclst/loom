@@ -26,6 +26,7 @@ async def me(who: Principal = Depends(current_principal), settings: Settings = D
         "is_admin": who.has(settings.admin_role),
         "is_compliance": settings.discovery_enabled and is_compliance(who, settings),
         "is_reviewer": is_reviewer(who, settings),
+        "is_builder": who.has(settings.builder_role) or who.has(settings.admin_role),
         "studio_url": settings.studio_public_url,
         "gateway_url": settings.gateway_public_url,
         "console_url": settings.console_public_url,
