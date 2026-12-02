@@ -20,9 +20,24 @@ npm run build:demo     # writes portal/dist-demo/
 
 CI builds it on every pull request, so it can't silently break.
 
-## Host it on Cloudflare Pages
+## Host it on Cloudflare Workers
 
-Done once, in the Cloudflare dashboard:
+Cloudflare's current **Workers & Pages → Create → Workers → Import a repository** flow. Pick the `capacityspclst/posterra` repository, then:
+
+| Setting | Value |
+|---|---|
+| Project name | `posterra-demo` (must match `name` in `portal/wrangler.jsonc`) |
+| Build command | `npm ci && npm run build:demo` |
+| Deploy command | `npx wrangler deploy` |
+| Non-production branch deploy command | `npx wrangler versions upload` |
+| Path | `portal` |
+| Build variable | `NODE_VERSION` = `22` |
+
+`portal/wrangler.jsonc` serves `dist-demo/` as static assets, with `index.html` for any page address. The `_headers` file applies too. Then **Settings → Domains & Routes → Add → Custom domain**: `demo.thebayesgroup.com`.
+
+## Or on Cloudflare Pages
+
+Done once, in the Cloudflare dashboard (choose **Looking to deploy Pages?** on the create screen):
 
 1. **Workers & Pages → Create → Pages → Connect to Git**, and pick the `capacityspclst/posterra` repository.
 2. Build settings:
