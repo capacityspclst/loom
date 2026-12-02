@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, emptyUsageDay, type UsageKind, type UsageOverview, type UsageSource } from "../api";
 import { Alert, Badge, Button, Card, Copy, Empty, Field, Modal, PageHeader, tokens, useLoad, usd, when } from "../ui";
 import { AreaChart, BarList, Donut, SERIES, compact, fillDays, money } from "../charts";
+import { periodLabel, usePeriod } from "../period";
 
 const PERIODS = [7, 30, 90];
 
@@ -12,7 +13,9 @@ function pct(x: number | null | undefined) {
 }
 
 export default function Usage() {
-  const [days, setDays] = useState(30);
+  const [period, setDays] = usePeriod();
+  // The usage API covers up to 90 days.
+  const days = Math.min(period, 90);
   const [by, setBy] = useState<"cost" | "tokens">("cost");
   const data = useLoad(() => api.get<UsageOverview>(`/api/usage?days=${days}`), [days], 60000);
   const [adding, setAdding] = useState(false);
@@ -47,7 +50,7 @@ export default function Usage() {
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: "auto" }} aria-label="Period">
               {PERIODS.map((p) => (
                 <option key={p} value={p}>
-                  Last {p} days
+                  {periodLabel(p)}
                 </option>
               ))}
             </select>

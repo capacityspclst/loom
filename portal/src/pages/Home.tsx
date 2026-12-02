@@ -16,6 +16,7 @@ import {
 } from "../api";
 import type { PageId } from "../App";
 import { SetupChecklist } from "./Setup";
+import { periodLabel, usePeriod } from "../period";
 import { ICONS } from "../App";
 import { AreaChart, BarList, Donut, SegmentBar, OTHER, SERIES, STATUS, Stat, compact, fillDays, money, pct, perDay } from "../charts";
 import { Badge, Button, Card, Empty, useLoad } from "../ui";
@@ -37,10 +38,12 @@ function weekChange(values: number[]): number | null {
 const month = () => new Date().toISOString().slice(0, 7);
 
 export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => void }) {
-  const usage = useLoad(() => api.get<UsageOverview>("/api/usage?days=30"), [], 120000);
+  const [period, setPeriod] = usePeriod();
+  const days = Math.min(period, 90);
+  const usage = useLoad(() => api.get<UsageOverview>(`/api/usage?days=${days}`), [days], 120000);
   const inv = useLoad(() => api.get<InventoryOverview>("/api/inventory"), [], 120000);
   const pol = useLoad(() => api.get<PoliciesOverview>("/api/policies"), [], 120000);
-  const comp = useLoad(() => api.get<ComplianceOverview>("/api/compliance?days=90"));
+  const comp = useLoad(() => api.get<ComplianceOverview>(`/api/compliance?days=${period}`), [period]);
   const health = useLoad(() => api.get<HealthData>("/api/health"), [], 30000);
   const ledger = useLoad(() => api.get<Ledger>(`/api/ledger?month=${month()}`));
   const savings = useLoad(() => api.get<SavingsOverview>("/api/savings"));
@@ -103,6 +106,13 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
           <p className="lead">{status}</p>
         </div>
         <div className="actions">
+          <select value={days} onChange={(e) => setPeriod(Number(e.target.value))} aria-label="Period" style={{ width: "auto" }}>
+            {[7, 30, 90].map((n) => (
+              <option key={n} value={n}>
+                {periodLabel(n)}
+              </option>
+            ))}
+          </select>
           <Button onClick={() => go("copilot")}>Ask Posterra</Button>
           <Button variant="primary" onClick={() => go("policies")}>
             New policy
@@ -114,13 +124,13 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
 
       <div className="stats">
         <Stat
-          label="AI spend, last 30 days"
+          label={`AI spend, last ${days} days`}
           icon={ICONS.spend}
           value={spend30 == null ? "–" : money(spend30)}
           trend={spendSeries}
           delta={spendChange}
           upIsBad
-          sub={spendChange == null ? "Too early to compare weeks" : "vs the week before"}
+          sub={spendChange != null ? "vs the week before" : days >= 14 ? "Too early to compare weeks" : undefined}
           onClick={() => go("usage")}
         />
         <Stat
@@ -161,7 +171,7 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
         >
           {u && u.daily.length > 0 ? (
             <AreaChart
-              label="Daily AI spend, through Posterra and outside it, last 30 days"
+              label={`Daily AI spend, through Posterra and outside it, last ${days} days`}
               data={daily}
               x="day"
               stacked
@@ -173,7 +183,7 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
               height={240}
             />
           ) : (
-            <Empty>{usage.loading ? "Loading…" : "No spend recorded in the last 30 days."}</Empty>
+            <Empty>{usage.loading ? "Loading…" : `No spend recorded in the last ${days} days.`}</Empty>
           )}
         </Card>
         <Card
