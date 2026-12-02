@@ -68,6 +68,7 @@ These pages fill up as people use Posterra. Set them up early so the records sta
 | **Governance → Compliance** | See which EU AI Act, ISO/IEC 42001 and NIST AI RMF controls are already met, and which gaps to close first. See [Compliance](../compliance.md) |
 | **Visibility → AI ledger** | Add cost centres, so spend is charged back from the start. See [AI ledger](../ai-ledger.md) |
 | **Visibility → AI estate** | Connect your identity provider or proxy logs to find AI apps people already use. See [AI estate](../ai-estate.md) |
+| **Overview → Executive report** | Each month, save it as a PDF for leadership: cost, risk, compliance and the decisions waiting, on one page |
 | **Operations → Observability** | Add a destination so alerts reach people: Microsoft Teams, PagerDuty, ServiceNow or a webhook, or your monitoring tool (Splunk, Datadog, Azure Monitor, Dynatrace, any OTLP backend). See [AIOps destinations](../observability/destinations.md) |
 
 ## 7. Try a fuller demo

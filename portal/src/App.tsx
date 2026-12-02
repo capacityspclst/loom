@@ -21,12 +21,14 @@ import Home from "./pages/Home";
 import Models from "./pages/Models";
 import Observability from "./pages/Observability";
 import Releases from "./pages/Releases";
+import Report from "./pages/Report";
 import Studio from "./pages/Studio";
 import Users from "./pages/Users";
 import { Alert } from "./ui";
 
 export type PageId =
   | "home"
+  | "report"
   | "health"
   | "estate"
   | "usage"
@@ -117,6 +119,12 @@ const P: Record<PageId, NavPage> = {
     icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"),
     keywords: "people roles workspaces",
   },
+  report: {
+    id: "report",
+    label: "Executive report",
+    icon: icon("M7 3h7l5 5v13H7zM14 3v5h5M10 17v-3M13 17v-5M16 17v-2"),
+    keywords: "board cfo monthly summary pdf print leadership",
+  },
   "my-ai": { id: "my-ai", label: "My AI", icon: icon("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"), keywords: "me my usage keys" },
   releases: {
     id: "releases",
@@ -127,7 +135,7 @@ const P: Record<PageId, NavPage> = {
 };
 
 export const SECTIONS: { label: string; pages: PageId[] }[] = [
-  { label: "Overview", pages: ["home", "copilot", "my-ai"] },
+  { label: "Overview", pages: ["home", "report", "copilot", "my-ai"] },
   { label: "Visibility", pages: ["estate", "usage", "ledger", "savings"] },
   { label: "Governance", pages: ["policies", "inventory", "compliance", "discovery"] },
   { label: "Build", pages: ["models", "gateway", "studio", "connections"] },
@@ -501,6 +509,7 @@ export default function App() {
           {pages.includes(page) && (
             <>
               {page === "home" && <Home me={me} go={go} />}
+              {page === "report" && <Report go={go} />}
               {page === "health" && <Health />}
               {page === "estate" && <Estate />}
               {page === "usage" && <Usage />}
