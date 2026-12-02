@@ -1,7 +1,7 @@
 // AI usage: what people and apps spend on AI across every provider and
 // gateway, and how much of it already goes through Posterra.
 import { useState } from "react";
-import { api, emptyUsageDay, type UsageKind, type UsageOverview, type UsageSource } from "../api";
+import { EXPENSE_PULL_KINDS, api, emptyUsageDay, type ExpenseOverview, type UsageKind, type UsageOverview, type UsageSource } from "../api";
 import { Alert, Badge, Button, Card, Copy, Empty, Field, Modal, PageHeader, tokens, useLoad, usd, when } from "../ui";
 import { AreaChart, BarList, Donut, SERIES, compact, fillDays, money } from "../charts";
 import { periodLabel, usePeriod } from "../period";
@@ -21,7 +21,10 @@ export default function Usage() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<UsageSource | null>(null);
   const [token, setToken] = useState<UsageSource | null>(null);
-  const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [message, setMessage] = useState<{
+    tone: "ok" | "bad";
+    text: string;
+  } | null>(null);
   const [busy, setBusy] = useState("");
 
   const d = data.data;
@@ -31,7 +34,9 @@ export default function Usage() {
   const sync = async (s: UsageSource) => {
     setBusy(s.id);
     try {
-      const r = await api.post<UsageSource>(`/api/usage/sources/${s.id}/sync`, { days: Math.max(days, 7) });
+      const r = await api.post<UsageSource>(`/api/usage/sources/${s.id}/sync`, {
+        days: Math.max(days, 7),
+      });
       setMessage({ tone: "ok", text: `${s.name}: ${r.last_message}` });
     } catch (e) {
       setMessage({ tone: "bad", text: `${s.name}: ${(e as Error).message}` });
@@ -44,7 +49,7 @@ export default function Usage() {
     <div className="stack">
       <PageHeader
         title="AI usage"
-        lead="All AI use across providers and gateways, including keys bought outside Posterra, and how much of it already goes through Posterra."
+        lead="All AI use and spend across providers, gateways, corporate cards and expense reports, and how much of it already goes through Posterra."
         actions={
           <>
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: "auto" }} aria-label="Period">
@@ -82,8 +87,8 @@ export default function Usage() {
             <div className="kpi-value num">{by === "cost" ? usd(d.totals.outside.cost_usd) : tokens(d.totals.outside.tokens)}</div>
           </Card>
           <Card className="kpi">
-            <div className="kpi-label">Sources</div>
-            <div className="kpi-value num">{d.sources.filter((s) => s.enabled).length}</div>
+            <div className="kpi-label">On cards and expenses</div>
+            <div className="kpi-value num">{by === "cost" ? usd(d.totals.expenses.cost_usd) : `${d.totals.expenses.charges} charges`}</div>
           </Card>
         </div>
       )}
@@ -91,8 +96,8 @@ export default function Usage() {
       {d && d.sources.length === 0 && (
         <Card>
           <Empty>
-            Posterra only sees its own gateway so far. Add an OpenAI or Anthropic organisation to see every key's use, point another gateway's OpenTelemetry
-            exporter at Posterra, or import a usage export.
+            Posterra only sees its own gateway so far. Add an OpenAI or Anthropic organisation to see every key's use, connect SAP Concur, Ramp or Brex to find
+            AI charged to cards and expense reports, point another gateway's OpenTelemetry exporter at Posterra, or import an export.
           </Empty>
         </Card>
       )}
@@ -109,8 +114,14 @@ export default function Usage() {
                 format={by === "cost" ? money : compact}
                 height={240}
                 series={[
-                  { key: by === "cost" ? "loom_cost_usd" : "loom_tokens", label: "Through Posterra" },
-                  { key: by === "cost" ? "outside_cost_usd" : "outside_tokens", label: "Outside Posterra" },
+                  {
+                    key: by === "cost" ? "loom_cost_usd" : "loom_tokens",
+                    label: "Through Posterra",
+                  },
+                  {
+                    key: by === "cost" ? "outside_cost_usd" : "outside_tokens",
+                    label: "Outside Posterra",
+                  },
                 ]}
               />
             ) : (
@@ -126,8 +137,25 @@ export default function Usage() {
                 center={pct(share)}
                 centerLabel="through Posterra"
                 items={[
-                  { label: "Through Posterra", value: by === "cost" ? d.totals.loom.cost_usd : d.totals.loom.tokens, color: SERIES[0] },
-                  { label: "Outside Posterra", value: by === "cost" ? d.totals.outside.cost_usd : d.totals.outside.tokens, color: SERIES[1] },
+                  {
+                    label: "Through Posterra",
+                    value: by === "cost" ? d.totals.loom.cost_usd : d.totals.loom.tokens,
+                    color: SERIES[0],
+                  },
+                  {
+                    label: "Outside Posterra",
+                    value: by === "cost" ? d.totals.outside.cost_usd : d.totals.outside.tokens,
+                    color: SERIES[1],
+                  },
+                  ...(by === "cost" && d.totals.expenses.cost_usd > 0
+                    ? [
+                        {
+                          label: "Cards and expenses",
+                          value: d.totals.expenses.cost_usd,
+                          color: SERIES[2],
+                        },
+                      ]
+                    : []),
                 ]}
               />
               <BarList
@@ -136,7 +164,12 @@ export default function Usage() {
                 items={[...d.top_models]
                   .sort((a, b) => (by === "cost" ? b.cost_usd - a.cost_usd : b.tokens - a.tokens))
                   .slice(0, 5)
-                  .map((m) => ({ key: `${m.provider}/${m.model}`, label: m.model, sub: m.provider, value: by === "cost" ? m.cost_usd : m.tokens }))}
+                  .map((m) => ({
+                    key: `${m.provider}/${m.model}`,
+                    label: m.model,
+                    sub: m.provider,
+                    value: by === "cost" ? m.cost_usd : m.tokens,
+                  }))}
               />
             </div>
           </Card>
@@ -217,6 +250,8 @@ export default function Usage() {
         </div>
       )}
 
+      {d && <Expenses data={d.expenses} hasSources={d.sources.some((s) => s.category === "expenses")} onAdd={() => setAdding(true)} />}
+
       {d && d.sources.length > 0 && (
         <Card className="flush" title="Sources">
           <div className="table-wrap">
@@ -233,6 +268,7 @@ export default function Usage() {
               <tbody>
                 {d.sources.map((s) => {
                   const t = d.by_source.find((x) => x.id === s.id);
+                  const ex = d.expenses.by_source.find((x) => x.id === s.id);
                   return (
                     <tr key={s.id}>
                       <td>
@@ -242,20 +278,29 @@ export default function Usage() {
                           {s.includes_loom && " · holds Posterra's key"}
                         </div>
                       </td>
-                      <td className="num">{t ? tokens(t.tokens) : "0"}</td>
-                      <td className="num">{t?.cost_known ? usd(t.cost_usd) : <span className="muted">not reported</span>}</td>
+                      {s.category === "expenses" ? (
+                        <>
+                          <td className="num muted">{ex ? `${ex.charges} AI charges` : "no AI charges"}</td>
+                          <td className="num">{usd(ex?.cost_usd ?? 0)}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="num">{t ? tokens(t.tokens) : "0"}</td>
+                          <td className="num">{t?.cost_known ? usd(t.cost_usd) : <span className="muted">not reported</span>}</td>
+                        </>
+                      )}
                       <td className="small">
                         {s.last_outcome && <Badge tone={s.last_outcome === "ok" ? "ok" : "bad"}>{s.last_outcome}</Badge>} {when(s.last_sync_at)}
                         {s.last_message && <div className="muted small">{s.last_message}</div>}
                       </td>
                       <td className="actions-cell">
-                        {(s.kind === "openai" || s.kind === "anthropic") && (
+                        {(s.kind === "openai" || s.kind === "anthropic" || EXPENSE_PULL_KINDS.includes(s.kind)) && (
                           <Button variant="ghost" disabled={busy === s.id} onClick={() => sync(s)}>
                             {busy === s.id ? "Syncing…" : "Sync now"}
                           </Button>
                         )}
                         <Button variant="ghost" onClick={() => setEditing(s)}>
-                          {s.kind === "csv" ? "Import" : "Settings"}
+                          {s.kind === "csv" || s.kind === "expenses_csv" ? "Import" : "Settings"}
                         </Button>
                       </td>
                     </tr>
@@ -274,7 +319,7 @@ export default function Usage() {
           onDone={(s) => {
             setAdding(false);
             if (s.ingest_token) setToken(s);
-            else if (s.kind === "csv") setEditing(s);
+            else if (s.kind === "csv" || s.kind === "expenses_csv") setEditing(s);
             else sync(s);
             data.reload();
           }}
@@ -332,11 +377,28 @@ function Daily({ daily, by }: { daily: UsageOverview["daily"]; by: "cost" | "tok
         <span>{daily[0].day}</span>
         <span className="row" style={{ gap: 12 }}>
           <span>
-            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--primary))", borderRadius: 2 }} /> Posterra
+            <span
+              style={{
+                display: "inline-block",
+                width: 10,
+                height: 10,
+                background: "hsl(var(--primary))",
+                borderRadius: 2,
+              }}
+            />{" "}
+            Posterra
           </span>
           <span>
-            <span style={{ display: "inline-block", width: 10, height: 10, background: "hsl(var(--muted-foreground) / 0.45)", borderRadius: 2 }} /> Outside
-            Posterra
+            <span
+              style={{
+                display: "inline-block",
+                width: 10,
+                height: 10,
+                background: "hsl(var(--muted-foreground) / 0.45)",
+                borderRadius: 2,
+              }}
+            />{" "}
+            Outside Posterra
           </span>
         </span>
         <span>{daily[daily.length - 1].day}</span>
@@ -345,11 +407,163 @@ function Daily({ daily, by }: { daily: UsageOverview["daily"]; by: "cost" | "tok
   );
 }
 
+function paidWith(p: string) {
+  return p === "card" ? "Card" : p === "expense" ? "Expense report" : "";
+}
+
+function Expenses({ data, hasSources, onAdd }: { data: ExpenseOverview; hasSources: boolean; onAdd: () => void }) {
+  if (!hasSources) {
+    return (
+      <Card title="AI on corporate cards and expense reports">
+        <div className="stack" style={{ gap: 10 }}>
+          <p className="small" style={{ margin: 0 }}>
+            People often pay for ChatGPT, Claude, Cursor and API credits on a corporate card or claim them on an expense report. Connect SAP Concur, Ramp or
+            Brex, or import a card statement, and Posterra finds the AI vendors in it, shows who paid for what, and adds those people to AI estate. Everything
+            else in the export is dropped.
+          </p>
+          <div>
+            <Button onClick={onAdd}>Connect an expense system</Button>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+  const others = Object.entries(data.other_currencies);
+  const notOnPosterra = data.by_person.filter((p) => p.employee && !p.uses_posterra).length;
+  return (
+    <>
+      <div className="dash dash-2-1">
+        <Card className="flush" title="Who pays for AI on cards and expense reports">
+          {data.by_person.length === 0 ? (
+            <Empty>No AI charges in this period.</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Person</th>
+                    <th>Paid for</th>
+                    <th className="num">Charges</th>
+                    <th className="num">Spend</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.by_person.map((p) => (
+                    <tr key={p.employee || "unassigned"}>
+                      <td>
+                        {p.employee ? (
+                          <>
+                            <strong>{p.name || p.employee}</strong>
+                            {p.name && <div className="muted small">{p.employee}</div>}
+                          </>
+                        ) : (
+                          <span className="muted">Card with no owner found</span>
+                        )}
+                      </td>
+                      <td className="small">
+                        {p.apps.join(", ")}{" "}
+                        {p.employee && (p.uses_posterra ? <Badge tone="ok">also on Posterra</Badge> : <Badge tone="warn">not on Posterra</Badge>)}
+                      </td>
+                      <td className="num">{p.charges}</td>
+                      <td className="num">{usd(p.cost_usd)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+        <Card title="AI vendors on cards and expenses">
+          <div className="stack" style={{ gap: 12 }}>
+            <BarList
+              label="AI vendors by spend on cards and expense reports"
+              format={money}
+              items={data.by_vendor.slice(0, 8).map((v) => ({
+                key: v.app_id,
+                label: v.name,
+                sub: `${v.people} ${v.people === 1 ? "person" : "people"}`,
+                value: v.cost_usd,
+              }))}
+            />
+            <p className="muted small" style={{ margin: 0 }}>
+              {data.people} people paid AI vendors {data.charges} times
+              {notOnPosterra > 0 && `; ${notOnPosterra} of them haven't used Posterra in this period`}.
+              {others.length > 0 && ` Charges in ${others.map(([c, v]) => `${c} (${v.toLocaleString()})`).join(", ")} aren't in the dollar totals.`}
+            </p>
+          </div>
+        </Card>
+      </div>
+      {data.recent.length > 0 && (
+        <Card className="flush" title="Recent AI charges">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Merchant</th>
+                  <th>App</th>
+                  <th>Who</th>
+                  <th>Paid with</th>
+                  <th className="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.recent.slice(0, 25).map((c) => (
+                  <tr key={c.id}>
+                    <td className="num">{c.day}</td>
+                    <td className="mono small">{c.merchant}</td>
+                    <td>{c.app_name}</td>
+                    <td className="small">{c.employee_name || c.employee || <span className="muted">unknown</span>}</td>
+                    <td className="small">
+                      {paidWith(c.paid_with)}
+                      <div className="muted small">{c.report ? `${c.source} · ${c.report}` : c.source}</div>
+                    </td>
+                    <td className="num">{c.currency === "USD" ? usd(c.amount) : `${c.amount.toLocaleString()} ${c.currency}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
+
 const KIND_HINT: Record<UsageKind, string> = {
   openai: "Reads every API key's tokens and the billed cost from OpenAI's organisation usage and costs reports. Needs an organisation admin key (sk-admin-…).",
   anthropic: "Reads every API key's tokens and the billed cost from Anthropic's usage and cost reports. Needs an Admin API key (sk-ant-admin…).",
   otlp: "Another AI gateway or app (Kong, Azure APIM, Portkey, an agent framework) sends OpenTelemetry GenAI spans to Posterra. Posterra keeps the counts, never the prompts.",
   csv: "Upload a usage or billing export from any gateway or cloud: a date column, plus any of model, provider, user or app, tokens, requests and cost.",
+  concur:
+    "Reads expense reports and their lines through SAP Concur's API and keeps the ones paid to AI vendors. Needs an app with the Web Services Admin role, the EXPRPT scope and a company refresh token.",
+  ramp: "Reads card transactions through Ramp's developer API and keeps the ones paid to AI vendors. Needs a client ID and secret with transactions:read and users:read.",
+  brex: "Reads card transactions through Brex's API and keeps the ones paid to AI vendors. Needs a user token with card transactions, cards and users read access.",
+  expenses_csv:
+    "Upload a card statement or expense export from any system (Expensify, Navan, Amex, your bank): date, merchant or description, amount, and the employee's email or name. Only AI vendors' lines are kept.",
+};
+
+// What each expense system signs in with
+const EXPENSE_FIELDS: Partial<
+  Record<
+    UsageKind,
+    {
+      key: "client_id" | "client_secret" | "refresh_token" | "admin_key";
+      label: string;
+      secret: boolean;
+    }[]
+  >
+> = {
+  concur: [
+    { key: "client_id", label: "Client ID", secret: false },
+    { key: "client_secret", label: "Client secret", secret: true },
+    { key: "refresh_token", label: "Company refresh token", secret: true },
+  ],
+  ramp: [
+    { key: "client_id", label: "Client ID", secret: false },
+    { key: "client_secret", label: "Client secret", secret: true },
+  ],
+  brex: [{ key: "admin_key", label: "User token", secret: true }],
 };
 
 function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string>; onClose: () => void; onDone: (s: UsageSource) => void }) {
@@ -360,7 +574,12 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
   const [includesLoom, setIncludesLoom] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [creds, setCreds] = useState<Record<string, string>>({});
+  const [baseUrl, setBaseUrl] = useState("");
   const pulls = kind === "openai" || kind === "anthropic";
+  const fields = EXPENSE_FIELDS[kind] ?? [];
+  const expense = kind === "expenses_csv" || fields.length > 0;
+  const ready = pulls ? !!key : fields.every((f) => creds[f.key]);
   const save = async () => {
     setBusy(true);
     setError("");
@@ -368,9 +587,13 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
       const s = await api.post<UsageSource>("/api/usage/sources", {
         kind,
         name: name || kinds[kind],
-        admin_key: pulls ? key : "",
-        provider: pulls ? "" : provider,
+        admin_key: pulls ? key : (creds.admin_key ?? ""),
+        provider: pulls || expense ? "" : provider,
         includes_loom: pulls && includesLoom,
+        client_id: creds.client_id ?? "",
+        client_secret: creds.client_secret ?? "",
+        refresh_token: creds.refresh_token ?? "",
+        base_url: kind === "concur" ? baseUrl : "",
       });
       onDone(s);
     } catch (e) {
@@ -380,19 +603,19 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
   };
   return (
     <Modal
-      title="Add a usage source"
+      title="Add a source"
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy || (pulls && !key)} onClick={save}>
-            {busy ? "Adding…" : pulls ? "Add and sync" : "Add"}
+          <Button variant="primary" disabled={busy || !ready} onClick={save}>
+            {busy ? "Adding…" : pulls || fields.length ? "Add and sync" : "Add"}
           </Button>
         </>
       }
     >
       <Alert>{error}</Alert>
-      <Field label="Where the usage comes from" hint={KIND_HINT[kind]}>
+      <Field label="Where the usage or spend comes from" hint={KIND_HINT[kind]}>
         <select value={kind} onChange={(e) => setKind(e.target.value as UsageKind)}>
           {(Object.keys(kinds) as UsageKind[]).map((k) => (
             <option key={k} value={k}>
@@ -414,7 +637,28 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
             This organisation also holds the key Posterra's gateway uses (Posterra takes its own traffic back out, so nothing is counted twice)
           </label>
         </>
-      ) : (
+      ) : fields.length ? (
+        <>
+          {fields.map((f) => (
+            <Field key={f.key} label={f.label} hint={f.secret ? "Stored encrypted. Posterra only reads." : undefined}>
+              <input
+                type={f.secret ? "password" : "text"}
+                autoComplete="off"
+                value={creds[f.key] ?? ""}
+                onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })}
+              />
+            </Field>
+          ))}
+          {kind === "concur" && (
+            <Field
+              label="API address"
+              hint="Leave empty for the US data centre (us.api.concursolutions.com). Concur moves to your company's own address after sign-in."
+            >
+              <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://us.api.concursolutions.com" />
+            </Field>
+          )}
+        </>
+      ) : expense ? null : (
         <Field label="Provider, when the data doesn't say" hint="For example azure, openai, aws.bedrock. Leave empty if each span or row names it.">
           <input value={provider} onChange={(e) => setProvider(e.target.value)} />
         </Field>
@@ -443,6 +687,8 @@ function EditSource({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pulls = source.kind === "openai" || source.kind === "anthropic";
+  const fields = EXPENSE_FIELDS[source.kind] ?? [];
+  const [creds, setCreds] = useState<Record<string, string>>({});
 
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
@@ -456,7 +702,13 @@ function EditSource({
   };
   const save = () =>
     run(async () => {
-      await api.patch(`/api/usage/sources/${source.id}`, { name, enabled, includes_loom: includesLoom, ...(key ? { admin_key: key } : {}) });
+      await api.patch(`/api/usage/sources/${source.id}`, {
+        name,
+        enabled,
+        includes_loom: includesLoom,
+        ...(key ? { admin_key: key } : {}),
+        ...Object.fromEntries(Object.entries(creds).filter(([, v]) => v)),
+      });
       if (content) {
         const r = await api.post<UsageSource>(`/api/usage/sources/${source.id}/import`, { content });
         return `${source.name}: ${r.last_message}`;
@@ -478,9 +730,9 @@ function EditSource({
             <Button
               variant="danger"
               disabled={busy}
-              onClick={() => run(async () => (await api.del(`/api/usage/sources/${source.id}`), `${source.name} and its usage were removed.`))}
+              onClick={() => run(async () => (await api.del(`/api/usage/sources/${source.id}`), `${source.name} and what it brought in were removed.`))}
             >
-              Remove source and its usage
+              {source.category === "expenses" ? "Remove source and its charges" : "Remove source and its usage"}
             </Button>
           ) : (
             <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
@@ -502,8 +754,26 @@ function EditSource({
       </Field>
       <label className="checks small" style={{ flexWrap: "nowrap", alignItems: "center" }}>
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        Count this source's usage
+        {source.category === "expenses" ? "Count this source's AI charges" : "Count this source's usage"}
       </label>
+      {fields.length > 0 && (
+        <>
+          {fields.map((f) => (
+            <Field
+              key={f.key}
+              label={`New ${f.label.toLowerCase()}`}
+              hint={f.key === "client_id" ? `Now ${source.client_id || "not set"}.` : "Leave empty to keep the one saved."}
+            >
+              <input
+                type={f.secret ? "password" : "text"}
+                autoComplete="off"
+                value={creds[f.key] ?? ""}
+                onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })}
+              />
+            </Field>
+          ))}
+        </>
+      )}
       {pulls && (
         <>
           <Field label="New admin key" hint={source.secret_hint ? `Current key ends ${source.secret_hint}. Leave empty to keep it.` : undefined}>
@@ -532,6 +802,14 @@ function EditSource({
           </Button>
           <p className="muted small">A new token stops the old one at once.</p>
         </>
+      )}
+      {source.kind === "expenses_csv" && (
+        <Field
+          label="Import a card statement or expense export"
+          hint="CSV with a header row: date, merchant or description, amount, and the employee's email or name. Importing the same file again doesn't add it twice."
+        >
+          <input type="file" accept=".csv,.tsv,.txt,text/csv" onChange={(e) => readFile(e.target.files?.[0])} />
+        </Field>
       )}
       {source.kind === "csv" && (
         <Field label="Import a usage export" hint="CSV with a header row. Comma, semicolon or tab separated. Rows add to what's already here.">

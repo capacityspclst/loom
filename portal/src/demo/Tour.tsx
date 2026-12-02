@@ -28,7 +28,7 @@ export const TOUR: Step[] = [
     page: "usage",
     stage: "1 · Find it",
     title: "AI usage: spend that never went through Posterra",
-    body: "Posterra pulls Acme's OpenAI and Anthropic organisation bills and compares them with its own records. About 4 in every 10 dollars still goes straight to the vendors, mostly OpenAI. That is the spend to move over next.",
+    body: "Posterra pulls Acme's OpenAI and Anthropic organisation bills and reads Concur and Ramp for AI charged to cards and expense reports. Scroll down to see who is paying for ChatGPT, Claude and Cursor themselves, and whether they use Posterra yet. That is the spend to move over next.",
   },
   {
     page: "my-ai",

@@ -7,7 +7,10 @@ Admins add *sources* of usage outside the Posterra gateway:
   outside Posterra;
 - **otlp**: another gateway or app sends OpenTelemetry GenAI spans to
   /ingest/usage/<source>/v1/traces with the source's ingest token;
-- **csv**: usage exports from any other gateway or billing console.
+- **csv**: usage exports from any other gateway or billing console;
+- **concur / ramp / brex / expenses_csv**: card transactions and expense lines
+  charged to AI vendors (ChatGPT, Claude, Cursor and the rest), read from the
+  expense or card system or imported from any statement (loom_platform/expenses).
 
 The overview compares them with Posterra's own record of gateway calls and shows
 the share of AI use and spend that goes through Posterra.
@@ -18,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import re
 import secrets as pysecrets
@@ -34,7 +38,10 @@ from .. import audit
 from ..auth import Principal, require_admin
 from ..config import Settings, get_settings
 from ..crypto import decrypt, encrypt
-from ..db import UsageRow, UsageSource, get_session, now, sessions
+from ..db import ExpenseCharge, UsageRow, UsageSource, get_session, now, sessions
+from ..expenses import csv_import as expense_csv
+from ..expenses import pull as expense_pull
+from ..expenses import store as expense_store
 from ..usage import csv_import, otlp, pull, store
 
 log = logging.getLogger("loom.usage")
@@ -45,14 +52,27 @@ KINDS = {
     "anthropic": "Anthropic organisation",
     "otlp": "OpenTelemetry (another gateway or app)",
     "csv": "Usage export (CSV)",
+    "concur": "SAP Concur",
+    "ramp": "Ramp",
+    "brex": "Brex",
+    "expenses_csv": "Card or expense export (CSV)",
 }
 PULL_KINDS = ("openai", "anthropic")
+EXPENSE_PULL_KINDS = ("concur", "ramp", "brex")
+EXPENSE_KINDS = (*EXPENSE_PULL_KINDS, "expenses_csv")
+# What each expense system needs to sign in
+EXPENSE_SECRETS = {
+    "concur": ("client_id", "client_secret", "refresh_token"),
+    "ramp": ("client_id", "client_secret"),
+    "brex": ("token",),
+}
+EXPENSE_SYNC_SECONDS = 6 * 3600
 MAX_INGEST_BYTES = 10 * 1024 * 1024
 SYNC_EVERY_SECONDS = 3600
 
 
 class SourceIn(BaseModel):
-    kind: str = Field(pattern="^(openai|anthropic|otlp|csv)$")
+    kind: str = Field(pattern="^(openai|anthropic|otlp|csv|concur|ramp|brex|expenses_csv)$")
     name: str = Field(min_length=1, max_length=200)
     admin_key: str = Field(default="", max_length=500)
     base_url: str = Field(default="", max_length=500)
@@ -60,6 +80,10 @@ class SourceIn(BaseModel):
     provider: str = Field(default="", max_length=100)
     # This organisation also holds the key Posterra's gateway uses (pull sources)
     includes_loom: bool = False
+    # Expense systems: what they sign in with (brex takes admin_key as its token)
+    client_id: str = Field(default="", max_length=500)
+    client_secret: str = Field(default="", max_length=500)
+    refresh_token: str = Field(default="", max_length=4000)
 
 
 class SourcePatch(BaseModel):
@@ -69,6 +93,9 @@ class SourcePatch(BaseModel):
     base_url: str | None = Field(default=None, max_length=500)
     provider: str | None = Field(default=None, max_length=100)
     includes_loom: bool | None = None
+    client_id: str | None = Field(default=None, max_length=500)
+    client_secret: str | None = Field(default=None, max_length=500)
+    refresh_token: str | None = Field(default=None, max_length=4000)
 
 
 class SyncIn(BaseModel):
@@ -98,6 +125,8 @@ def _out(s: UsageSource, settings: Settings) -> dict[str, Any]:
         "name": s.name,
         "kind": s.kind,
         "kind_name": KINDS.get(s.kind, s.kind),
+        "category": "expenses" if s.kind in EXPENSE_KINDS else "usage",
+        "client_id": cfg.get("client_id", ""),
         "enabled": s.enabled,
         "provider": cfg.get("provider", ""),
         "base_url": cfg.get("base_url", ""),
@@ -119,6 +148,26 @@ async def _source(session: AsyncSession, source_id: str) -> UsageSource:
     return s
 
 
+def _expense_secret(kind: str, given: dict[str, str], old: dict[str, str] | None = None) -> dict[str, str]:
+    """The credentials an expense system signs in with: what's given, over what was saved."""
+    secret = {**(old or {}), **{k: v.strip() for k, v in given.items() if v and v.strip()}}
+    missing = [k.replace("_", " ") for k in EXPENSE_SECRETS[kind] if not secret.get(k)]
+    if missing:
+        raise HTTPException(400, f"Add the {', '.join(missing)} for {KINDS[kind]}.")
+    return secret
+
+
+def _read_secret(settings: Settings, s: UsageSource) -> dict[str, str]:
+    if not s.secret_encrypted:
+        return {}
+    raw = decrypt(settings.encryption_key, s.secret_encrypted)
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def _new_token() -> str:
     return "loom_ingest_" + pysecrets.token_urlsafe(32)
 
@@ -136,8 +185,17 @@ async def overview(
     _: Principal = Depends(require_admin),
 ) -> dict[str, Any]:
     data = await store.overview(session, days)
+    expenses = await expense_store.overview(session, data["period"]["from"])
+    totals = data["totals"]
+    totals["expenses"] = {"charges": expenses["charges"], "cost_usd": expenses["cost_usd"]}
+    # AI paid for on cards and expense reports is spend outside Posterra too.
+    loom_cost = totals["loom"]["cost_usd"]
+    outside = totals["outside"]["cost_usd"] + expenses["cost_usd"]
+    totals["share_through_loom"]["by_cost"] = (
+        round(loom_cost / (loom_cost + outside), 4) if loom_cost + outside else None
+    )
     sources = (await session.scalars(select(UsageSource).order_by(UsageSource.name))).all()
-    return {**data, "sources": [_out(s, settings) for s in sources], "kinds": KINDS}
+    return {**data, "expenses": expenses, "sources": [_out(s, settings) for s in sources], "kinds": KINDS}
 
 
 # ------------------------------------------------------------------ sources
@@ -173,6 +231,19 @@ async def create_source(
     if body.kind == "otlp":
         token = _new_token()
         s.token_sha256, s.secret_hint = _sha(token), _hint(token)
+    if body.kind in EXPENSE_PULL_KINDS:
+        secret = _expense_secret(
+            body.kind,
+            {
+                "client_id": body.client_id,
+                "client_secret": body.client_secret,
+                "refresh_token": body.refresh_token,
+                "token": body.admin_key,
+            },
+        )
+        s.config = {**s.config, "client_id": secret.get("client_id", "")}
+        s.secret_encrypted = encrypt(settings.encryption_key, json.dumps(secret))
+        s.secret_hint = _hint(secret.get("client_secret") or secret.get("token", ""))
     session.add(s)
     await session.commit()
     await audit.record(who.username, "usage.source.create", sid, {"kind": body.kind, "name": s.name})
@@ -206,10 +277,23 @@ async def update_source(
     if body.admin_key and s.kind in PULL_KINDS:
         s.secret_encrypted = encrypt(settings.encryption_key, body.admin_key.strip())
         s.secret_hint = _hint(body.admin_key.strip())
+    given = {
+        "client_id": body.client_id or "",
+        "client_secret": body.client_secret or "",
+        "refresh_token": body.refresh_token or "",
+        "token": body.admin_key or "",
+    }
+    if s.kind in EXPENSE_PULL_KINDS and any(given.values()):
+        secret = _expense_secret(s.kind, given, _read_secret(settings, s))
+        cfg["client_id"] = secret.get("client_id", "")
+        s.secret_encrypted = encrypt(settings.encryption_key, json.dumps(secret))
+        s.secret_hint = _hint(secret.get("client_secret") or secret.get("token", ""))
+    s.config = cfg
     await session.commit()
-    changed = [f for f, v in body.model_dump().items() if v is not None and f != "admin_key"]
+    secrets_ = ("admin_key", "client_secret", "refresh_token")
+    changed = [f for f, v in body.model_dump().items() if v is not None and f not in secrets_]
     await audit.record(
-        who.username, "usage.source.update", source_id, {"changed": changed + (["admin_key"] if body.admin_key else [])}
+        who.username, "usage.source.update", source_id, {"changed": changed + [f for f in secrets_ if getattr(body, f)]}
     )
     return _out(s, settings)
 
@@ -220,6 +304,7 @@ async def delete_source(
 ) -> dict[str, Any]:
     s = await _source(session, source_id)
     await session.execute(delete(UsageRow).where(UsageRow.source_id == source_id))
+    await session.execute(delete(ExpenseCharge).where(ExpenseCharge.source_id == source_id))
     await session.delete(s)
     await session.commit()
     await audit.record(who.username, "usage.source.delete", source_id, {"kind": s.kind})
@@ -243,7 +328,28 @@ async def rotate_token(
     return {**_out(s, settings), "ingest_token": token}
 
 
+async def sync_expenses(session: AsyncSession, s: UsageSource, settings: Settings, days: int) -> tuple[bool, str]:
+    try:
+        res = await expense_pull.pull(s.kind, _read_secret(settings, s), days, (s.config or {}).get("base_url", ""))
+        if res.new_secret:
+            s.secret_encrypted = encrypt(settings.encryption_key, json.dumps(res.new_secret))
+        # Concur is read by report changes, not by date: keep what a shorter read didn't return.
+        window = "" if s.kind == "concur" else store.first_day(days)
+        kept = await expense_store.save(session, s, res.charges, window)
+        ok, msg = True, f"Read {res.scanned} lines from the last {days} days; {kept} were AI vendors."
+    except expense_pull.PullError as exc:
+        ok, msg = False, str(exc)
+    except Exception as exc:  # noqa: BLE001
+        ok, msg = False, f"Unexpected error: {exc.__class__.__name__}"
+        log.warning("expense sync of %s failed: %s", s.id, exc)
+    s.last_sync_at, s.last_outcome, s.last_message = now(), "ok" if ok else "failed", msg
+    await session.commit()
+    return ok, msg
+
+
 async def sync_source(session: AsyncSession, s: UsageSource, settings: Settings, days: int) -> tuple[bool, str]:
+    if s.kind in EXPENSE_PULL_KINDS:
+        return await sync_expenses(session, s, settings, days)
     try:
         key = decrypt(settings.encryption_key, s.secret_encrypted) if s.secret_encrypted else ""
         rows = await pull.pull(s.kind, key, days, (s.config or {}).get("base_url", ""))
@@ -268,8 +374,10 @@ async def sync(
     who: Principal = Depends(require_admin),
 ) -> dict[str, Any]:
     s = await _source(session, source_id)
-    if s.kind not in PULL_KINDS:
-        raise HTTPException(400, "Only provider organisations are read on demand. Other sources send or import usage.")
+    if s.kind not in PULL_KINDS + EXPENSE_PULL_KINDS:
+        raise HTTPException(
+            400, "Only provider organisations and expense systems are read on demand. Other sources send or import."
+        )
     ok, msg = await sync_source(session, s, settings, body.days)
     await audit.record(
         who.username, "usage.source.sync", source_id, {"days": body.days, "message": msg}, "ok" if ok else "failed"
@@ -288,6 +396,17 @@ async def import_rows(
     who: Principal = Depends(require_admin),
 ) -> dict[str, Any]:
     s = await _source(session, source_id)
+    if s.kind == "expenses_csv":
+        try:
+            charges, lines = expense_csv.parse(body.content)
+        except expense_csv.ImportError_ as exc:
+            raise HTTPException(400, str(exc)) from exc
+        kept = await expense_store.save(session, s, charges)
+        s.last_sync_at, s.last_outcome = now(), "ok"
+        s.last_message = f"Imported {lines} lines; {kept} were AI vendors."
+        await session.commit()
+        await audit.record(who.username, "usage.source.import", source_id, {"lines": lines, "ai_charges": kept})
+        return _out(s, settings)
     if s.kind != "csv":
         raise HTTPException(400, "Import usage exports into a CSV source.")
     try:
@@ -349,16 +468,22 @@ async def sync_loop() -> None:
             async with sessions()() as session:
                 due = (
                     await session.scalars(
-                        select(UsageSource).where(UsageSource.enabled.is_(True), UsageSource.kind.in_(PULL_KINDS))
+                        select(UsageSource).where(
+                            UsageSource.enabled.is_(True), UsageSource.kind.in_(PULL_KINDS + EXPENSE_PULL_KINDS)
+                        )
                     )
                 ).all()
                 for s in due:
                     last = s.last_sync_at
                     if last is not None and last.tzinfo is None:
                         last = last.replace(tzinfo=now().tzinfo)
-                    if last is not None and (now() - last).total_seconds() < SYNC_EVERY_SECONDS:
+                    expense = s.kind in EXPENSE_PULL_KINDS
+                    every = EXPENSE_SYNC_SECONDS if expense else SYNC_EVERY_SECONDS
+                    if last is not None and (now() - last).total_seconds() < every:
                         continue
-                    ok, msg = await sync_source(session, s, settings, 3 if s.last_outcome == "ok" else 30)
+                    # Expenses arrive late (reports are filed weeks after the charge): read 30 days, 90 the first time.
+                    days = (30 if s.last_outcome == "ok" else 90) if expense else (3 if s.last_outcome == "ok" else 30)
+                    ok, msg = await sync_source(session, s, settings, days)
                     if not ok:
                         log.warning("usage source %s: %s", s.id, msg)
         except Exception as exc:  # noqa: BLE001
