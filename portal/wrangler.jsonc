@@ -1,0 +1,12 @@
+// The public demo (docs/public-demo.md) as a Cloudflare Worker with static
+// assets: `npm run build:demo`, then `npx wrangler deploy` from portal/.
+// The name must match the Worker's name in the Cloudflare dashboard.
+{
+  "name": "posterra-demo",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist-demo",
+    // Serve index.html for page addresses such as /gateway
+    "not_found_handling": "single-page-application"
+  }
+}
