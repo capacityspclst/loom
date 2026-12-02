@@ -575,13 +575,17 @@ export interface EstateStep {
 }
 
 // ---------------------------------------------------------------- AI usage
-export type UsageKind = "openai" | "anthropic" | "otlp" | "csv";
+export type UsageKind = "openai" | "anthropic" | "otlp" | "csv" | "concur" | "ramp" | "brex" | "expenses_csv";
+export const EXPENSE_PULL_KINDS: UsageKind[] = ["concur", "ramp", "brex"];
 
 export interface UsageSource {
   id: string;
   name: string;
   kind: UsageKind;
   kind_name: string;
+  // usage: model use (tokens and cost); expenses: AI charges on cards and expense reports
+  category: "usage" | "expenses";
+  client_id: string;
   enabled: boolean;
   provider: string;
   base_url: string;
@@ -611,6 +615,7 @@ export interface UsageOverview {
   totals: {
     loom: UsageAmount;
     outside: UsageAmount;
+    expenses: { charges: number; cost_usd: number };
     share_through_loom: { by_cost: number | null; by_tokens: number | null };
   };
   daily: UsageDay[];
@@ -619,8 +624,38 @@ export interface UsageOverview {
   top_models: { provider: string; model: string; tokens: number; requests: number; cost_usd: number }[];
   top_principals: { source: string; provider: string; principal: string; tokens: number; requests: number; cost_usd: number }[];
   overlap_providers: string[];
+  expenses: ExpenseOverview;
   sources: UsageSource[];
   kinds: Record<UsageKind, string>;
+}
+
+export interface ExpenseCharge {
+  id: number;
+  day: string;
+  merchant: string;
+  amount: number;
+  currency: string;
+  employee: string;
+  employee_name: string;
+  // card | expense (on an expense report) | "" (not known)
+  paid_with: string;
+  app_id: string;
+  app_name: string;
+  source: string;
+  report: string;
+}
+
+export interface ExpenseOverview {
+  charges: number;
+  cost_usd: number;
+  people: number;
+  unassigned: number;
+  other_currencies: Record<string, number>;
+  by_vendor: { app_id: string; name: string; vendor: string; provider: string; charges: number; people: number; cost_usd: number }[];
+  by_person: { employee: string; name: string; charges: number; cost_usd: number; apps: string[]; uses_posterra: boolean }[];
+  by_source: { id: string; charges: number; cost_usd: number }[];
+  by_day: { day: string; cost_usd: number }[];
+  recent: ExpenseCharge[];
 }
 
 // ---------------------------------------------------------------- AI ledger

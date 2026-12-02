@@ -562,6 +562,34 @@ class UsageRow(Base):
     cost_known: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class ExpenseCharge(Base):
+    """A card transaction or expense line charged to an AI vendor, read from the
+    expense or card system (only AI vendors' lines are kept)."""
+
+    __tablename__ = "expense_charges"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(String(60), index=True)
+    # The system's own id for the line, or a hash of the row for CSV imports
+    external_id: Mapped[str] = mapped_column(String(200), index=True)
+    # YYYY-MM-DD, the transaction date
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    merchant: Mapped[str] = mapped_column(String(300), default="")
+    description: Mapped[str] = mapped_column(String(500), default="")
+    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    # Who paid: an email or sign-in name where the system gives one, else a name
+    employee: Mapped[str] = mapped_column(String(300), default="", index=True)
+    employee_name: Mapped[str] = mapped_column(String(200), default="")
+    # card | reimbursed (paid personally and claimed) | "" (unknown)
+    paid_with: Mapped[str] = mapped_column(String(20), default="")
+    # The AI estate app (catalog id) and the model provider, when there is one
+    app_id: Mapped[str] = mapped_column(String(100), default="", index=True)
+    provider: Mapped[str] = mapped_column(String(100), default="")
+    # Expense report name or id, if the line is on one
+    report: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class CostCentre(Base):
     """Who pays for AI use: a cost centre or department in the company's books."""
 

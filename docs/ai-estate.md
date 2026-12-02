@@ -9,6 +9,7 @@ The **AI estate** page in the Posterra Admin Console lists every AI app people i
 | **Entra ID enterprise apps** | Apps in the tenant whose names match the AI catalog, or look like AI ("Acme Notetaker AI") | `Application.Read.All` |
 | **Entra ID consent grants** | Who let each AI app act for them, and which scopes (for example `Mail.Read`, `Calendars.Read`), including admin consent for everyone | `DelegatedPermissionGrant.Read.All` |
 | **Entra ID sign-ins** | Who signed in to each AI app in the last 1, 7 or 30 days, and how often | `AuditLog.Read.All` and Entra ID P1 or P2 |
+| **Corporate cards and expense reports** | People who paid an AI vendor (ChatGPT, Claude, Cursor, ...) on a card or an expense report, from SAP Concur, Ramp, Brex or a statement import on the AI usage page ([details](ai-usage.md#ai-on-corporate-cards-and-expense-reports)) | An expense source on AI usage |
 | **Proxy, firewall or DNS logs** | Visits to known AI domains (chatgpt.com, api.openai.com, otter.ai, ...) per person, with bytes sent | An export you upload |
 
 The scan uses an existing **Microsoft Entra ID** connection and runs in the Connector Hub, like every other call to a business system. If a permission is missing, that part is skipped and the scan says which permission to add. Only AI apps are kept: everything else in the tenant or the log is dropped as it is read.

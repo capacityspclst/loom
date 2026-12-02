@@ -46,6 +46,51 @@ const usage = { period: { days: 30, from: day(30) }, totals: { loom: { requests:
   overlap_providers: ['openai'], sources: [{ id: 'oa', name: 'OpenAI org', kind: 'openai', kind_name: 'OpenAI', enabled: true, provider: 'openai', base_url: '', includes_loom: true, secret_set: true, secret_hint: 'sk-…9f', ingest_url: '', last_sync_at: iso(0.05), last_outcome: 'ok', last_message: '', created_by: 'admin' }],
   kinds: { openai: 'OpenAI', anthropic: 'Anthropic', otlp: 'OpenTelemetry', csv: 'CSV' } };
 
+// AI paid for on corporate cards and expense reports (Concur and Ramp in the demo)
+const charge = (id, ago, merchant, amount, employee, employee_name, app_id, app_name, paid_with, source, report = "") => ({ id, day: day(ago), merchant, amount, currency: "USD", employee, employee_name, paid_with, app_id, app_name, source, report });
+const charges = [
+  charge(1, 1, "OPENAI *CHATGPT SUBSCR", 20, "priya.shah@acme.example", "Priya Shah", "chatgpt", "ChatGPT", "card", "Ramp"),
+  charge(2, 2, "CURSOR USAGE", 212.4, "marco.diaz@acme.example", "Marco Diaz", "cursor", "Cursor", "card", "Ramp"),
+  charge(3, 3, "OPENAI", 486.12, "jordan.kim@acme.example", "Jordan Kim", "openai-api", "OpenAI API", "expense", "SAP Concur", "Q4 pilot costs"),
+  charge(4, 4, "ANTHROPIC CLAUDE.AI", 100, "dana.lee@acme.example", "Dana Lee", "claude", "Claude", "card", "Ramp"),
+  charge(5, 6, "OTTER.AI", 16.99, "chris.ng@acme.example", "Chris Ng", "otter", "Otter.ai", "expense", "SAP Concur", "November expenses"),
+  charge(6, 7, "PERPLEXITY.AI", 20, "priya.shah@acme.example", "Priya Shah", "perplexity", "Perplexity", "card", "Ramp"),
+  charge(7, 9, "ANTHROPIC", 318.5, "jordan.kim@acme.example", "Jordan Kim", "anthropic-api", "Anthropic API", "expense", "SAP Concur", "Q4 pilot costs"),
+  charge(8, 11, "MIDJOURNEY INC.", 60, "alex.wong@acme.example", "Alex Wong", "midjourney", "Midjourney", "card", "Ramp"),
+  charge(9, 12, "OPENAI *CHATGPT SUBSCR", 200, "sam.rivera@acme.example", "Sam Rivera", "chatgpt", "ChatGPT", "card", "Ramp"),
+  charge(10, 14, "CURSOR, AI POWERED IDE", 40, "casey.okafor@acme.example", "Casey Okafor", "cursor", "Cursor", "card", "Ramp"),
+  charge(11, 16, "GAMMA.APP", 18, "alex.wong@acme.example", "Alex Wong", "gamma", "Gamma", "expense", "SAP Concur", "November expenses"),
+  charge(12, 19, "OPENAI *CHATGPT SUBSCR", 20, "chris.ng@acme.example", "Chris Ng", "chatgpt", "ChatGPT", "expense", "SAP Concur", "November expenses"),
+  charge(13, 22, "FIREFLIES.AI", 19, "dana.lee@acme.example", "Dana Lee", "fireflies", "Fireflies.ai", "card", "Ramp"),
+  charge(14, 25, "ELEVENLABS.IO", 99, "alex.wong@acme.example", "Alex Wong", "elevenlabs", "ElevenLabs", "card", "Ramp"),
+  charge(15, 27, "CURSOR USAGE", 188.2, "marco.diaz@acme.example", "Marco Diaz", "cursor", "Cursor", "card", "Ramp"),
+  charge(16, 40, "OPENAI", 512.8, "jordan.kim@acme.example", "Jordan Kim", "openai-api", "OpenAI API", "expense", "SAP Concur", "October pilot"),
+  charge(17, 55, "ANTHROPIC CLAUDE.AI", 100, "dana.lee@acme.example", "Dana Lee", "claude", "Claude", "card", "Ramp"),
+  charge(18, 70, "CURSOR USAGE", 176, "marco.diaz@acme.example", "Marco Diaz", "cursor", "Cursor", "card", "Ramp"),
+];
+const onPosterra = new Set(["dana.lee@acme.example", "sam.rivera@acme.example", "casey.okafor@acme.example"]);
+function expensesFor(days) {
+  const rows = charges.filter((c) => c.day >= day(days));
+  const group = (key) => rows.reduce((m, c) => ((m[key(c)] = [...(m[key(c)] || []), c]), m), {});
+  const total = (cs) => +cs.reduce((a, c) => a + c.amount, 0).toFixed(2);
+  const vendors = Object.values(group((c) => c.app_id)).map((cs) => ({ app_id: cs[0].app_id, name: cs[0].app_name, vendor: "", provider: "", charges: cs.length, people: new Set(cs.map((c) => c.employee)).size, cost_usd: total(cs) }));
+  const people = Object.values(group((c) => c.employee)).map((cs) => ({ employee: cs[0].employee, name: cs[0].employee_name, charges: cs.length, cost_usd: total(cs), apps: [...new Set(cs.map((c) => c.app_name))].sort(), uses_posterra: onPosterra.has(cs[0].employee) }));
+  const sources = Object.values(group((c) => c.source)).map((cs) => ({ id: cs[0].source === "Ramp" ? "ramp" : "concur", charges: cs.length, cost_usd: total(cs) }));
+  return {
+    charges: rows.length, cost_usd: total(rows), people: people.length, unassigned: 0, other_currencies: {},
+    by_vendor: vendors.sort((a, b) => b.cost_usd - a.cost_usd), by_person: people.sort((a, b) => b.cost_usd - a.cost_usd), by_source: sources,
+    by_day: Object.values(group((c) => c.day)).map((cs) => ({ day: cs[0].day, cost_usd: total(cs) })).sort((a, b) => (a.day < b.day ? -1 : 1)),
+    recent: rows,
+  };
+}
+const expenseSource = (id, name, kind, kind_name, msg) => ({ id, name, kind, kind_name, category: "expenses", client_id: `${id}-posterra`, enabled: true, provider: "", base_url: "", includes_loom: false, secret_set: true, secret_hint: "…k2", ingest_url: "", last_sync_at: iso(0.2), last_outcome: "ok", last_message: msg, created_by: "admin" });
+usage.sources = [
+  ...usage.sources.map((s) => ({ ...s, category: "usage", client_id: "" })),
+  expenseSource("concur", "SAP Concur", "concur", "SAP Concur", "Read 1,284 lines from the last 30 days; 7 were AI vendors."),
+  expenseSource("ramp", "Ramp", "ramp", "Ramp", "Read 3,906 lines from the last 30 days; 11 were AI vendors."),
+];
+usage.kinds = { ...usage.kinds, concur: "SAP Concur", ramp: "Ramp", brex: "Brex", expenses_csv: "Card or expense export (CSV)" };
+
 const myDays = Array.from({ length: 30 }, (_, i) => ({ day: day(29 - i), calls: Math.round(wave(i, 18, 6)), spend_usd: wave(i, 1.1, 0.4) / 1 }));
 const myai = { username: 'admin', days: 30, usage: { calls: 512, spend_usd: 31.4, tokens: 1840000, by_day: myDays, by_model: [{ alias: 'agent-default', provider: 'anthropic', calls: 401, spend_usd: 29.9 }, { alias: 'agent-local', provider: '', calls: 111, spend_usd: 1.5 }], by_app: [{ name: 'Help desk triage', kind: 'agent', calls: 300, spend_usd: 20.1 }, { name: "Alex's laptop", kind: 'key', calls: 212, spend_usd: 11.3 }] },
   keys: [{ name: "Alex's laptop", hint: 'sk-…a1f9', status: 'active', models: ['agent-default', 'agent-local'], budget_usd: 50, budget_duration: '30d', spent_30d_usd: 11.3, expires_at: null }], policies: [{ name: 'Block secrets', description: 'Blocks API keys and passwords in prompts and connector arguments.', mode: 'enforce', points: ['gateway', 'connector'] }],
@@ -53,7 +98,7 @@ const myai = { username: 'admin', days: 30, usage: { calls: 512, spend_usd: 31.4
 
 const app = (id, name, vendor, cat, status, score, people, o = {}) => ({ id, name, vendor, category: cat, category_name: cat, status, owner: '', notes: '', decided_by: '', decided_at: null, first_seen: iso(60), last_seen: iso(1), people, events: people * 41, bytes: people * 2e6, sources: ['entra', 'proxy'], entra_apps: [], scopes: [], org_consent: false, onboard: 'gateway', setup: '', note: '', domains: [], key_id: '', risk: { score, level: score > 60 ? 'high' : score > 30 ? 'medium' : 'low', reasons: ['Sends company data to a third party'] }, ...o });
 const estate = { summary: { apps: 9, people: 214, undecided_high_risk: 2, onboardable: 3, by_status: { discovered: 4, sanctioned: 2, onboarded: 1, blocked: 1, ignored: 1 } },
-  apps: [app('chatgpt', 'ChatGPT', 'OpenAI', 'Chat assistant', 'sanctioned', 35, 120), app('claude', 'Claude', 'Anthropic', 'Chat assistant', 'onboarded', 20, 60), app('otter', 'Otter.ai', 'Otter', 'Meeting notes', 'blocked', 80, 14), app('perplexity', 'Perplexity', 'Perplexity', 'Search', 'discovered', 65, 31), app('cursor', 'Cursor', 'Anysphere', 'Coding', 'discovered', 55, 22), app('gamma', 'Gamma', 'Gamma', 'Slides', 'discovered', 70, 9), app('fireflies', 'Fireflies', 'Fireflies', 'Meeting notes', 'discovered', 40, 6), app('copilot', 'Microsoft 365 Copilot', 'Microsoft', 'Assistant', 'sanctioned', 15, 90), app('jasper', 'Jasper', 'Jasper', 'Writing', 'ignored', 30, 2)],
+  apps: [app('chatgpt', 'ChatGPT', 'OpenAI', 'Chat assistant', 'sanctioned', 35, 120, { sources: ['entra', 'proxy', 'expense'] }), app('claude', 'Claude', 'Anthropic', 'Chat assistant', 'onboarded', 20, 60), app('otter', 'Otter.ai', 'Otter', 'Meeting notes', 'blocked', 80, 14), app('perplexity', 'Perplexity', 'Perplexity', 'Search', 'discovered', 65, 31), app('cursor', 'Cursor', 'Anysphere', 'Coding', 'discovered', 55, 22, { sources: ['entra', 'expense'] }), app('gamma', 'Gamma', 'Gamma', 'Slides', 'discovered', 70, 9), app('fireflies', 'Fireflies', 'Fireflies', 'Meeting notes', 'discovered', 40, 6), app('copilot', 'Microsoft 365 Copilot', 'Microsoft', 'Assistant', 'sanctioned', 15, 90), app('jasper', 'Jasper', 'Jasper', 'Writing', 'ignored', 30, 2)],
   scans: [{ id: 's1', kind: 'entra', source: 'Entra ID', started_at: iso(0.3), finished_at: iso(0.29), outcome: 'ok', message: '', steps: [], apps_found: 9, new_apps: 1, by: 'admin' }], entra_connections: [{ id: 'entra-id', name: 'Entra ID', enabled: true, can_block: true }] };
 
 const ledger = shift(ledgerJson);
@@ -109,14 +154,17 @@ function usageFor(days) {
   const sum = (k) => daily.reduce((a, d) => a + d[k], 0);
   const lt = sum("loom_tokens"), lc = sum("loom_cost_usd"), ot = sum("outside_tokens"), oc = sum("outside_cost_usd");
   const f = days / 30;
+  const ex = expensesFor(days);
   return {
     ...usage,
     period: { days, from: day(days) },
     totals: {
       loom: { requests: Math.round(lt / 2900), tokens: lt, cost_usd: +lc.toFixed(2) },
       outside: { requests: Math.round(ot / 3400), tokens: ot, cost_usd: +oc.toFixed(2) },
-      share_through_loom: { by_cost: lc / (lc + oc), by_tokens: lt / (lt + ot) },
+      expenses: { charges: ex.charges, cost_usd: ex.cost_usd },
+      share_through_loom: { by_cost: lc / (lc + oc + ex.cost_usd), by_tokens: lt / (lt + ot) },
     },
+    expenses: ex,
     daily,
     by_source: usage.by_source.map((s) => ({ ...s, requests: Math.round(s.requests * f), tokens: Math.round(s.tokens * f), cost_usd: +(s.cost_usd * f).toFixed(2) })),
     by_provider: usage.by_provider.map((p) => ({ ...p, loom_tokens: Math.round(p.loom_tokens * f), loom_cost_usd: +(p.loom_cost_usd * f).toFixed(2), outside_tokens: Math.round(p.outside_tokens * f), outside_cost_usd: +(p.outside_cost_usd * f).toFixed(2) })),
