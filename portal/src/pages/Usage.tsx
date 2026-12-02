@@ -1,9 +1,9 @@
 // AI usage: what people and apps spend on AI across every provider and
 // gateway, and how much of it already goes through Posterra.
 import { useState } from "react";
-import { api, type UsageKind, type UsageOverview, type UsageSource } from "../api";
+import { api, emptyUsageDay, type UsageKind, type UsageOverview, type UsageSource } from "../api";
 import { Alert, Badge, Button, Card, Copy, Empty, Field, Modal, PageHeader, tokens, useLoad, usd, when } from "../ui";
-import { AreaChart, BarList, Donut, SERIES, compact, money } from "../charts";
+import { AreaChart, BarList, Donut, SERIES, compact, fillDays, money } from "../charts";
 
 const PERIODS = [7, 30, 90];
 
@@ -97,10 +97,10 @@ export default function Usage() {
       {d && d.daily.length > 0 && (
         <div className="dash dash-2-1">
           <Card title={`Daily ${by === "cost" ? "spend" : "tokens"}`}>
-            {d.daily.length > 1 ? (
+            {d.period.days > 1 ? (
               <AreaChart
                 label={`Daily ${by === "cost" ? "spend" : "tokens"}, through Posterra and outside it`}
-                data={d.daily}
+                data={fillDays(d.daily, d.period.days, emptyUsageDay)}
                 x="day"
                 stacked
                 format={by === "cost" ? money : compact}

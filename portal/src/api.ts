@@ -587,6 +587,9 @@ export interface UsageAmount {
   cost_usd: number;
 }
 
+export type UsageDay = { day: string; loom_tokens: number; loom_cost_usd: number; outside_tokens: number; outside_cost_usd: number };
+export const emptyUsageDay = (day: string): UsageDay => ({ day, loom_tokens: 0, loom_cost_usd: 0, outside_tokens: 0, outside_cost_usd: 0 });
+
 export interface UsageOverview {
   period: { days: number; from: string };
   totals: {
@@ -594,7 +597,7 @@ export interface UsageOverview {
     outside: UsageAmount;
     share_through_loom: { by_cost: number | null; by_tokens: number | null };
   };
-  daily: { day: string; loom_tokens: number; loom_cost_usd: number; outside_tokens: number; outside_cost_usd: number }[];
+  daily: UsageDay[];
   by_source: (UsageAmount & { id: string; name: string; kind: UsageKind; cost_known: boolean; loom_removed?: { tokens: number; cost_usd: number } })[];
   by_provider: { provider: string; loom_tokens: number; loom_cost_usd: number; outside_tokens: number; outside_cost_usd: number }[];
   top_models: { provider: string; model: string; tokens: number; requests: number; cost_usd: number }[];

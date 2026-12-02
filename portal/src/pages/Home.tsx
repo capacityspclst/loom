@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import {
   api,
+  emptyUsageDay,
   type ComplianceOverview,
   type EstateOverview,
   type HealthData,
@@ -15,7 +16,7 @@ import {
 } from "../api";
 import type { PageId } from "../App";
 import { ICONS } from "../App";
-import { AreaChart, BarList, Donut, SegmentBar, OTHER, SERIES, STATUS, Stat, compact, money, pct, perDay } from "../charts";
+import { AreaChart, BarList, Donut, SegmentBar, OTHER, SERIES, STATUS, Stat, compact, fillDays, money, pct, perDay } from "../charts";
 import { Badge, Button, Card, Empty, useLoad } from "../ui";
 
 function greeting(name: string) {
@@ -45,8 +46,11 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
   const estate = useLoad(() => api.get<EstateOverview>("/api/estate"));
 
   const u = usage.data;
-  const spendSeries = useMemo(() => (u?.daily ?? []).map((d) => d.loom_cost_usd + d.outside_cost_usd), [u]);
-  const tokenSeries = useMemo(() => (u?.daily ?? []).map((d) => d.loom_tokens), [u]);
+  const daily = useMemo(() => (u ? fillDays(u.daily, u.period.days, emptyUsageDay) : []), [u]);
+  const spendSeries = useMemo(() => daily.map((d) => d.loom_cost_usd + d.outside_cost_usd), [daily]);
+  const tokenSeries = useMemo(() => daily.map((d) => d.loom_tokens), [daily]);
+  const spendChange = weekChange(spendSeries);
+  const tokenChange = weekChange(tokenSeries);
   const spend30 = u ? u.totals.loom.cost_usd + u.totals.outside.cost_usd : null;
   const share = u?.totals.share_through_loom.by_cost ?? u?.totals.share_through_loom.by_tokens ?? null;
 
@@ -83,7 +87,7 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
   const status = (() => {
     const bits: string[] = [];
     if (health.data) bits.push(unhealthy.length ? `${unhealthy.length} of ${services.length} services need a look` : "Everything is running");
-    const ch = weekChange(spendSeries);
+    const ch = spendChange;
     if (ch != null && Math.abs(ch) >= 0.05) bits.push(`AI spend is ${ch > 0 ? "up" : "down"} ${pct(Math.abs(ch))} on last week`);
     if (attention.length) bits.push(`${attention.length} agent${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} attention`);
     return bits.length ? `${bits.join(". ")}.` : "Here's how AI is being used across the company.";
@@ -111,9 +115,9 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
           icon={ICONS.spend}
           value={spend30 == null ? "–" : money(spend30)}
           trend={spendSeries}
-          delta={weekChange(spendSeries)}
+          delta={spendChange}
           upIsBad
-          sub="vs the week before"
+          sub={spendChange == null ? "Too early to compare weeks" : "vs the week before"}
           onClick={() => go("usage")}
         />
         <Stat
@@ -121,7 +125,7 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
           icon={ICONS.calls}
           value={u ? compact(u.totals.loom.requests) : "–"}
           trend={tokenSeries}
-          delta={weekChange(tokenSeries)}
+          delta={tokenChange}
           sub={u ? `${compact(u.totals.loom.tokens)} tokens` : undefined}
           onClick={() => go("usage")}
         />
@@ -155,7 +159,7 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
           {u && u.daily.length > 0 ? (
             <AreaChart
               label="Daily AI spend, through Posterra and outside it, last 30 days"
-              data={u.daily}
+              data={daily}
               x="day"
               stacked
               format={money}
