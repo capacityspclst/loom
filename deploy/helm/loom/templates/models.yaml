@@ -1,7 +1,7 @@
 {{- /*
 In-cluster model servers. The default is Ollama on the host (mode: host), in
 which case nothing is deployed here and the gateway calls models.ollama.hostUrl.
-Only the gateway should call these Services (NetworkPolicies arrive in Phase 2).
+Only the gateway calls these Services (templates/networkpolicy.yaml).
 */ -}}
 {{- $o := .Values.models.ollama }}
 {{- if eq $o.mode "cluster" }}

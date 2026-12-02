@@ -279,6 +279,15 @@ langflow:
 # ---------------------------------------------------------------------------
 # Platform API and Posterra Admin Console (console.<baseDomain>, platform admins only)
 # ---------------------------------------------------------------------------
+# Only the gateway (plus the Platform API and the metrics pipeline) can call
+# the in-cluster model servers, so no app or agent can skip Posterra's
+# policies, budgets and prompt record. Needs a CNI that enforces
+# NetworkPolicy. Add other allowed callers as NetworkPolicy `from` entries.
+networkPolicy:
+  enabled: true
+  extraModelClients: []
+  #  - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: batch-jobs}}
+
 platform:
   enabled: true
   # Published for every release (amd64 and arm64, signed) by

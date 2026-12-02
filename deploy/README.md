@@ -142,6 +142,6 @@ Ingress: k3s ships Traefik; on AKS use the application routing add-on or any con
 - **External PostgreSQL.** Create the `loom_platform` database and user before installing (as for the other databases); the in-cluster PostgreSQL gets them automatically.
 - **Studio catalog is global.** Approved components apply to everyone in Studio, admins included (ADR-0006).
 - **Realm changes after first start.** Keycloak imports the realm only when it does not exist. Later changes (for example enabling Entra ID) are made in the admin console or by re-importing; see the runbook.
-- **No NetworkPolicies yet.** Egress control (only the gateway reaches model servers) arrives in Phase 2.
+- **Model servers take calls only from the gateway.** A NetworkPolicy (`networkPolicy.enabled`, on by default) lets only the gateway, the Platform API and the metrics pipeline reach in-cluster Ollama and vLLM. It needs a CNI that enforces NetworkPolicy, and it can't cover model servers on the host: firewall those to the cluster. Egress control for the Connector Hub is still to come.
 - **Single namespace.** Phase 0 installs everything into one namespace; the namespace split in architecture §7.4 comes with the enterprise profile.
 - **Plain HTTP locally.** Fine for loopback-only `localtest.me`; turn on `global.tls` for anything shared.

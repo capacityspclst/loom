@@ -50,6 +50,7 @@ Checked on 2026-12-01 against each upstream repository's licence file and, for P
 
 - **Platform API (Python):** FastAPI, Starlette, Uvicorn, SQLAlchemy, asyncpg, httpx, Pydantic, PyJWT, cryptography, OpenTelemetry, regopy (Microsoft Regorus) and their dependencies. All are MIT, BSD, Apache-2.0 or PSF-2.0, except **certifi (MPL-2.0)**. MPL-2.0 is file-level copyleft: use it unmodified and it places no requirement on Posterra.
 - **Console (TypeScript):** React and React DOM (MIT) in the bundle. Build tools: Vite (MIT) and TypeScript (Apache-2.0).
+- **Fonts (console and Studio):** Sora, IBM Plex Sans and IBM Plex Mono, latin subsets from Fontsource, under the **SIL Open Font License 1.1**. They ship unmodified in `portal/public/fonts` with their licence (`LICENSE.txt`). The OFL allows bundling them with any software; they just can't be sold on their own.
 
 ### Models
 

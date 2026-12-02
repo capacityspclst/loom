@@ -6,10 +6,12 @@ patches index.html (title, favicon, stylesheets). Langflow then serves that
 folder (LANGFLOW_FRONTEND_PATH). Nothing in Langflow's code changes, so an
 upgrade only needs a new image tag.
 
-  python overlay.py <brand-dir> <out-dir> <product-name>
+  python overlay.py <brand-dir> <out-dir> <product-name> [<fonts-dir>]
 
 <brand-dir> holds loom-theme.css, studio.css, loom-mark.svg, loom-mark-dark.svg
-and, optionally, studio.js. They are served under /loom/.
+and, optionally, studio.js. They are served under /loom/. <fonts-dir>, when
+given and not empty, holds the theme's fonts (copied from the Posterra image),
+served under /fonts/ where loom-theme.css looks for them.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ def langflow_frontend() -> Path:
 
 def main() -> None:
     brand, out, product = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+    fonts = Path(sys.argv[4]) if len(sys.argv) > 4 else None
     src = langflow_frontend()
     if out.exists():
         for child in out.iterdir():
@@ -55,6 +58,11 @@ def main() -> None:
     for f in brand.iterdir():
         if f.is_file():
             shutil.copyfile(f, loom / f.name)
+    if fonts and fonts.is_dir():
+        (out / "fonts").mkdir(exist_ok=True)
+        for f in fonts.iterdir():
+            if f.is_file():
+                shutil.copyfile(f, out / "fonts" / f.name)
 
     def url(name: str) -> str:
         # A content hash in the URL: index.html is never cached, so browsers
