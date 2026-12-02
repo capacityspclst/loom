@@ -201,6 +201,33 @@ const homeless = (path) => {
 export const DEMO_NAME = "Acme";
 
 // The response for a GET in demo mode, or undefined when the demo has none.
+// Two agents waiting for a reviewer, and the last few decisions.
+const ago = (h) => new Date(now - h * 3600e3).toISOString();
+const wouldGet = { models: ["agent-default", "agent-fast", "embed-default"], budget_usd: 50, budget_duration: "30d" };
+const reviewsDemo = {
+  required: true,
+  can_change: true,
+  me: "loom-admin",
+  pending: [
+    {
+      flow_id: "demo-review-1", name: "Supplier contract checker", owner: "priya.shah", workspace: "procurement", status: "pending",
+      requested_at: ago(3), reviewed_by: "", reviewed_at: null, review_note: "",
+      description: "Reads a supplier contract and flags clauses that differ from our standard terms: liability caps, auto-renewal, data processing and payment terms.",
+      components: ["Chat Input", "Chat Output", "Posterra Model", "Read File", "Split Text", "Prompt Template"], component_count: 7, would_get: wouldGet,
+    },
+    {
+      flow_id: "demo-review-2", name: "New starter buddy", owner: "sam.rivera", workspace: "it", status: "pending",
+      requested_at: ago(26), reviewed_by: "", reviewed_at: null, review_note: "",
+      description: "Answers new starters' questions about laptops, accounts and first-week setup, and opens a ServiceNow ticket when it can't help.",
+      components: ["Agent", "Chat Input", "Chat Output", "Posterra Model", "Posterra Connector: ServiceNow", "Posterra Knowledge"], component_count: 6, would_get: wouldGet,
+    },
+  ],
+  decided: [
+    { flow_id: "demo-review-3", name: "Invoice coder", owner: "drew.kim", workspace: "finance", status: "published", requested_at: ago(98), reviewed_by: "alex.morgan", reviewed_at: ago(95), review_note: "Approved for the finance workspace only.", description: "", components: [], component_count: 0, would_get: wouldGet },
+    { flow_id: "demo-review-4", name: "Candidate screener", owner: "jo.lee", workspace: "people", status: "rejected", requested_at: ago(140), reviewed_by: "alex.morgan", reviewed_at: ago(120), review_note: "Screening candidates is high risk under the EU AI Act. Let's talk to Legal first.", description: "", components: [], component_count: 0, would_get: wouldGet },
+  ],
+};
+
 export function demoGet(url: string) {
   const u = new URL(url, "http://demo");
   const p = u.pathname;
@@ -224,6 +251,7 @@ export function demoGet(url: string) {
     "/api/keys/teams": teams, "/api/keys/pricing": { local_price_per_mtok: 0.5, default: 0.5 }, "/api/discovery/overview": discovery,
     "/api/discovery/facets": { users: people, keys: [], workspaces: spaces, models: ["agent-default"], agents: ["IT helper"] },
     "/api/discovery/holds": [], "/api/discovery/exports": [], "/api/discovery/audit": [], "/api/usage/sources": usage.sources, "/api/workspaces": spaces,
+    "/api/agents/reviews": reviewsDemo,
   };
   if (p in table) return table[p];
   const detail = homeless(p);

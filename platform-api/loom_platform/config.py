@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     oidc_audience: str = "loom-oauth2-proxy"
     admin_role: str = "loom-platform-admin"
     builder_role: str = "loom-builder"
+    # Reviewers approve or reject agents before their first publish
+    reviewer_role: str = "loom-reviewer"
     # Development only: accept unsigned tokens. Never set in a cluster.
     auth_insecure_dev: bool = False
 
@@ -81,6 +83,9 @@ class Settings(BaseSettings):
     agent_default_budget_duration: str = "30d"
     agent_default_tpm: int = 0
     agent_default_rpm: int = 0
+    # Agents need a reviewer's approval before they are first published. This is
+    # the starting value: an admin can change it on the console's Approvals page.
+    agent_approval_required: bool = False
 
     # Legal discovery (prompt records, holds, export). Only people with one of
     # discovery_roles can use it; platform admins don't get it automatically.

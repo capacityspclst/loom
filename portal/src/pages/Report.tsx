@@ -10,6 +10,7 @@ import {
   type InventoryOverview,
   type Ledger,
   type PoliciesOverview,
+  type ReviewQueue,
   type SavingsOverview,
   type UsageOverview,
 } from "../api";
@@ -39,6 +40,7 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
   const comp = useLoad(() => api.get<ComplianceOverview>("/api/compliance?days=90"));
   const sav = useLoad(() => api.get<SavingsOverview>("/api/savings"));
   const est = useLoad(() => api.get<EstateOverview>("/api/estate"));
+  const reviews = useLoad(() => api.get<ReviewQueue>("/api/agents/reviews"));
 
   const cur = ledgers.data?.[ledgers.data.length - 1];
   const prev = ledgers.data?.[ledgers.data.length - 2];
@@ -73,6 +75,8 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
       page: "savings",
     });
   if (undecided) decide.push({ text: `Decide on ${undecided} high-risk AI app${undecided === 1 ? "" : "s"} people use that nobody has approved or blocked.`, page: "estate" });
+  const waiting = reviews.data?.pending.length ?? 0;
+  if (waiting) decide.push({ text: `Review ${waiting} new agent${waiting === 1 ? "" : "s"} waiting for approval before ${waiting === 1 ? "it goes" : "they go"} live.`, page: "approvals" });
   if (attention.length)
     decide.push({ text: `${attention.length} agent${attention.length === 1 ? " needs" : "s need"} an owner, a review or a risk decision.`, page: "inventory" });
   if (gaps) decide.push({ text: `Close ${gaps} compliance gap${gaps === 1 ? "" : "s"} across ${fws.length} frameworks.`, page: "compliance" });

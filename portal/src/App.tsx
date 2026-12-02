@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { api, type AlertEntry, type InventoryOverview, type Me } from "./api";
+import { api, type AlertEntry, type InventoryOverview, type Me, type ReviewQueue } from "./api";
 import Activity from "./pages/Activity";
+import Approvals from "./pages/Approvals";
 import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
 import { showSetup } from "./pages/Setup";
@@ -35,6 +36,7 @@ export type PageId =
   | "ledger"
   | "policies"
   | "inventory"
+  | "approvals"
   | "savings"
   | "compliance"
   | "copilot"
@@ -94,6 +96,12 @@ const P: Record<PageId, NavPage> = {
   savings: { id: "savings", label: "Savings", icon: ICONS.spend, keywords: "shadow tests cheaper model" },
   policies: { id: "policies", label: "Policies", icon: ICONS.shield, keywords: "rego opa guardrails block redact" },
   inventory: { id: "inventory", label: "Agents", icon: ICONS.agent, keywords: "inventory risk owners kill switch attestation" },
+  approvals: {
+    id: "approvals",
+    label: "Approvals",
+    icon: icon("M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"),
+    keywords: "review approve publish agents reviewer",
+  },
   compliance: { id: "compliance", label: "Compliance", icon: ICONS.check, keywords: "eu ai act iso 42001 nist evidence" },
   discovery: {
     id: "discovery",
@@ -137,7 +145,7 @@ const P: Record<PageId, NavPage> = {
 export const SECTIONS: { label: string; pages: PageId[] }[] = [
   { label: "Overview", pages: ["home", "report", "copilot", "my-ai"] },
   { label: "Visibility", pages: ["estate", "usage", "ledger", "savings"] },
-  { label: "Governance", pages: ["policies", "inventory", "compliance", "discovery"] },
+  { label: "Governance", pages: ["policies", "inventory", "approvals", "compliance", "discovery"] },
   { label: "Build", pages: ["models", "gateway", "studio", "connections"] },
   { label: "Operations", pages: ["health", "observability", "activity", "users", "releases"] },
 ];
@@ -145,13 +153,22 @@ export const SECTIONS: { label: string; pages: PageId[] }[] = [
 const sectionOf = (id: PageId) => SECTIONS.find((s) => s.pages.includes(id))?.label ?? "";
 
 // Platform admins see everything except legal discovery; compliance officers
-// see legal discovery and compliance (and only those, unless they're also admins). Everyone
-// who can open the console sees Releases and My AI.
+// see legal discovery and compliance, and reviewers see Approvals (and only
+// those, unless they're also admins). Everyone who can open the console sees
+// Releases and My AI.
 function allowed(me: Me | null): PageId[] {
   const all = Object.keys(P) as PageId[];
   if (!me) return all.filter((p) => p !== "discovery");
   return all.filter((p) =>
-    p === "releases" || p === "my-ai" ? true : p === "discovery" ? me.is_compliance : p === "compliance" ? me.is_admin || me.is_compliance : me.is_admin,
+    p === "releases" || p === "my-ai"
+      ? true
+      : p === "discovery"
+        ? me.is_compliance
+        : p === "compliance"
+          ? me.is_admin || me.is_compliance
+          : p === "approvals"
+            ? me.is_admin || !!me.is_reviewer
+            : me.is_admin,
   );
 }
 
@@ -289,7 +306,7 @@ export default function App() {
       return false;
     }
   });
-  const [badges, setBadges] = useState<{ agents: number; alerts: number }>({ agents: 0, alerts: 0 });
+  const [badges, setBadges] = useState<{ agents: number; alerts: number; approvals: number }>({ agents: 0, alerts: 0, approvals: 0 });
   const userRef = useClickAway(userMenu, () => setUserMenu(false));
   const toolsRef = useClickAway(toolsMenu, () => setToolsMenu(false));
 
@@ -314,7 +331,13 @@ export default function App() {
   }, []);
 
   // Counts on the sidebar and the alerts bell. Best effort: a failure just hides them.
+  const loadApprovals = () =>
+    api
+      .get<ReviewQueue>("/api/agents/reviews")
+      .then((q) => setBadges((b) => ({ ...b, approvals: q.pending.filter((a) => a.owner !== q.me).length })))
+      .catch(() => undefined);
   useEffect(() => {
+    if (me?.is_admin || me?.is_reviewer) loadApprovals();
     if (!me?.is_admin) return;
     api
       .get<InventoryOverview>("/api/inventory")
@@ -347,7 +370,7 @@ export default function App() {
 
   const pages = allowed(me);
   useEffect(() => {
-    if (me && pages.length && !pages.includes(page)) setPage(pages.includes("compliance") ? "compliance" : pages[0]);
+    if (me && pages.length && !pages.includes(page)) setPage(pages.includes("compliance") ? "compliance" : pages.includes("approvals") ? "approvals" : pages[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
 
@@ -355,7 +378,7 @@ export default function App() {
     document.title = `${P[page]?.label ?? "Admin"} · Posterra`;
   }, [page]);
 
-  if (me && !me.is_admin && !me.is_compliance) {
+  if (me && !me.is_admin && !me.is_compliance && !me.is_reviewer) {
     return (
       <main>
         <h1>Posterra Admin</h1>
@@ -387,7 +410,7 @@ export default function App() {
               <div className="nav-section-label">{s.label}</div>
               {visible.map((id) => {
                 const p = P[id];
-                const count = id === "inventory" ? badges.agents : 0;
+                const count = id === "inventory" ? badges.agents : id === "approvals" ? badges.approvals : 0;
                 return (
                   <button
                     key={id}
@@ -470,7 +493,7 @@ export default function App() {
               <div className="menu" role="menu">
                 <div className="menu-head">
                   <div style={{ fontWeight: 600 }}>{me.name || me.username}</div>
-                  <div className="muted small">{me.is_admin ? "Platform admin" : "Compliance officer"}</div>
+                  <div className="muted small">{me.is_admin ? "Platform admin" : me.is_compliance ? "Compliance officer" : "Reviewer"}</div>
                 </div>
                 <button role="menuitem" onClick={() => go("my-ai")}>
                   My AI
@@ -516,6 +539,7 @@ export default function App() {
               {page === "ledger" && <Ledger />}
               {page === "policies" && <Policies />}
               {page === "inventory" && <Inventory />}
+              {page === "approvals" && <Approvals onChange={loadApprovals} />}
               {page === "savings" && <Savings />}
               {page === "compliance" && <Compliance />}
               {page === "copilot" && <Copilot />}

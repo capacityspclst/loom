@@ -91,6 +91,8 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
 
 **[Agent inventory](docs/agent-inventory.md)**: risk scores, owners, quarterly attestation, leaver freeze and a kill switch.
 
+**[Approvals](docs/approvals.md)**: a reviewer approves each new agent before it goes live.
+
 **[Compliance](docs/compliance.md)**: EU AI Act, ISO/IEC 42001 and NIST AI RMF evidence packs, signed.
 
 **[Legal discovery](docs/legal-discovery.md)**: a hash-chained record of every prompt, with holds and export.

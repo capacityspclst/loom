@@ -123,6 +123,18 @@ async def require_builder(
     return who
 
 
+def is_reviewer(who: Principal, settings: Settings) -> bool:
+    return who.has(settings.reviewer_role) or who.has(settings.admin_role)
+
+
+async def require_reviewer(
+    who: Principal = Depends(current_principal), settings: Settings = Depends(get_settings)
+) -> Principal:
+    if not is_reviewer(who, settings):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only reviewers and platform admins can review agents.")
+    return who
+
+
 async def require_internal(
     x_loom_internal_token: str = Header(default=""), settings: Settings = Depends(get_settings)
 ) -> None:

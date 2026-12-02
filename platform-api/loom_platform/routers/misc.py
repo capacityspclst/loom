@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import __version__, releases
-from ..auth import Principal, current_principal, is_compliance, require_admin
+from ..auth import Principal, current_principal, is_compliance, is_reviewer, require_admin
 from ..config import Settings, get_settings
 from ..db import AuditEvent, get_session
 
@@ -25,6 +25,7 @@ async def me(who: Principal = Depends(current_principal), settings: Settings = D
         "roles": sorted(who.roles),
         "is_admin": who.has(settings.admin_role),
         "is_compliance": settings.discovery_enabled and is_compliance(who, settings),
+        "is_reviewer": is_reviewer(who, settings),
         "studio_url": settings.studio_public_url,
         "gateway_url": settings.gateway_public_url,
         "console_url": settings.console_public_url,

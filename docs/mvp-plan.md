@@ -122,7 +122,7 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 
 - [ ] React + TypeScript portal (Vite), design system matching the chosen theme.
 - [ ] Home, agent catalog and marketplace, "my agents", request access to a model or tool.
-- [ ] Approvals inbox for reviewers.
+- [x] Approvals inbox for reviewers ([Approvals](approvals.md)).
 - [ ] Usage and cost dashboards per user, workspace and agent (from LiteLLM and Langfuse data).
 - [ ] Langflow canvas embedded on the same domain with the same sign-in session.
 - [ ] Admin console folded into the portal's design system and navigation; usage, cost and trace dashboards (Langfuse, Grafana) embedded in it; upgrade view showing component versions.

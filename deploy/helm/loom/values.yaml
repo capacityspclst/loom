@@ -318,6 +318,15 @@ platform:
     budgetDuration: 30d
     tpm: 0
     rpm: 0
+  # Approval before publishing: when required, a builder's first Publish sends
+  # the agent to a reviewer instead, and it gets its key once approved.
+  # Platform admins publish without review. Members of `group` (realm role
+  # `role`) can open the console's Approvals page and nothing else. `required`
+  # is the starting point: admins turn it on or off on the Approvals page.
+  approvals:
+    required: false
+    role: loom-reviewer
+    group: loom-reviewers
   # Approved Studio catalog. Empty = the built-in default (no raw model
   # providers, no code execution, no file system access). Admins change it on
   # the console's Studio page; this only sets the starting point. Example:
