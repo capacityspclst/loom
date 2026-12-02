@@ -123,16 +123,29 @@ inventory.agents = [
     [{ points: 10, reason: "Sends data to cloud models (openai)" }], { models: ["main.sales.quote_bot v3"], providers: ["openai"], source: "databricks" }),
   found("servicenow:acme.service-now.com:a1", "servicenow", "Password reset agent", "sam.rivera", "acme.service-now.com", "config", 30,
     [{ points: 15, reason: "Can change data in ServiceNow records" }, { points: 15, reason: "Reaches IT service records" }], { actions: 2, writes_to: ["ServiceNow records"], data_classes: ["IT service records"], source: "servicenow" }),
+  found("bedrock:us-east-1:ABCDE12345", "bedrock", "claims-bot", "pat.okafor@acme.example", "us-east-1", "config", 25,
+    [{ points: 15, reason: "Can change data in AWS Lambda action groups" }, { points: 10, reason: "Sends data to cloud models (bedrock)" }],
+    { models: ["anthropic.claude-sonnet-4"], providers: ["bedrock"], actions: 1, writes_to: ["AWS Lambda action groups"], platform_type: "Bedrock Agent with guardrail", state: "prepared", source: "bedrock" }),
+  found("vertex:acme-ai:us-central1:987", "vertex", "Travel planner", "dee.wong@acme.example", "acme-ai · us-central1", "config", 10,
+    [{ points: 10, reason: "Sends data to cloud models (vertex)" }], { providers: ["vertex"], platform_type: "Agent Engine google-adk", source: "vertex" }),
+  found("foundry:acme.services.ai.azure.com:sales:asst_1", "foundry", "Quote helper", "kim.lee@acme.example", "acme · sales", "config", 30,
+    [{ points: 15, reason: "Can change data in openapi" }, { points: 15, reason: "Reaches knowledge sources" }],
+    { models: ["gpt-4.1"], providers: ["azure-openai"], actions: 1, writes_to: ["openapi"], data_classes: ["knowledge sources"], platform_type: "prompt agent", source: "foundry" }),
+  found("oracle:o1", "oracle", "Invoice matching agent", "fin.ops@acme.example", "Oracle Fusion", "import", 15,
+    [{ points: 15, reason: "Reaches financial records" }], { data_classes: ["financial records"], source: "" }),
 ];
-inventory.summary = { ...inventory.summary, total: inventory.summary.total + 4, by_kind: { ...inventory.summary.by_kind, salesforce: 1, databricks: 1, servicenow: 1, "copilot-studio": (inventory.summary.by_kind["copilot-studio"] || 0) + 1 } };
+inventory.summary = { ...inventory.summary, total: inventory.summary.total + 8, by_kind: { ...inventory.summary.by_kind, salesforce: 1, databricks: 1, servicenow: 1, bedrock: 1, vertex: 1, oracle: 1, foundry: (inventory.summary.by_kind.foundry || 0) + 1, "copilot-studio": (inventory.summary.by_kind["copilot-studio"] || 0) + 1 } };
 const agentSource = (id, name, platform, platform_name, agents, msg) => ({ id, name, platform, platform_name, config: {}, secret_hint: "…k2", enabled: true, agents, last_sync_at: iso(0.1), last_outcome: "ok", last_message: msg, created_by: "admin" });
 const agentSources = {
-  platforms: { "copilot-studio": "Microsoft Copilot Studio", salesforce: "Salesforce Agentforce", databricks: "Databricks Mosaic AI", servicenow: "ServiceNow AI agents" },
+  platforms: { "copilot-studio": "Microsoft Copilot Studio", salesforce: "Salesforce Agentforce", databricks: "Databricks Mosaic AI", servicenow: "ServiceNow AI agents", bedrock: "Amazon Bedrock", vertex: "Google Vertex AI", foundry: "Azure AI Foundry" },
   sources: [
     agentSource("copilot-studio", "Copilot Studio (Acme)", "copilot-studio", "Microsoft Copilot Studio", 1, "Found 1 agent: 0 new, 0 gone."),
     agentSource("salesforce", "Salesforce production", "salesforce", "Salesforce Agentforce", 1, "Found 1 agent: 0 new, 0 gone."),
     agentSource("databricks", "Databricks analytics", "databricks", "Databricks Mosaic AI", 1, "Found 1 agent: 1 new, 0 gone."),
     agentSource("servicenow", "ServiceNow", "servicenow", "ServiceNow AI agents", 1, "Found 1 agent: 0 new, 0 gone."),
+    agentSource("bedrock", "AWS production", "bedrock", "Amazon Bedrock", 1, "Found 1 agent: 0 new, 0 gone."),
+    agentSource("vertex", "Google Cloud (acme-ai)", "vertex", "Google Vertex AI", 1, "Found 1 agent: 1 new, 0 gone."),
+    agentSource("foundry", "Foundry sales project", "foundry", "Azure AI Foundry", 1, "Found 1 agent: 0 new, 0 gone."),
   ],
 };
 const compliance = shift(complianceJson);

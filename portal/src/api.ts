@@ -842,11 +842,24 @@ export interface PolicyTry {
 }
 
 // ---------------------------------------------------------------- Agent inventory
-export type InventoryKind = "studio" | "app" | "mcp" | "foundry" | "copilot-studio" | "salesforce" | "databricks" | "servicenow" | "other";
+export type InventoryKind =
+  | "studio"
+  | "app"
+  | "mcp"
+  | "foundry"
+  | "copilot-studio"
+  | "salesforce"
+  | "databricks"
+  | "servicenow"
+  | "bedrock"
+  | "vertex"
+  | "oracle"
+  | "workday"
+  | "other";
 // How much Posterra knows about an agent: full (its own records), logged (the platform keeps call logs),
 // config (the platform's definition only) or import (an export)
 export type Telemetry = "full" | "logged" | "config" | "import";
-export type AgentPlatform = "copilot-studio" | "salesforce" | "databricks" | "servicenow";
+export type AgentPlatform = "copilot-studio" | "salesforce" | "databricks" | "servicenow" | "bedrock" | "vertex" | "foundry";
 
 export interface AgentSource {
   id: string;

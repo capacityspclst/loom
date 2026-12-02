@@ -4,8 +4,9 @@ Sources (docs/agent-inventory.md):
 - studio: published (and retired) Studio agents
 - app: service and workspace keys, i.e. outside apps calling the gateway with a Posterra key
 - mcp: people whose MCP clients (Claude Desktop, Cursor, ...) used the Connector Hub
-- copilot-studio, salesforce, databricks, servicenow: read from the platform on a
-  schedule (inventory/discovery.py), or imported from an export like foundry and other
+- copilot-studio, salesforce, databricks, servicenow, bedrock, vertex, foundry:
+  read from the platform on a schedule (inventory/discovery.py), or imported
+  from an export like oracle, workday and other
 
 Signals come from the last 30 days of the prompt record (model calls, spend,
 failures), the Connector Hub call log (actions, writes, failures), the
@@ -39,7 +40,18 @@ from ..usage.store import _provider
 WINDOW_DAYS = 30
 MCP_SEEN_DAYS = 90
 SETTINGS_KEY = "inventory"
-IMPORTED = ("foundry", "copilot-studio", "salesforce", "databricks", "servicenow", "other")
+IMPORTED = (
+    "foundry",
+    "copilot-studio",
+    "salesforce",
+    "databricks",
+    "servicenow",
+    "bedrock",
+    "vertex",
+    "oracle",
+    "workday",
+    "other",
+)
 KINDS = ("studio", "app", "mcp", *IMPORTED)
 
 # What an agent can read or change through a connector type, for the risk score.

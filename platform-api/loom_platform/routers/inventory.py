@@ -127,7 +127,7 @@ async def check_leavers(
 
 # ------------------------------------------------------------------ import
 class ImportIn(BaseModel):
-    platform: str = Field(pattern="^(foundry|copilot-studio|salesforce|databricks|servicenow|other)$")
+    platform: str = Field(pattern="^(" + "|".join(service.IMPORTED) + ")$")
     agents: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_IMPORT)
     # Or a CSV export with a header row (id, name, owner, environment, model, ...)
     csv: str = Field(default="", max_length=5_000_000)

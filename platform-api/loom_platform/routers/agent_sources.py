@@ -36,6 +36,18 @@ CONFIG_FIELDS = {
     "salesforce": ("instance_url", "client_id"),
     "databricks": ("host", "client_id"),
     "servicenow": ("instance_url", "username"),
+    "bedrock": ("access_key_id", "regions"),
+    "vertex": ("project_id", "locations"),
+    "foundry": ("tenant_id", "client_id", "projects"),
+}
+REQUIRED = {
+    "copilot-studio": ("tenant_id", "client_id", "environments"),
+    "salesforce": ("instance_url",),
+    "databricks": ("host",),
+    "servicenow": ("instance_url", "username"),
+    "bedrock": ("access_key_id", "regions"),
+    "vertex": ("project_id",),
+    "foundry": ("tenant_id", "client_id", "projects"),
 }
 
 
@@ -48,12 +60,20 @@ class SourceIn(BaseModel):
     host: str = Field(default="", max_length=500)
     username: str = Field(default="", max_length=200)
     environments: list[str] = Field(default_factory=list, max_length=50)
-    # Secrets: client_secret (Copilot Studio, Salesforce), access_token (Salesforce),
-    # token (Databricks PAT or service principal secret), password (ServiceNow)
+    access_key_id: str = Field(default="", max_length=200)
+    regions: list[str] = Field(default_factory=list, max_length=50)
+    project_id: str = Field(default="", max_length=200)
+    locations: list[str] = Field(default_factory=list, max_length=50)
+    projects: list[str] = Field(default_factory=list, max_length=50)
+    # Secrets: client_secret (Copilot Studio, Salesforce, Foundry), access_token (Salesforce),
+    # token (Databricks PAT or service principal secret), password (ServiceNow),
+    # secret_access_key (Bedrock), service_account_json (Vertex AI)
     client_secret: str = Field(default="", max_length=4000)
     access_token: str = Field(default="", max_length=4000)
     token: str = Field(default="", max_length=4000)
     password: str = Field(default="", max_length=500)
+    secret_access_key: str = Field(default="", max_length=500)
+    service_account_json: str = Field(default="", max_length=20000)
 
 
 class SourcePatch(BaseModel):
@@ -65,16 +85,25 @@ class SourcePatch(BaseModel):
     host: str | None = Field(default=None, max_length=500)
     username: str | None = Field(default=None, max_length=200)
     environments: list[str] | None = Field(default=None, max_length=50)
+    access_key_id: str | None = Field(default=None, max_length=200)
+    regions: list[str] | None = Field(default=None, max_length=50)
+    project_id: str | None = Field(default=None, max_length=200)
+    locations: list[str] | None = Field(default=None, max_length=50)
+    projects: list[str] | None = Field(default=None, max_length=50)
     client_secret: str | None = Field(default=None, max_length=4000)
     access_token: str | None = Field(default=None, max_length=4000)
     token: str | None = Field(default=None, max_length=4000)
     password: str | None = Field(default=None, max_length=500)
+    secret_access_key: str | None = Field(default=None, max_length=500)
+    service_account_json: str | None = Field(default=None, max_length=20000)
 
 
-SECRET_FIELDS = ("client_secret", "access_token", "token", "password")
+SECRET_FIELDS = ("client_secret", "access_token", "token", "password", "secret_access_key", "service_account_json")
 
 
 def _hint(secret: str) -> str:
+    if secret.lstrip().startswith("{"):
+        return "key file"
     return f"…{secret[-4:]}" if len(secret) > 8 else "set"
 
 
@@ -102,21 +131,25 @@ def _config(platform: str, given: dict[str, Any], old: dict[str, Any] | None = N
         if v is None:
             continue
         cfg[k] = [x.strip().rstrip("/") for x in v if x.strip()] if isinstance(v, list) else str(v).strip().rstrip("/")
-    required = {
-        "copilot-studio": ("tenant_id", "client_id", "environments"),
-        "salesforce": ("instance_url",),
-        "databricks": ("host",),
-        "servicenow": ("instance_url", "username"),
-    }[platform]
+    required = REQUIRED[platform]
     missing = [k.replace("_", " ") for k in required if not cfg.get(k)]
     if missing:
         raise HTTPException(400, f"Add the {', '.join(missing)}.")
     for k in ("instance_url", "host"):
         if cfg.get(k) and not str(cfg[k]).startswith("https://"):
             raise HTTPException(400, f"The {k.replace('_', ' ')} must start with https://.")
-    for e in cfg.get("environments") or []:
-        if not e.startswith("https://"):
-            raise HTTPException(400, "Environment URLs must start with https://.")
+    for k in ("environments", "projects"):
+        for e in cfg.get(k) or []:
+            if not e.startswith("https://"):
+                raise HTTPException(
+                    400, f"{'Environment' if k == 'environments' else 'Project'} URLs must start with https://."
+                )
+    for r in cfg.get("regions") or []:
+        if not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-\d", r):
+            raise HTTPException(400, f"{r} isn't an AWS region. Use names like us-east-1.")
+    for r in cfg.get("locations") or []:
+        if not re.fullmatch(r"[a-z]+(-[a-z]+)*\d*", r):
+            raise HTTPException(400, f"{r} isn't a Google Cloud location. Use names like us-central1.")
     return cfg
 
 
@@ -127,6 +160,9 @@ def _secret(platform: str, given: dict[str, Any], old: dict[str, str] | None = N
         "salesforce": bool(secret.get("client_secret") or secret.get("access_token")),
         "databricks": bool(secret.get("token")),
         "servicenow": bool(secret.get("password")),
+        "bedrock": bool(secret.get("secret_access_key")),
+        "vertex": bool(secret.get("service_account_json")),
+        "foundry": bool(secret.get("client_secret")),
     }[platform]
     if not ok:
         need = {
@@ -134,6 +170,9 @@ def _secret(platform: str, given: dict[str, Any], old: dict[str, str] | None = N
             "salesforce": "the connected app's client secret, or an access token",
             "databricks": "a personal access token, or the service principal's secret",
             "servicenow": "the integration user's password",
+            "bedrock": "the IAM user's secret access key",
+            "vertex": "the service account's JSON key",
+            "foundry": "the app's client secret",
         }[platform]
         raise HTTPException(400, f"Add {need}.")
     return secret

@@ -66,7 +66,7 @@ The lookups run in the Connector Hub, like every call to a business system, and 
 
 ## Reading agents from the platforms where they're built
 
-Agents built in Copilot Studio, Agentforce, Databricks or ServiceNow run on those platforms, so their calls never pass through Posterra. Each platform does keep a definition of every agent: who built it, its models, its tools and knowledge, and who can talk to it. **Connect a platform** on the Agents page reads those definitions when you connect and then every 6 hours, or when you press **Read now**. New agents appear on their own, and agents deleted on the platform are retired. Owners set by an admin, attestations and kill decisions are kept. **Disconnect** stops reading and keeps the agents as retired.
+Agents built in Copilot Studio, Agentforce, Databricks, ServiceNow, Amazon Bedrock, Google Vertex AI or Azure AI Foundry run on those platforms, so their calls never pass through Posterra. Each platform does keep a definition of every agent: who built it, its models, its tools and knowledge, and who can talk to it. **Connect a platform** on the Agents page reads those definitions when you connect and then every 6 hours, or when you press **Read now**. New agents appear on their own, and agents deleted on the platform are retired. Owners set by an admin, attestations and kill decisions are kept. **Disconnect** stops reading and keeps the agents as retired.
 
 | Platform | What Posterra reads | Needs |
 |---|---|---|
@@ -74,6 +74,9 @@ Agents built in Copilot Studio, Agentforce, Databricks or ServiceNow run on thos
 | **Salesforce Agentforce** | `SELECT FIELDS(STANDARD) FROM BotDefinition` over the REST query API, and the creators' emails from `User` | A connected app with the client credentials flow and a run-as user who can view setup, or an access token; the My Domain URL |
 | **Databricks** | Mosaic AI agent endpoints from `GET /api/2.0/serving-endpoints`: endpoints whose task starts with `agent/`, whose name starts with `agents_` (as the Agent Framework names them), or that have an `agent` tag. Their served models and external providers, and whether AI Gateway logs them to an inference table | A service principal's OAuth secret (client ID and secret) or a personal access token; the workspace URL |
 | **ServiceNow** | AI Agent Studio agents from `sn_aia_agent` and their tools from `sn_aia_agent_tool_m2m`, over the Table API | An integration user with read access to those tables; the instance URL |
+| **Amazon Bedrock** | Bedrock Agents in each region (`ListAgents`, then `GetAgent` for the model and `ListAgentActionGroups` on the draft for enabled action groups), and AgentCore runtimes (`ListAgentRuntimes`). The owner comes from an `owner` tag (`ListTagsForResource`). Requests are signed with AWS Signature Version 4 | An IAM user's access key with read-only access: `bedrock:ListAgents`, `bedrock:GetAgent`, `bedrock:ListAgentActionGroups`, `bedrock:ListTagsForResource` and `bedrock-agentcore:ListAgentRuntimes`; the regions |
+| **Google Vertex AI** | Agent Engine agents (`GET /v1/projects/{project}/locations/{location}/reasoningEngines`) with their framework. The owner comes from an `owner` label, written like `dee_at_acme_dot_com` because labels can't hold `@` or `.` | A service account with the Vertex AI Viewer role and its JSON key; the project ID and locations (default `us-central1`) |
+| **Azure AI Foundry** | Each project's agents (`GET {project endpoint}/agents?api-version=v1`), their model and tools. Tools other than file search, code interpreter and grounding count as actions. The owner comes from an `owner` metadata key | An Entra ID app with a client secret and the Azure AI User role on each project; the tenant ID and the project endpoints |
 
 **How much Posterra knows.** Each agent says where its data comes from:
 
@@ -84,9 +87,9 @@ Agents built in Copilot Studio, Agentforce, Databricks or ServiceNow run on thos
 
 The agent's page shows a link back to it on its platform.
 
-**Field names.** Copilot Studio's columns and the Salesforce and ServiceNow tables are read defensively. A column the platform doesn't return leaves that detail empty instead of failing the read, and an app that can't read components or tools still lists the agents. Try each platform with **Read now** and check its message.
+**Field names.** Copilot Studio's columns, the Salesforce and ServiceNow tables, the Vertex AI agent fields and the shape of Foundry's agent list are read defensively. A column the platform doesn't return leaves that detail empty instead of failing the read, and an app that can't read components or tools still lists the agents. Try each platform with **Read now** and check its message.
 
-**Other platforms.** Use **Import agents** for Azure AI Foundry, Oracle Fusion AI agents, Workday, Amazon Bedrock and Vertex AI until they're read directly.
+**Oracle and Workday.** Oracle AI Agent Studio and Workday agents don't have a documented API for listing agents yet. Export the agent list from their admin pages and use **Import agents** with **Oracle Fusion AI agents** or **Workday agents**, so they get their own label and count. **Another platform** covers anything else.
 
 ## Importing Foundry and Copilot Studio agents
 

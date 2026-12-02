@@ -28,6 +28,10 @@ const KIND_LABEL: Record<InventoryKind, string> = {
   salesforce: "Salesforce Agentforce",
   databricks: "Databricks",
   servicenow: "ServiceNow AI agent",
+  bedrock: "Amazon Bedrock",
+  vertex: "Google Vertex AI",
+  oracle: "Oracle AI agent",
+  workday: "Workday agent",
   other: "Imported",
 };
 const KIND_COUNT: Record<InventoryKind, string> = {
@@ -39,6 +43,10 @@ const KIND_COUNT: Record<InventoryKind, string> = {
   salesforce: "Agentforce",
   databricks: "Databricks",
   servicenow: "ServiceNow",
+  bedrock: "Bedrock",
+  vertex: "Vertex AI",
+  oracle: "Oracle",
+  workday: "Workday",
   other: "imported",
 };
 const TELEMETRY: Record<Telemetry, { label: string; tone: "ok" | "muted" | "warn"; note: string }> = {
@@ -676,6 +684,33 @@ const PLATFORM_FIELDS: Record<AgentPlatform, { intro: string; fields: PlatformFi
       { key: "password", label: "Password", secret: true },
     ],
   },
+  bedrock: {
+    intro:
+      "Posterra lists Bedrock Agents and AgentCore runtimes in each region, signed with an IAM user's access key. Give the user read-only access (bedrock:ListAgents, GetAgent, ListAgentActionGroups, ListTagsForResource and bedrock-agentcore:ListAgentRuntimes). Tag agents with owner to fill in who owns them.",
+    fields: [
+      { key: "access_key_id", label: "Access key ID" },
+      { key: "secret_access_key", label: "Secret access key", secret: true },
+      { key: "regions", label: "Regions", list: true, hint: "One per line, like us-east-1" },
+    ],
+  },
+  vertex: {
+    intro:
+      "Posterra lists Agent Engine agents in each location of the project, signed in as a service account with the Vertex AI Viewer role. Add an owner label (like dee_at_acme_dot_com) to fill in who owns each agent.",
+    fields: [
+      { key: "project_id", label: "Project ID" },
+      { key: "locations", label: "Locations", list: true, optional: true, hint: "One per line. Leave empty for us-central1." },
+      { key: "service_account_json", label: "Service account JSON key", secret: true, list: true },
+    ],
+  },
+  foundry: {
+    intro: "Posterra lists the agents in each Foundry project, signed in as an Entra ID app. Give the app the Azure AI User role on each project.",
+    fields: [
+      { key: "tenant_id", label: "Tenant ID" },
+      { key: "client_id", label: "App (client) ID" },
+      { key: "client_secret", label: "Client secret", secret: true },
+      { key: "projects", label: "Project endpoints", list: true, hint: "One per line, like https://contoso.services.ai.azure.com/api/projects/sales" },
+    ],
+  },
 };
 
 function ConnectPlatform({ onClose, onDone }: { onClose: () => void; onDone: (s: AgentSource) => void }) {
@@ -693,7 +728,7 @@ function ConnectPlatform({ onClose, onDone }: { onClose: () => void; onDone: (s:
       const body: Record<string, unknown> = { platform, name };
       for (const f of spec.fields) {
         const v = values[f.key] ?? "";
-        body[f.key] = f.list ? v.split(/\s+/).filter(Boolean) : v;
+        body[f.key] = f.list && !f.secret ? v.split(/\s+/).filter(Boolean) : v;
       }
       onDone(await api.post<AgentSource>("/api/inventory/sources", body));
     } catch (e) {
@@ -727,6 +762,9 @@ function ConnectPlatform({ onClose, onDone }: { onClose: () => void; onDone: (s:
           <option value="salesforce">Salesforce Agentforce</option>
           <option value="databricks">Databricks Mosaic AI</option>
           <option value="servicenow">ServiceNow AI agents</option>
+          <option value="bedrock">Amazon Bedrock</option>
+          <option value="vertex">Google Vertex AI</option>
+          <option value="foundry">Azure AI Foundry</option>
         </select>
       </Field>
       <Field label="Name" hint="Optional, for example the environment or org name.">
@@ -790,12 +828,16 @@ function ImportAgents({ onClose, onDone }: { onClose: () => void; onDone: (text:
           <option value="salesforce">Salesforce Agentforce</option>
           <option value="databricks">Databricks</option>
           <option value="servicenow">ServiceNow</option>
-          <option value="other">Another platform (Oracle, Workday, Bedrock, Vertex AI, ...)</option>
+          <option value="bedrock">Amazon Bedrock</option>
+          <option value="vertex">Google Vertex AI</option>
+          <option value="oracle">Oracle Fusion AI agents</option>
+          <option value="workday">Workday agents</option>
+          <option value="other">Another platform</option>
         </select>
       </Field>
       <Field
         label="CSV or JSON"
-        hint="A header row with id (or botid), name, owner, environment, model, writes_to, data_classes. Export Copilot Studio agents from the Power Platform admin center, or Foundry agents from the project's agent list."
+        hint="A header row with id (or botid), name, owner, environment, model, writes_to, data_classes. For Oracle AI Agent Studio and Workday agents, export the agent list from the admin pages to CSV."
       >
         <textarea className="mono" value={text} onChange={(e) => setText(e.target.value)} rows={8} style={{ width: "100%" }} />
       </Field>
