@@ -8,6 +8,10 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ## Unreleased
 
+### Added
+
+- **A public demo.** `npm run build:demo` in `portal/` builds a static copy of the console that anyone can click around: always in demo mode with the sample organisation, signed in as a sample admin, nothing can be changed, no server or sign-in behind it. Steps to host it on Cloudflare Pages are in [docs/public-demo.md](docs/public-demo.md).
+
 ## 0.5.0 - 2026-12-02 · Posterra: approvals, coding tools and an executive view
 
 Loom is now Posterra, under the Apache-2.0 licence, with a redesigned console. Agents can need a reviewer before they go live, developers get admin-approved keys for their coding tools through ServiceNow, and leaders get a one-page executive report. Releases are now published and signed, so an enterprise install pulls everything from the registry.

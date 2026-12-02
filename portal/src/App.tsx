@@ -6,7 +6,7 @@ import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
 import { showSetup } from "./pages/Setup";
 import { CodingTools } from "./pages/CodingTools";
-import { isDemo, setDemo } from "./demo";
+import { DEMO_ONLY, isDemo, setDemo } from "./demo";
 import { DemoBanner } from "./demo/Banner";
 import Estate from "./pages/Estate";
 import Usage from "./pages/Usage";
@@ -528,16 +528,22 @@ export default function App() {
                     Setup checklist
                   </button>
                 )}
-                <button role="menuitem" onClick={() => setDemo(!isDemo())}>
-                  {isDemo() ? "Leave demo mode" : "Show demo data"}
-                </button>
+                {!DEMO_ONLY && (
+                  <button role="menuitem" onClick={() => setDemo(!isDemo())}>
+                    {isDemo() ? "Leave demo mode" : "Show demo data"}
+                  </button>
+                )}
                 <button role="menuitem" onClick={() => go("releases")}>
                   What's new <span className="muted small">Posterra {me.version}</span>
                 </button>
-                <div className="menu-sep" />
-                <a role="menuitem" href="/oauth2/sign_out?rd=/">
-                  Sign out
-                </a>
+                {!DEMO_ONLY && (
+                  <>
+                    <div className="menu-sep" />
+                    <a role="menuitem" href="/oauth2/sign_out?rd=/">
+                      Sign out
+                    </a>
+                  </>
+                )}
               </div>
             )}
           </div>
