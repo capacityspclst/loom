@@ -41,7 +41,8 @@ class Denied(ConnectorError):
 
 @dataclass(frozen=True)
 class Caller:
-    # flow | mcp | console
+    # flow | mcp | console | platform (Posterra itself, for example the ITSM
+    # hand-off of key requests that an admin pointed at this connection)
     via: str
     name: str
     workspaces: frozenset[str] = field(default_factory=frozenset)
@@ -159,6 +160,10 @@ def check(conn: Connection, action: Action | None, caller: Caller) -> Action:
         raise Denied("That action doesn't exist on this connection.", 404)
     if not conn.enabled:
         raise Denied(f"The {conn.name} connection is switched off.", 403)
+    if caller.via == "platform":
+        # An admin chose this connection for one of Posterra's own workflows,
+        # so it doesn't need the action turned on for agents and MCP clients.
+        return action
     if action.name not in (conn.enabled_actions or []):
         raise Denied(f"{action.title} isn't approved on {conn.name}. Ask your admin to turn it on.", 403)
     if action.write and not conn.allow_write:

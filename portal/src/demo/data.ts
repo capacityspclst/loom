@@ -254,14 +254,37 @@ export function demoGet(url: string) {
     "/api/agents/reviews": reviewsDemo,
     "/api/my-ai/coding-tools": {
       gateway_url: "https://gateway.acme.example", openai_base_url: "https://gateway.acme.example/v1", mcp_url: "https://connectors.acme.example/mcp",
-      models: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier", "embed-default"], chat_models: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier"],
-      key: { hint: "sk-…9f2c", status: "active", created_at: ago(240), expires_at: new Date(now + 80 * 864e5).toISOString(), budget_usd: 50, budget_duration: "30d", spent_30d_usd: 18.42 },
+      models: ["agent-default", "agent-reasoning"], chat_models: ["agent-default", "agent-reasoning"],
+      offered_models: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier", "embed-default"],
+      itsm: { kind: "catalog", name: "ServiceNow" },
+      request: null,
+      key: { hint: "sk-…9f2c", status: "active", models: ["agent-default", "agent-reasoning"], created_at: ago(240), expires_at: new Date(now + 80 * 864e5).toISOString(), budget_usd: 50, budget_duration: "30d", spent_30d_usd: 18.42 },
     },
+    "/api/key-requests": keyRequestsDemo,
   };
   if (p in table) return table[p];
   const detail = homeless(p);
   return detail === null ? undefined : detail;
 }
+
+const keyRequest = (id: string, who: string, name: string, tool: string, purpose: string, models: string[], budget: number, ticket: string, approval: string, hours: number) => ({
+  id, status: "pending", tool, purpose, models, budget_usd: budget, ticket, ticket_kind: "catalog",
+  ticket_link: "https://acme.service-now.com/nav_to.do?uri=sc_req_item.do", ticket_approval: approval, decided_by: "", decided_at: null, note: "",
+  collect_by: null, collected_at: null, created_at: ago(hours), requester: who, requester_name: name, requester_email: `${who}@acme.example`,
+  ticket_state: approval === "approved" ? "2" : "1", ticket_error: "", key_id: "", waiting_on_itsm: approval !== "approved", can_approve: approval === "approved", current_key: null,
+});
+const keyRequestsDemo = {
+  pending: [
+    keyRequest("kr1", "sam.rivera", "Sam Rivera", "Cline", "Automating service desk scripts and writing runbooks for the new VPN client.", ["agent-default", "agent-reasoning"], 40, "RITM0010042", "approved", 5),
+    keyRequest("kr2", "casey.okafor", "Casey Okafor", "Claude Code", "Building the onboarding checklist agent and its tests.", ["agent-default"], 25, "RITM0010043", "requested", 1),
+  ],
+  recent: [
+    { ...keyRequest("kr0", "riley.novak", "Riley Novak", "Cursor", "Sales dashboards in Python.", ["agent-default"], 20, "RITM0010039", "approved", 50), status: "collected", decided_by: "jordan.patel", decided_at: ago(47), can_approve: false, waiting_on_itsm: false },
+  ],
+  itsm: { connection: "servicenow", connection_id: "servicenow", connection_name: "ServiceNow", catalog_item: "posterra-ai-key", wait_for_approval: true, kind: "catalog", problem: "", connections: [{ id: "servicenow", name: "ServiceNow", enabled: true }] },
+  offered_models: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier", "embed-default"],
+  defaults: { budget_usd: 25, budget_duration: "30d", days: 90, collect_days: 7 },
+};
 
 // Ask Posterra answers one worked example in demo mode.
 export function demoPost(url: string, body: unknown) {

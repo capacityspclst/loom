@@ -4,7 +4,7 @@
 
 > **Update, 2026-12-02: governance layer first, fork last.** Most of the value below (approved models, budgets, the prompt record, Connector Hub tools) doesn't need a fork, and developers keep the agent they already use. So Posterra builds it in three steps, and forks Cline only when customers ask for it:
 >
-> 1. **Stock tools through Posterra (done).** Builders create their own key on **My AI** and copy the setup for Cline, Continue, Cursor or Claude Code. The key also signs them in to the Connector Hub's MCP server. See [Coding tools](coding-tools.md).
+> 1. **Stock tools through Posterra (done).** Developers request a key on **My AI**, an admin approves it (through ServiceNow when set up), and they copy the setup for Cline, Continue, Cursor or Claude Code. The key also signs them in to the Connector Hub's MCP server. See [Coding tools](coding-tools.md).
 > 2. **A small Posterra companion extension, not a fork.** It sits beside whichever agent a developer uses and:
 >    - signs in with Posterra;
 >    - sets the agent up to use the gateway;
@@ -74,7 +74,7 @@ Everything else, including the agent loop, tools, checkpoints, Plan and Act mode
 
 | Phase | Scope | Exit check | Rough size |
 |---|---|---|---|
-| **0. No fork (done)** | Self-service coding-tools keys on My AI, with setup for Cline, Continue, Cursor and Claude Code. The key also signs in to the Connector Hub's MCP server ([coding tools](coding-tools.md)). | A developer uses stock Cline through Posterra, and calls show in My AI, the ledger and the prompt record | Done |
+| **0. No fork (done)** | Admin-approved coding-tools keys requested on My AI (with a ServiceNow ticket), with setup for Cline, Continue, Cursor and Claude Code. The key also signs in to the Connector Hub's MCP server ([coding tools](coding-tools.md)). | A developer uses stock Cline through Posterra, and calls show in My AI, the ledger and the prompt record | Done |
 | **1. Fork and rebrand** | Fork, rename, strip Cline account, providers, telemetry and marketplace. Spike on the SDK. CI builds a VSIX. | A Posterra Code VSIX installs and runs against a Posterra gateway URL and key, with no calls to Cline's services (checked with a network capture) | 1–2 weeks |
 | **2. Posterra sign-in and models** | Keycloak sign-in, `/api/ide/session`, the Posterra provider, alias pickers, budget in the status bar | Sign in from VS Code on the DGX Spark install, and the key rotates with no prompts | 2 weeks |
 | **3. Remote config** | `/api/ide/config`, the console's Posterra Code page, locked settings, Hub connections as MCP servers | An admin changes rules and allowed aliases, and a signed-in developer sees them within a minute | 2 weeks |

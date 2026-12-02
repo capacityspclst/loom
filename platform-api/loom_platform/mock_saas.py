@@ -13,6 +13,8 @@ Base URLs to put in a connection (replace HOST):
   Workday             host       http://HOST/workday   tenant acme
   Salesforce          My Domain  http://HOST/salesforce
   MCP server          url        http://HOST/mcp
+ServiceNow's catalog has one item, sys_id "posterra-ai-key" (Posterra AI key);
+the mock approves its requests by itself after 30 seconds.
 Demo credentials: client id "loom-demo", client secret "loom-demo-secret";
 basic auth "loom.integration" / "demo-password"; Workday refresh token
 "demo-refresh-token"; MCP bearer token "demo-mcp-token".
@@ -220,6 +222,7 @@ def _initial() -> dict[str, Any]:
         "sys_user": [
             {"sys_id": f"su-{p[0]}", "user_name": p[2], "email": f"{p[2]}@{DOMAIN}", "name": p[1]} for p in PEOPLE
         ],
+        "sc_request": [],
         "sc_req_item": [
             {
                 "sys_id": "ri1",
@@ -634,7 +637,8 @@ async def sn_list(table: str, request: Request, authorization: str = Header(defa
     fields = q.get("sysparm_fields", "")
     out = []
     for r in rows[:limit]:
-        item = {k: v for k, v in r.items() if k != "work_notes"}
+        _sn_approve(r)
+        item = {k: v for k, v in r.items() if k != "work_notes" and not k.startswith("_")}
         if fields:
             item = {k: v for k, v in item.items() if k in fields.split(",")}
         out.append(item)
@@ -690,13 +694,69 @@ async def sn_update(
     body = await request.json()
     for k, v in body.items():
         if k in ("work_notes", "comments"):
-            row["work_notes"].append({"type": k, "text": v})
+            row.setdefault("work_notes", []).append({"type": k, "text": v})
         else:
             row[k] = v
-    row["active"] = row.get("state") not in ("6", "7", "8")
+    closed = ("3", "4", "7") if table == "sc_req_item" else ("6", "7", "8")
+    row["active"] = row.get("state") not in closed
     row["sys_updated_on"] = time.strftime("%Y-%m-%d %H:%M:%S")
     return {
-        "result": {k: v for k, v in row.items() if k != "work_notes"} | {"work_notes_count": len(row["work_notes"])}
+        "result": {k: v for k, v in row.items() if k != "work_notes" and not k.startswith("_")}
+        | {"work_notes_count": len(row.get("work_notes", []))}
+    }
+
+
+# Catalog items the mock knows. Ordering one creates a request (REQ) and a
+# requested item (RITM) waiting for approval; the mock approves it on its own
+# after SN_APPROVE_AFTER seconds, standing in for the approver (0 = never).
+CATALOG = {"posterra-ai-key": "Posterra AI key"}
+SN_APPROVE_AFTER = 30.0
+
+
+def _sn_approve(row: dict[str, Any]) -> None:
+    at = row.get("_approve_at")
+    if at and time.time() >= at and row.get("approval") == "requested":
+        row["approval"], row["stage"], row["state"] = "approved", "fulfillment", "2"
+
+
+@app.post("/servicenow/api/sn_sc/servicecatalog/items/{item}/order_now")
+async def sn_order(item: str, request: Request, authorization: str = Header(default="")) -> dict[str, Any]:
+    _require("servicenow", authorization, allow_basic=True)
+    if item not in CATALOG:
+        raise HTTPException(404, f"Catalog item {item} not found")
+    body = await request.json()
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    n = 10001 + len(DB["sc_request"])
+    req = {"sys_id": f"req{n}", "number": f"REQ00{n}", "opened_at": stamp}
+    DB["sc_request"].append(req)
+    user = next((u for u in DB["sys_user"] if u["sys_id"] == body.get("sysparm_requested_for")), None)
+    DB["sc_req_item"].append(
+        {
+            "sys_id": f"ri{n}",
+            "number": f"RITM00{len(DB['sc_req_item']) + 10001}",
+            "short_description": CATALOG[item],
+            "description": "",
+            "cat_item": item,
+            "request": req["sys_id"],
+            "requested_for": user["user_name"] if user else "",
+            "variables": body.get("variables") or {},
+            "state": "1",
+            "approval": "requested",
+            "stage": "waiting_for_approval",
+            "active": True,
+            "opened_at": stamp,
+            "sys_updated_on": stamp,
+            "work_notes": [],
+            "_approve_at": time.time() + SN_APPROVE_AFTER if SN_APPROVE_AFTER else 0,
+        }
+    )
+    return {
+        "result": {
+            "sys_id": req["sys_id"],
+            "number": req["number"],
+            "request_number": req["number"],
+            "table": "sc_request",
+        }
     }
 
 

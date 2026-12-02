@@ -1,80 +1,75 @@
-"""Coding tools through Posterra: a developer's own key for Cline, Continue,
+"""Coding tools through Posterra (My AI): a developer's key for Cline, Continue,
 Cursor, Claude Code and other coding agents.
 
-Builders create the key themselves on My AI. It reaches the gateway's
-approved aliases, so every call gets the same policies, budget, ledger and
-prompt record as the rest of Posterra, and it also signs them in to the
-Connector Hub's MCP server with their own workspaces. Creating a new key
-revokes the old one; an admin can block or revoke it on the Keys page like
-any other key (docs/coding-tools.md).
+Developers don't create keys. They request one here; the request goes to the
+organisation's ITSM (when set) and a platform admin approves or rejects it on
+the Keys page (routers/key_requests.py). An approved key is collected here
+once. The key reaches the gateway's aliases with the same policies, budget,
+ledger and prompt record as the rest of Posterra, and it also signs the
+developer in to the Connector Hub's MCP server with their own workspaces.
+Admins change its models and budget in place on the Keys page; the developer
+keeps the same key (docs/coding-tools.md).
 """
 
 from __future__ import annotations
 
-import hashlib
 from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import audit
+from .. import audit, coding_keys
 from ..adapters.litellm import GatewayError
 from ..auth import Principal, require_builder
+from ..coding_keys import KEY_NAME, ItsmError, aware, key_token
 from ..config import Settings, get_settings
-from ..db import Alias, ApiKey, PromptRecord, get_session, new_id, now
-from ..deps import adapters
-from .keys import _aware, _detail, _issue
+from ..db import ApiKey, KeyRequest, PromptRecord, get_session, now
+from .keys import _detail
 
 router = APIRouter(prefix="/api/my-ai", tags=["my-ai"])
-KEY_NAME = "coding tools"
+__all__ = ["KEY_NAME", "key_token", "principal_for_key", "router"]
 
 
-def key_token(key: str) -> str:
-    """LiteLLM's id for a key: the SHA-256 of the key itself."""
-    return hashlib.sha256(key.encode()).hexdigest()
+class RequestIn(BaseModel):
+    tool: str = Field(default="", max_length=80)
+    purpose: str = Field(min_length=10, max_length=2000)
+    models: list[str] = Field(default_factory=list, max_length=20)
+    budget_usd: float = Field(default=0, ge=0, le=100000)
 
 
-async def _models(session: AsyncSession, settings: Settings) -> list[str]:
-    aliases = (await session.scalars(select(Alias).where(Alias.type == "chat"))).all()
-    names = {a.name for a in (await session.scalars(select(Alias))).all()}
-    wanted = [m for m in settings.dev_key_models if m in names]
-    return wanted or sorted(a.name for a in aliases)
-
-
-async def _mine(session: AsyncSession, who: Principal) -> list[ApiKey]:
-    return list(
-        (
-            await session.scalars(
-                select(ApiKey).where(
-                    ApiKey.owner_type == "user",
-                    func.lower(ApiKey.owner) == who.username.lower(),
-                    ApiKey.name == KEY_NAME,
-                    ApiKey.status.in_(("active", "blocked", "retiring")),
-                )
-            )
-        ).all()
-    )
-
-
-async def _revoke(keys: list[ApiKey]) -> None:
-    tokens = [k.key_token for k in keys if k.key_token]
-    if tokens:
-        await adapters().gateway.delete_keys(tokens)
-    for k in keys:
-        k.status, k.revoked_at = "revoked", now()
-
-
-def _setup(settings: Settings, models: list[str]) -> dict[str, Any]:
-    gateway = settings.gateway_public_url.rstrip("/")
+def request_view(r: KeyRequest) -> dict[str, Any]:
     return {
-        "gateway_url": gateway,
-        "openai_base_url": f"{gateway}/v1",
-        "mcp_url": f"{settings.connectors_public_url.rstrip('/')}/mcp",
-        "models": models,
-        "chat_models": [m for m in models if not m.startswith("embed")],
+        "id": r.id,
+        "status": r.status,
+        "tool": r.tool,
+        "purpose": r.purpose,
+        "models": r.models,
+        "budget_usd": r.budget_usd,
+        "ticket": r.ticket,
+        "ticket_kind": r.ticket_kind,
+        "ticket_link": r.ticket_link,
+        "ticket_approval": r.ticket_approval,
+        "decided_by": r.decided_by,
+        "decided_at": r.decided_at,
+        "note": r.note,
+        "collect_by": r.collect_by,
+        "collected_at": r.collected_at,
+        "created_at": r.created_at,
     }
+
+
+async def _latest_request(session: AsyncSession, who: Principal) -> KeyRequest | None:
+    return (
+        await session.scalars(
+            select(KeyRequest)
+            .where(func.lower(KeyRequest.requester) == who.username.lower())
+            .order_by(KeyRequest.created_at.desc())
+            .limit(1)
+        )
+    ).first()
 
 
 @router.get("/coding-tools")
@@ -83,8 +78,9 @@ async def coding_tools(
     settings: Settings = Depends(get_settings),
     who: Principal = Depends(require_builder),
 ) -> dict[str, Any]:
-    keys = await _mine(session, who)
+    keys = await coding_keys.keys_of(session, who.username)
     k = max(keys, key=lambda x: x.created_at) if keys else None
+    offered = await coding_keys.offered_models(session, settings)
     spent = 0.0
     if k:
         spent = float(
@@ -98,13 +94,29 @@ async def coding_tools(
             ).scalar()
             or 0.0
         )
+    req = await _latest_request(session, who)
+    # Only show a closed request for a while; an open one always.
+    if (
+        req
+        and req.status not in coding_keys.OPEN
+        and aware(req.decided_at or req.created_at) < now() - timedelta(days=14)
+    ):
+        req = None
+    if req and req.status == "collected" and k is not None:
+        req = None
+    cfg = await coding_keys.itsm_config(session, settings)
     return {
-        **_setup(settings, await _models(session, settings)),
+        # The key's own aliases once it has one (an admin may have changed them)
+        **coding_keys.setup(settings, list(k.models) if k else offered),
+        "offered_models": offered,
+        "itsm": {"kind": cfg["kind"], "name": cfg["connection_name"]},
+        "request": request_view(req) if req else None,
         "key": None
         if k is None
         else {
             "hint": k.key_hint,
             "status": k.status,
+            "models": k.models,
             "created_at": k.created_at,
             "expires_at": k.expires_at,
             "budget_usd": k.budget_usd,
@@ -114,46 +126,109 @@ async def coding_tools(
     }
 
 
-@router.post("/coding-tools/key")
-async def create_key(
+@router.post("/coding-tools/requests", status_code=201)
+async def request_key(
+    body: RequestIn,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     who: Principal = Depends(require_builder),
 ) -> dict[str, Any]:
-    """Create the person's coding-tool key, replacing any they had. Shown once."""
-    models = await _models(session, settings)
-    if not models:
+    """Ask for a coding-tools key. A platform admin decides; with ITSM set, this
+    also opens the ticket there."""
+    if (await session.scalars(select(KeyRequest).where(coding_keys.open_request_filter(who.username)))).first():
+        raise HTTPException(409, "You already have a key request open.")
+    if any(k.status == "blocked" for k in await coding_keys.keys_of(session, who.username)):
+        raise HTTPException(403, "Your coding-tools key is blocked. Ask a platform admin about it.")
+    offered = await coding_keys.offered_models(session, settings)
+    if not offered:
         raise HTTPException(409, "No model aliases are set up yet. Ask a platform admin to add one.")
-    old = await _mine(session, who)
-    if any(x.status == "blocked" for x in old):
-        raise HTTPException(403, "Your coding-tools key is blocked. Ask a platform admin to unblock it.")
-    k = ApiKey(
-        id=new_id(),
-        name=KEY_NAME,
-        description="Created on My AI for Cline, Continue, Cursor, Claude Code and other coding tools",
-        owner_type="user",
-        owner=who.username.lower(),
-        workspace="",
-        models=models,
-        budget_usd=settings.dev_key_budget_usd,
-        budget_duration=settings.dev_key_budget_duration,
-        expires_at=now() + timedelta(days=settings.dev_key_days) if settings.dev_key_days else None,
-        created_by=who.username,
+    unknown = [m for m in body.models if m not in offered]
+    if unknown:
+        raise HTTPException(400, f"You can't ask for {', '.join(unknown)}. Choose from {', '.join(offered)}.")
+    cfg = await coding_keys.itsm_config(session, settings)
+    if cfg["problem"]:
+        raise HTTPException(
+            503, "Key requests can't be taken right now: the ITSM hand-off isn't working. Ask a platform admin."
+        )
+    r = coding_keys.new_request(
+        requester=who.username.lower(),
+        requester_email=who.email,
+        requester_name=who.name,
         groups=sorted(who.groups),
+        tool=body.tool.strip(),
+        purpose=body.purpose.strip(),
+        models=sorted(set(body.models)) or offered,
+        budget_usd=body.budget_usd,
     )
-    k.lineage_id = k.id
-    try:
-        await _revoke(old)
-        key = await _issue(adapters().gateway, k)
-    except GatewayError as exc:
-        await audit.record(who.username, "keys.issue", f"user:{k.owner}", _detail(k, coding_tools=True), "failed")
-        raise HTTPException(502, f"The gateway did not create the key: {exc}") from exc
-    session.add(k)
+    if cfg["kind"]:
+        try:
+            await coding_keys.open_ticket(r, cfg, settings)
+        except ItsmError as exc:
+            await audit.record(who.username, "keys.request", f"user:{r.requester}", coding_keys.detail(r), "failed")
+            raise HTTPException(502, f"{cfg['connection_name']} didn't take the request: {exc}") from exc
+    session.add(r)
     await session.commit()
-    await audit.record(
-        who.username, "keys.issue", f"user:{k.owner}", _detail(k, coding_tools=True, replaced=[x.id for x in old])
+    await audit.record(who.username, "keys.request", f"user:{r.requester}", coding_keys.detail(r))
+    return request_view(r)
+
+
+async def _own_request(session: AsyncSession, who: Principal, request_id: str) -> KeyRequest:
+    r = await session.get(KeyRequest, request_id)
+    if r is None or r.requester.lower() != who.username.lower():
+        raise HTTPException(404, "No such key request.")
+    return r
+
+
+@router.delete("/coding-tools/requests/{request_id}")
+async def cancel_request(
+    request_id: str,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: Principal = Depends(require_builder),
+) -> dict[str, Any]:
+    r = await _own_request(session, who, request_id)
+    if r.status != "pending":
+        raise HTTPException(409, "Only a request that is still waiting can be withdrawn.")
+    r.status, r.decided_by, r.decided_at = "cancelled", who.username, now()
+    await coding_keys.note_ticket(
+        r,
+        settings,
+        comment="Withdrawn by the requester in Posterra.",
+        work_note=f"{who.username} withdrew the key request in Posterra.",
+        close="withdrawn",
     )
-    return {**_setup(settings, models), "key": key, "hint": k.key_hint, "expires_at": k.expires_at}
+    await session.commit()
+    await audit.record(who.username, "keys.request_cancel", f"user:{r.requester}", coding_keys.detail(r))
+    return request_view(r)
+
+
+@router.post("/coding-tools/requests/{request_id}/collect")
+async def collect_key(
+    request_id: str,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: Principal = Depends(require_builder),
+) -> dict[str, Any]:
+    """The approved key, once. Posterra forgets it afterwards."""
+    r = await _own_request(session, who, request_id)
+    if r.status == "collected":
+        raise HTTPException(410, "This key was already collected. If you lost it, revoke it and request a new one.")
+    if r.status != "approved" or not r.sealed_key:
+        raise HTTPException(409, "There is no approved key to collect on this request.")
+    if r.collect_by and aware(r.collect_by) <= now():
+        raise HTTPException(410, "The time to collect this key has passed. Request a new one.")
+    key = coding_keys.unseal(settings, r.sealed_key)
+    k = await session.get(ApiKey, r.key_id)
+    r.status, r.sealed_key, r.collected_at = "collected", "", now()
+    await session.commit()
+    await audit.record(who.username, "keys.collect", f"user:{r.requester}", coding_keys.detail(r, key_id=r.key_id))
+    models = list(k.models) if k else r.models
+    return {
+        **coding_keys.setup(settings, models),
+        "key": key,
+        "hint": k.key_hint if k else "",
+        "expires_at": k.expires_at if k else None,
+    }
 
 
 @router.delete("/coding-tools/key")
@@ -161,11 +236,12 @@ async def revoke_key(
     session: AsyncSession = Depends(get_session),
     who: Principal = Depends(require_builder),
 ) -> dict[str, Any]:
-    old = [k for k in await _mine(session, who) if k.status != "blocked"]
+    """A developer can always switch their own key off (for example if it leaked)."""
+    old = [k for k in await coding_keys.keys_of(session, who.username) if k.status != "blocked"]
     if not old:
         raise HTTPException(404, "You don't have a coding-tools key.")
     try:
-        await _revoke(old)
+        await coding_keys.revoke(old)
     except GatewayError as exc:
         raise HTTPException(502, str(exc)) from exc
     await session.commit()
@@ -184,7 +260,7 @@ async def principal_for_key(session: AsyncSession, settings: Settings, key: str)
             )
         )
     ).first()
-    exp = _aware(k.expires_at) if k else None
+    exp = aware(k.expires_at) if k else None
     if k is None or k.status != "active" or (exp and exp <= now()):
         return None
     return Principal(

@@ -149,8 +149,11 @@ def _missing(conn: Connection, settings: Settings) -> list[str]:
     return out
 
 
-async def _hub_post(settings: Settings, path: str, body: dict[str, Any] | None, request: Request) -> dict[str, Any]:
-    headers = {"X-Loom-Internal-Token": settings.internal_token, **hub.trace_headers(request.headers)}
+async def _hub_post(
+    settings: Settings, path: str, body: dict[str, Any] | None, request: Request | None
+) -> dict[str, Any]:
+    trace = hub.trace_headers(request.headers) if request is not None else {}
+    headers = {"X-Loom-Internal-Token": settings.internal_token, **trace}
     try:
         async with httpx.AsyncClient(timeout=90) as client:
             r = await client.post(f"{settings.connector_hub_url.rstrip('/')}{path}", json=body or {}, headers=headers)

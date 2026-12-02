@@ -1,19 +1,24 @@
-"""Coding tools: a builder's own key from My AI, for the gateway and the
-Connector Hub's MCP server."""
+"""Coding tools: developers request a key on My AI, a platform admin approves
+it (with ServiceNow as the ITSM record when set), the developer collects it
+once, and admins change its models and budget in place."""
 
 import hashlib
+from datetime import timedelta
 
 import httpx
 import jwt
 import pytest
 
-from loom_platform import config, db, deps
+from loom_platform import coding_keys, config, db, deps, mock_saas
+from loom_platform.connectors import hub
 
 
-def headers(username, *roles, groups=()):
+def headers(username, *roles, groups=(), email=""):
     claims = {
         "sub": f"sub-{username}",
         "preferred_username": username,
+        "email": email,
+        "name": username.replace(".", " ").title(),
         "realm_access": {"roles": list(roles)},
         "groups": list(groups),
     }
@@ -22,13 +27,15 @@ def headers(username, *roles, groups=()):
 
 ADMIN = headers("admin", "loom-platform-admin")
 DEV = headers("Dana", "loom-builder", groups=["/workspaces/payments"])
+SAM = headers("sam.rivera", "loom-builder", email="sam.rivera@acme.example")
 VIEWER = headers("vic", "loom-viewer")
 LIST_TOOLS = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+ASK = {"tool": "Cline", "purpose": "Refactoring the payments service", "models": ["agent-default"], "budget_usd": 40}
 
 
 class FakeGateway:
     def __init__(self):
-        self.made, self.deleted = [], []
+        self.made, self.deleted, self.updates = [], [], []
 
     async def ensure_team(self, team, name):
         return {}
@@ -40,6 +47,10 @@ class FakeGateway:
 
     async def delete_keys(self, tokens):
         self.deleted += tokens
+        return {}
+
+    async def update_key(self, body):
+        self.updates.append(body)
         return {}
 
     async def key_info(self, key):
@@ -57,9 +68,11 @@ async def api(tmp_path, monkeypatch):
     monkeypatch.setenv("LOOM_AUTH_INSECURE_DEV", "true")
     monkeypatch.setenv("LOOM_ENCRYPTION_KEY", "k")
     monkeypatch.setenv("LOOM_CONNECTOR_HUB_URL", "")
+    monkeypatch.setenv("LOOM_CONNECTOR_SECRET_DIR", str(tmp_path / "secrets"))
     monkeypatch.setenv("LOOM_GATEWAY_PUBLIC_URL", "https://gateway.example.com")
     monkeypatch.setenv("LOOM_CONNECTORS_PUBLIC_URL", "https://connectors.example.com")
     monkeypatch.setenv("LOOM_DEV_KEY_BUDGET_USD", "25")
+    (tmp_path / "secrets").mkdir()
     config.get_settings.cache_clear()
     db.init_engine(f"sqlite+aiosqlite:///{tmp_path}/c.db")
     await db.create_schema()
@@ -75,69 +88,240 @@ async def api(tmp_path, monkeypatch):
         await s.commit()
     gw = FakeGateway()
     deps.set_adapters(deps.Adapters(gateway=gw, identity=None, kube=None, builder=None))  # type: ignore[arg-type]
+    hub.set_transport(httpx.ASGITransport(app=mock_saas.app))
+    hub._windows.clear()
+    await mock_saas.reset()
+    monkeypatch.setattr(mock_saas, "SN_APPROVE_AFTER", 0)
     from loom_platform.main import create_app
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://loom") as client:
         client.gw = gw
         yield client
+    hub.set_transport(None)
     monkeypatch.undo()
     config.get_settings.cache_clear()
 
 
-async def test_create_use_and_replace_a_coding_key(api):
-    assert (await api.get("/api/my-ai/coding-tools", headers=VIEWER)).status_code == 403
+async def servicenow(api, catalog_item=""):
+    r = await api.post(
+        "/api/connections",
+        json={
+            "type": "servicenow",
+            "name": "ServiceNow",
+            "settings": {
+                "instance_url": "http://mock/servicenow",
+                "auth": "basic",
+                "username": "loom.integration",
+                "password": "demo-password",
+            },
+        },
+        headers=ADMIN,
+    )
+    assert r.status_code == 201, r.text
+    # Reads only: key requests don't need write actions turned on for agents.
+    assert r.json()["allow_write"] is False
+    r = await api.put(
+        "/api/key-requests/itsm", json={"connection": "servicenow", "catalog_item": catalog_item}, headers=ADMIN
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["kind"] == ("catalog" if catalog_item else "incident")
 
+
+def ritm(number):
+    return next(r for r in mock_saas.DB["sc_req_item"] if r["number"] == number)
+
+
+async def audit_actions(api):
+    return [e["action"] for e in (await api.get("/api/audit?action=keys.", headers=ADMIN)).json()]
+
+
+async def test_developers_request_and_admins_approve(api):
+    assert (await api.get("/api/my-ai/coding-tools", headers=VIEWER)).status_code == 403
     info = (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()
-    assert info["key"] is None
+    assert info["key"] is None and info["request"] is None and info["itsm"]["kind"] == ""
+    assert info["offered_models"] == ["agent-default", "agent-reasoning", "embed-default"]
     assert info["openai_base_url"] == "https://gateway.example.com/v1"
     assert info["mcp_url"] == "https://connectors.example.com/mcp"
-    assert info["models"] == ["agent-default", "agent-reasoning", "embed-default"]
-    assert info["chat_models"] == ["agent-default", "agent-reasoning"]
 
-    r = await api.post("/api/my-ai/coding-tools/key", headers=DEV)
+    # No self-service: the old endpoint is gone
+    assert (await api.post("/api/my-ai/coding-tools/key", headers=DEV)).status_code in (404, 405)
+
+    bad = await api.post("/api/my-ai/coding-tools/requests", json={**ASK, "models": ["hr-only"]}, headers=DEV)
+    assert bad.status_code == 400
+    r = await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)
+    assert r.status_code == 201, r.text
+    req = r.json()
+    assert req["status"] == "pending" and req["ticket"] == ""
+    assert (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)).status_code == 409
+    assert api.gw.made == []  # nothing issued yet
+
+    # Only admins see and decide requests
+    assert (await api.get("/api/key-requests", headers=DEV)).status_code == 403
+    assert (await api.post(f"/api/key-requests/{req['id']}/approve", json={}, headers=DEV)).status_code == 403
+    queue = (await api.get("/api/key-requests", headers=ADMIN)).json()
+    [p] = queue["pending"]
+    assert p["requester"] == "dana" and p["can_approve"] and p["purpose"] == ASK["purpose"]
+
+    # The admin widens the models and sets the budget while approving
+    r = await api.post(
+        f"/api/key-requests/{req['id']}/approve",
+        json={"models": ["agent-default", "agent-reasoning"], "budget_usd": 50, "note": "Enjoy"},
+        headers=ADMIN,
+    )
     assert r.status_code == 200, r.text
-    first = r.json()["key"]
     body = api.gw.made[0]
-    assert body["user_id"] == "dana" and body["max_budget"] == 25 and body["models"] == info["models"]
-    assert body["metadata"]["loom_owner"] == "dana" and "duration" in body
+    assert body["user_id"] == "dana" and body["max_budget"] == 50
+    assert body["models"] == ["agent-default", "agent-reasoning"] and "duration" in body
 
-    mine = (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()["key"]
-    assert mine["status"] == "active" and mine["hint"] == f"{first[:3]}…{first[-4:]}"
-    keys = (await api.get("/api/keys", headers=ADMIN)).json()["keys"]
-    assert any(k.get("owner") == "dana" and k.get("name") == "coding tools" for k in keys)
+    # Dana collects it once
+    mine = (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()
+    assert mine["request"]["status"] == "approved" and mine["key"]["status"] == "active"
+    r = await api.post(f"/api/my-ai/coding-tools/requests/{req['id']}/collect", headers=DEV)
+    assert r.status_code == 200, r.text
+    key = r.json()["key"]
+    assert key == "sk-dev0abcdefgh" and r.json()["chat_models"] == ["agent-default", "agent-reasoning"]
+    assert (await api.post(f"/api/my-ai/coding-tools/requests/{req['id']}/collect", headers=DEV)).status_code == 410
+    async with db.sessions()() as s:
+        assert (await s.get(db.KeyRequest, req["id"])).sealed_key == ""
+    other = await api.post(f"/api/my-ai/coding-tools/requests/{req['id']}/collect", headers=SAM)
+    assert other.status_code == 404
 
     # The key signs Dana in to the Connector Hub's MCP server
-    r = await api.post("/mcp", json=LIST_TOOLS, headers={"Authorization": f"Bearer {first}"})
+    r = await api.post("/mcp", json=LIST_TOOLS, headers={"Authorization": f"Bearer {key}"})
     assert r.status_code == 200 and r.json()["result"]["tools"] == []
 
-    # A new key replaces the old one, which stops working everywhere
-    second = (await api.post("/api/my-ai/coding-tools/key", headers=DEV)).json()["key"]
-    assert second != first and api.gw.deleted == [hashlib.sha256(first.encode()).hexdigest()]
-    assert (await api.post("/mcp", json=LIST_TOOLS, headers={"Authorization": f"Bearer {first}"})).status_code == 401
-    assert (await api.post("/mcp", json=LIST_TOOLS, headers={"Authorization": f"Bearer {second}"})).status_code == 200
+    # An admin changes the models and budget in place: same key, no new one
+    [k] = [k for k in (await api.get("/api/keys", headers=ADMIN)).json()["keys"] if k.get("owner") == "dana"]
+    r = await api.patch(f"/api/keys/{k['id']}", json={"models": ["agent-reasoning"], "budget_usd": 80}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert api.gw.updates[-1] == {
+        "key": hashlib.sha256(key.encode()).hexdigest(),
+        "models": ["agent-reasoning"],
+        "max_budget": 80,
+    }
+    assert len(api.gw.made) == 1
+    mine = (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()
+    assert mine["key"]["models"] == ["agent-reasoning"] and mine["key"]["budget_usd"] == 80
+    assert mine["chat_models"] == ["agent-reasoning"] and mine["request"] is None
+    assert (await api.post("/mcp", json=LIST_TOOLS, headers={"Authorization": f"Bearer {key}"})).status_code == 200
 
     # Revoked by its owner
     assert (await api.delete("/api/my-ai/coding-tools/key", headers=DEV)).json() == {"revoked": 1}
-    assert (await api.post("/mcp", json=LIST_TOOLS, headers={"Authorization": f"Bearer {second}"})).status_code == 401
-    assert (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()["key"] is None
+    assert (await api.post("/mcp", json=LIST_TOOLS, headers={"Authorization": f"Bearer {key}"})).status_code == 401
 
-    actions = [e["action"] for e in (await api.get("/api/audit?action=keys.", headers=ADMIN)).json()]
-    assert actions.count("keys.issue") == 2 and "keys.revoke" in actions
+    actions = await audit_actions(api)
+    for a in ("keys.request", "keys.request_approve", "keys.issue", "keys.collect", "keys.update", "keys.revoke"):
+        assert a in actions, a
 
 
-async def test_blocked_key_cant_be_replaced_and_unknown_keys_are_refused(api):
-    key = (await api.post("/api/my-ai/coding-tools/key", headers=DEV)).json()["key"]
-    [k] = [k for k in (await api.get("/api/keys", headers=ADMIN)).json()["keys"] if k.get("owner") == "dana"]
-    api.gw.update_key = _noop
-    r = await api.patch(f"/api/keys/{k['id']}", json={"blocked": True}, headers=ADMIN)
+async def test_reject_withdraw_and_uncollected_keys(api):
+    req = (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)).json()
+    assert (
+        await api.post(f"/api/key-requests/{req['id']}/reject", json={"note": ""}, headers=ADMIN)
+    ).status_code == 422
+    r = await api.post(f"/api/key-requests/{req['id']}/reject", json={"note": "Use the team key"}, headers=ADMIN)
+    assert r.status_code == 200
+    mine = (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()
+    assert mine["request"]["status"] == "rejected" and mine["request"]["note"] == "Use the team key"
+    assert (await api.post(f"/api/key-requests/{req['id']}/approve", json={}, headers=ADMIN)).status_code == 409
+
+    req = (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)).json()
+    assert (await api.delete(f"/api/my-ai/coding-tools/requests/{req['id']}", headers=SAM)).status_code == 404
+    r = await api.delete(f"/api/my-ai/coding-tools/requests/{req['id']}", headers=DEV)
+    assert r.json()["status"] == "cancelled"
+
+    # Approved but never collected: the key is revoked when the window passes
+    req = (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)).json()
+    assert (await api.post(f"/api/key-requests/{req['id']}/approve", json={}, headers=ADMIN)).status_code == 200
+    assert api.gw.made[0]["max_budget"] == 25  # the installed default
+    async with db.sessions()() as s:
+        row = await s.get(db.KeyRequest, req["id"])
+        row.collect_by = db.now() - timedelta(minutes=1)
+        await s.commit()
+    await coding_keys.poll_once()
+    mine = (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()
+    assert mine["key"] is None and mine["request"]["status"] == "expired"
+    assert len(api.gw.deleted) == 1
+    assert (await api.post(f"/api/my-ai/coding-tools/requests/{req['id']}/collect", headers=DEV)).status_code == 409
+    actions = await audit_actions(api)
+    assert {"keys.request_reject", "keys.request_cancel", "keys.request_expire"} <= set(actions)
+
+
+async def test_servicenow_catalog_request_waits_for_its_approval(api):
+    await servicenow(api, "posterra-ai-key")
+    r = await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=SAM)
+    assert r.status_code == 201, r.text
+    req = r.json()
+    assert (
+        req["ticket"].startswith("RITM") and req["ticket_kind"] == "catalog" and "sc_req_item.do" in req["ticket_link"]
+    )
+    item = ritm(req["ticket"])
+    assert item["requested_for"] == "sam.rivera" and item["approval"] == "requested"
+    assert item["variables"]["posterra_request"] == req["id"] and "payments" in item["description"]
+
+    [p] = (await api.get("/api/key-requests", headers=ADMIN)).json()["pending"]
+    assert p["waiting_on_itsm"] and not p["can_approve"]
+    r = await api.post(f"/api/key-requests/{req['id']}/approve", json={}, headers=ADMIN)
+    assert r.status_code == 409 and "waiting for its approval" in r.json()["detail"]
+
+    item["approval"] = "approved"  # the approver in ServiceNow
+    r = await api.post(f"/api/key-requests/{req['id']}/approve", json={}, headers=ADMIN)
     assert r.status_code == 200, r.text
-    assert (await api.post("/api/my-ai/coding-tools/key", headers=DEV)).status_code == 403
+    assert item["state"] == "3"  # closed complete
+    notes = " ".join(n["text"] for n in item["work_notes"])
+    assert "Approved in Posterra by admin" in notes and "sk-dev0abcdefgh" not in notes
+    key = (await api.post(f"/api/my-ai/coding-tools/requests/{req['id']}/collect", headers=SAM)).json()["key"]
+    assert key == "sk-dev0abcdefgh"
+
+    # Posterra called ServiceNow as itself, not through an agent's permissions
+    calls = (await api.get("/api/connector-calls", headers=ADMIN)).json()
+    assert {c["action"] for c in calls} >= {"order_item", "get_requested_item", "update_requested_item"}
+    assert all(c["outcome"] == "ok" for c in calls)
+
+
+async def test_servicenow_rejection_closes_the_request(api):
+    await servicenow(api, "posterra-ai-key")
+    # Dana has no ServiceNow account: the item is ordered without requested_for
+    req = (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)).json()
+    item = ritm(req["ticket"])
+    assert item["requested_for"] == "" and "Dana" in item["description"]
+    item["approval"] = "rejected"
+    queue = (await api.get("/api/key-requests", headers=ADMIN)).json()
+    assert queue["pending"] == [] and queue["recent"][0]["status"] == "rejected"
+    assert queue["recent"][0]["decided_by"] == "ServiceNow"
+    assert (await api.get("/api/my-ai/coding-tools", headers=DEV)).json()["request"]["status"] == "rejected"
+
+
+async def test_incident_when_no_catalog_item(api):
+    await servicenow(api)
+    req = (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=SAM)).json()
+    assert req["ticket"].startswith("INC") and req["ticket_kind"] == "incident"
+    [p] = (await api.get("/api/key-requests", headers=ADMIN)).json()["pending"]
+    assert p["can_approve"]
+    r = await api.post(f"/api/key-requests/{req['id']}/reject", json={"note": "Not this quarter"}, headers=ADMIN)
+    assert r.status_code == 200
+    inc = next(i for i in mock_saas.DB["incident"] if i["number"] == req["ticket"])
+    assert inc["state"] == "8" and any("Not this quarter" in n["text"] for n in inc["work_notes"])
+
+
+async def test_broken_itsm_refuses_requests(api):
+    await servicenow(api, "posterra-ai-key")
+    async with db.sessions()() as s:
+        (await s.get(db.Connection, "servicenow")).enabled = False
+        await s.commit()
+    r = await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)
+    assert r.status_code == 503
+    assert (await api.get("/api/key-requests", headers=ADMIN)).json()["itsm"]["problem"]
+
+
+async def test_blocked_key_cant_request_and_unknown_keys_are_refused(api):
+    req = (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)).json()
+    await api.post(f"/api/key-requests/{req['id']}/approve", json={}, headers=ADMIN)
+    key = (await api.post(f"/api/my-ai/coding-tools/requests/{req['id']}/collect", headers=DEV)).json()["key"]
+    [k] = [k for k in (await api.get("/api/keys", headers=ADMIN)).json()["keys"] if k.get("owner") == "dana"]
+    assert (await api.patch(f"/api/keys/{k['id']}", json={"blocked": True}, headers=ADMIN)).status_code == 200
+    assert (await api.post("/api/my-ai/coding-tools/requests", json=ASK, headers=DEV)).status_code == 403
     blocked = {"Authorization": f"Bearer {key}"}
     assert (await api.post("/mcp", json=LIST_TOOLS, headers=blocked)).status_code == 401
-
     bad = {"Authorization": "Bearer sk-not-a-posterra-key"}
     assert (await api.post("/mcp", json=LIST_TOOLS, headers=bad)).status_code == 401
-
-
-async def _noop(*a, **k):
-    return {}

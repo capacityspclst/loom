@@ -177,6 +177,45 @@ class ApiKey(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class KeyRequest(Base):
+    """A developer's request for a coding-tools key (My AI). A platform admin
+    approves or rejects it; when an ITSM connection is set, the request is also
+    a ticket there (a catalog request or an incident) that Posterra keeps up to
+    date. An approved key waits here, encrypted, until the developer collects
+    it once (docs/coding-tools.md)."""
+
+    __tablename__ = "key_requests"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_id)
+    requester: Mapped[str] = mapped_column(String(200), index=True)
+    requester_email: Mapped[str] = mapped_column(String(320), default="")
+    requester_name: Mapped[str] = mapped_column(String(200), default="")
+    groups: Mapped[list[Any]] = mapped_column(default=list)
+    tool: Mapped[str] = mapped_column(String(80), default="")
+    purpose: Mapped[str] = mapped_column(Text, default="")
+    models: Mapped[list[Any]] = mapped_column(default=list)
+    budget_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    # pending | approved (key waiting to be collected) | collected | rejected | cancelled | expired
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    # The ITSM ticket: catalog (a requested item) or incident
+    ticket_kind: Mapped[str] = mapped_column(String(20), default="")
+    ticket: Mapped[str] = mapped_column(String(60), default="")
+    ticket_link: Mapped[str] = mapped_column(String(500), default="")
+    # The ticket's own approval (catalog requests): requested | approved | rejected | ...
+    ticket_approval: Mapped[str] = mapped_column(String(40), default="")
+    ticket_state: Mapped[str] = mapped_column(String(40), default="")
+    ticket_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ticket_error: Mapped[str] = mapped_column(Text, default="")
+    decided_by: Mapped[str] = mapped_column(String(200), default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    key_id: Mapped[str] = mapped_column(String(40), default="")
+    # The issued key, encrypted, until the developer collects it (then wiped)
+    sealed_key: Mapped[str] = mapped_column(Text, default="")
+    collect_by: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class TeamPolicy(Base):
     """Budget, limits and allowed aliases for a workspace (a LiteLLM team)."""
 

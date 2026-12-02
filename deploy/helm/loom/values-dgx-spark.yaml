@@ -89,6 +89,12 @@ litellm:
 # The console can deploy more models on vLLM in this cluster (the Spark's GPU).
 platform:
   managedVllm: true
+  # Key requests from My AI order the mock ServiceNow's "Posterra AI key"
+  # catalog item; the mock approves it after 30 seconds.
+  codingTools:
+    itsm:
+      connection: ServiceNow (demo)
+      catalogItem: posterra-ai-key
 
 # Mock Entra ID, ServiceNow, Workday and Salesforce with starter connections,
 # so the Connections page and the IT help desk template work out of the box.

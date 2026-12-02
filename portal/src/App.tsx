@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { api, type AlertEntry, type InventoryOverview, type Me, type ReviewQueue } from "./api";
+import { api, type AlertEntry, type InventoryOverview, type KeyRequestQueue, type Me, type ReviewQueue } from "./api";
 import Activity from "./pages/Activity";
 import Approvals from "./pages/Approvals";
 import Connections from "./pages/Connections";
@@ -307,7 +307,7 @@ export default function App() {
       return false;
     }
   });
-  const [badges, setBadges] = useState<{ agents: number; alerts: number; approvals: number }>({ agents: 0, alerts: 0, approvals: 0 });
+  const [badges, setBadges] = useState<{ agents: number; alerts: number; approvals: number; keys: number }>({ agents: 0, alerts: 0, approvals: 0, keys: 0 });
   const userRef = useClickAway(userMenu, () => setUserMenu(false));
   const toolsRef = useClickAway(toolsMenu, () => setToolsMenu(false));
 
@@ -335,11 +335,24 @@ export default function App() {
   const loadApprovals = () =>
     api
       .get<ReviewQueue>("/api/agents/reviews")
-      .then((q) => setBadges((b) => ({ ...b, approvals: q.pending.filter((a) => a.owner !== q.me).length })))
+      .then((q) => {
+        // Count outside the updater: it runs while rendering, where a throw isn't caught here.
+        const approvals = q.pending.filter((a) => a.owner !== q.me).length;
+        setBadges((b) => ({ ...b, approvals }));
+      })
+      .catch(() => undefined);
+  const loadKeyRequests = () =>
+    api
+      .get<KeyRequestQueue>("/api/key-requests")
+      .then((q) => {
+        const keys = q.pending.filter((r) => r.can_approve).length;
+        setBadges((b) => ({ ...b, keys }));
+      })
       .catch(() => undefined);
   useEffect(() => {
     if (me?.is_admin || me?.is_reviewer) loadApprovals();
     if (!me?.is_admin) return;
+    loadKeyRequests();
     api
       .get<InventoryOverview>("/api/inventory")
       .then((d) => setBadges((b) => ({ ...b, agents: d.summary.high_risk + d.summary.owner_left + d.summary.attestation_overdue })))
@@ -413,7 +426,7 @@ export default function App() {
               <div className="nav-section-label">{s.label}</div>
               {visible.map((id) => {
                 const p = P[id];
-                const count = id === "inventory" ? badges.agents : id === "approvals" ? badges.approvals : 0;
+                const count = id === "inventory" ? badges.agents : id === "approvals" ? badges.approvals : id === "gateway" ? badges.keys : 0;
                 return (
                   <button
                     key={id}
@@ -548,7 +561,7 @@ export default function App() {
               {page === "copilot" && <Copilot />}
               {page === "my-ai" && <MyAi />}
               {page === "models" && <Models />}
-              {page === "gateway" && <Gateway />}
+              {page === "gateway" && <Gateway keyRequests={badges.keys} onKeyRequestsChange={loadKeyRequests} />}
               {page === "studio" && <Studio />}
               {page === "connections" && <Connections />}
               {page === "observability" && <Observability />}

@@ -1,9 +1,10 @@
-// Use Posterra in your coding tools: a builder creates their own key and
-// copies the setup for Cline, Continue, Cursor or Claude Code. The key is shown
-// once; the snippets fill it in until the page is left.
+// Use Posterra in your coding tools: a developer requests a key, a platform
+// admin approves it (with the organisation's ITSM ticket when set), and the
+// developer collects it once here, then copies the setup for Cline, Continue,
+// Cursor or Claude Code. The snippets fill the key in until the page is left.
 import { useState } from "react";
-import { ApiError, api, type CodingTools as Info } from "../api";
-import { Alert, Badge, Button, Card, Copy, useLoad, usd, when } from "../ui";
+import { ApiError, api, type CodingTools as Info, type KeyRequest } from "../api";
+import { Alert, Badge, Button, Card, Copy, Field, useLoad, usd, when } from "../ui";
 
 type Tool = "cline" | "continue" | "cursor" | "claude" | "other";
 const TOOLS: [Tool, string][] = [
@@ -110,24 +111,27 @@ function steps(tool: Tool, d: Info, key: string, model: string): Step[] {
   }
 }
 
+const TOOL_NAMES = ["Cline", "Continue", "Cursor", "Claude Code", "Other"];
+
 export function CodingTools() {
   const info = useLoad(() => api.get<Info>("/api/my-ai/coding-tools").catch((e) => (e instanceof ApiError && e.status === 403 ? null : Promise.reject(e))));
   const [key, setKey] = useState("");
   const [tool, setTool] = useState<Tool>("cline");
   const [model, setModel] = useState("");
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const d = info.data;
   if (!d) return info.error ? <Alert>{info.error}</Alert> : null;
   const chosen = model || d.chat_models.find((m) => /reason|frontier/.test(m)) || d.chat_models[0] || "agent-default";
+  const req = d.request;
+  const open = req && (req.status === "pending" || req.status === "approved");
 
-  const create = async () => {
-    if (d.key && !window.confirm("Your old key stops working everywhere it's set up. Create a new one?")) return;
+  const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError("");
     try {
-      const r = await api.post<{ key: string }>("/api/my-ai/coding-tools/key", {});
-      setKey(r.key);
+      await fn();
       info.reload();
     } catch (e) {
       setError((e as Error).message);
@@ -135,20 +139,18 @@ export function CodingTools() {
       setBusy(false);
     }
   };
-  const revoke = async () => {
-    if (!window.confirm("Revoke your coding-tools key? Every tool using it stops working.")) return;
-    setBusy(true);
-    setError("");
-    try {
+  const collect = (r: KeyRequest) =>
+    run(async () => {
+      const out = await api.post<{ key: string }>(`/api/my-ai/coding-tools/requests/${r.id}/collect`, {});
+      setKey(out.key);
+    });
+  const withdraw = (r: KeyRequest) => window.confirm("Withdraw your key request?") && run(() => api.del(`/api/my-ai/coding-tools/requests/${r.id}`).then(() => undefined));
+  const revoke = () =>
+    window.confirm("Revoke your coding-tools key? Every tool using it stops working, and you'll need to request a new one.") &&
+    run(async () => {
       await api.del("/api/my-ai/coding-tools/key");
       setKey("");
-      info.reload();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <Card
@@ -157,12 +159,14 @@ export function CodingTools() {
         <>
           {d.key && !key && (
             <Button variant="ghost" disabled={busy} onClick={revoke}>
-              Revoke
+              Revoke my key
             </Button>
           )}
-          <Button variant={d.key ? "secondary" : "primary"} disabled={busy} onClick={create}>
-            {d.key ? "Create a new key" : "Create my key"}
-          </Button>
+          {!open && !asking && (
+            <Button variant={d.key ? "secondary" : "primary"} disabled={busy} onClick={() => setAsking(true)}>
+              {d.key ? "Request a new key" : "Request a key"}
+            </Button>
+          )}
         </>
       }
     >
@@ -174,21 +178,39 @@ export function CodingTools() {
       {key ? (
         <div className="coding-key">
           <div className="small">
-            <strong>Your key.</strong> Copy it now: Posterra shows it only once. The setup below already includes it.
+            <strong>Your key.</strong> Copy it now: Posterra shows it only once and doesn't keep it. The setup below already includes it.
           </div>
           <div className="row" style={{ gap: 8 }}>
             <code className="secret">{key}</code>
             <Copy text={key} />
           </div>
         </div>
-      ) : d.key ? (
-        <div className="small muted">
-          Your key <code>{d.key.hint}</code> <Badge tone={d.key.status === "active" ? "ok" : "bad"}>{d.key.status}</Badge> · created {when(d.key.created_at)}
-          {d.key.expires_at && ` · expires ${when(d.key.expires_at)}`} · {usd(d.key.spent_30d_usd)} in the last 30 days
-          {d.key.budget_usd ? ` of a ${usd(d.key.budget_usd)} budget every ${d.key.budget_duration}` : ""}. Lost it? Create a new key.
-        </div>
+      ) : asking ? (
+        <RequestForm
+          d={d}
+          replacing={!!d.key}
+          onCancel={() => setAsking(false)}
+          onDone={() => {
+            setAsking(false);
+            info.reload();
+          }}
+        />
+      ) : req && open ? (
+        <RequestStatus r={req} itsm={d.itsm} busy={busy} onCollect={() => collect(req)} onWithdraw={() => withdraw(req)} />
       ) : (
-        <div className="small muted">Create your key, then follow the steps for your tool.</div>
+        <>
+          {req && <ClosedRequest r={req} />}
+          {d.key ? (
+            <div className="small muted">
+              Your key <code>{d.key.hint}</code> <Badge tone={d.key.status === "active" ? "ok" : "bad"}>{d.key.status}</Badge> · created {when(d.key.created_at)}
+              {d.key.expires_at && ` · expires ${when(d.key.expires_at)}`} · {usd(d.key.spent_30d_usd)} in the last 30 days
+              {d.key.budget_usd ? ` of a ${usd(d.key.budget_usd)} budget every ${d.key.budget_duration}` : ""}. It can use {d.key.models.join(", ")}. Need other models or a bigger budget? Ask a platform admin: they change it
+              on this key, so you keep using it.
+            </div>
+          ) : (
+            !req && <div className="small muted">Request a key, then follow the steps for your tool. A platform admin approves each request.</div>
+          )}
+        </>
       )}
 
       <div className="coding-head">
@@ -225,5 +247,146 @@ export function CodingTools() {
         ))}
       </ol>
     </Card>
+  );
+}
+
+function itsmName(itsm: Info["itsm"]) {
+  return itsm.name.replace(/\s*\(demo\)$/i, "") || "ServiceNow";
+}
+
+function RequestForm({ d, replacing, onCancel, onDone }: { d: Info; replacing: boolean; onCancel: () => void; onDone: () => void }) {
+  const [toolName, setToolName] = useState("Cline");
+  const [purpose, setPurpose] = useState("");
+  const [models, setModels] = useState<string[]>(d.offered_models.filter((m) => !m.startsWith("embed")).slice(0, 2));
+  const [budget, setBudget] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const send = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api.post("/api/my-ai/coding-tools/requests", { tool: toolName, purpose, models, budget_usd: Number(budget || 0) });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="coding-request">
+      <div className="small">
+        {d.itsm.kind
+          ? `Your request goes to ${itsmName(d.itsm)} as a ${d.itsm.kind === "catalog" ? "catalog request" : "ticket"} and to Posterra's platform admins. You get the key here once they approve it.`
+          : "Posterra's platform admins approve each request. You get the key here once they do."}
+        {replacing && " The new key replaces your current one when it's approved."}
+      </div>
+      <Alert>{error}</Alert>
+      <div className="form-grid">
+        <Field label="Tool">
+          <select value={toolName} onChange={(e) => setToolName(e.target.value)}>
+            {TOOL_NAMES.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Monthly budget you expect (US$)" hint="Optional. The admin sets the actual limit.">
+          <input type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No preference" />
+        </Field>
+        <div className="full">
+          <Field label="What you'll use it for">
+            <textarea rows={3} value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="For example: refactoring the payments service and writing its tests" />
+          </Field>
+        </div>
+        <div className="full">
+          <Field label="Models">
+            <div className="checks">
+              {d.offered_models.map((m) => (
+                <label key={m}>
+                  <input type="checkbox" checked={models.includes(m)} onChange={(e) => setModels(e.target.checked ? [...models, m] : models.filter((x) => x !== m))} />
+                  <span className="chip chip-alias">{m}</span>
+                </label>
+              ))}
+            </div>
+          </Field>
+        </div>
+      </div>
+      <div className="actions">
+        <Button onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="primary" onClick={send} disabled={busy || purpose.trim().length < 10 || !models.length}>
+          Send request
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Ticket({ r }: { r: KeyRequest }) {
+  if (!r.ticket) return null;
+  return r.ticket_link ? (
+    <a href={r.ticket_link} target="_blank" rel="noreferrer">
+      {r.ticket}
+    </a>
+  ) : (
+    <code>{r.ticket}</code>
+  );
+}
+
+function RequestStatus({ r, itsm, busy, onCollect, onWithdraw }: { r: KeyRequest; itsm: Info["itsm"]; busy: boolean; onCollect: () => void; onWithdraw: () => void }) {
+  if (r.status === "approved")
+    return (
+      <div className="coding-key">
+        <div className="small">
+          <strong>Your key is approved</strong>
+          {r.decided_by && ` by ${r.decided_by}`}. Show it once, copy it, and set up your tool below. Collect it by {when(r.collect_by)}, or it is switched off.
+          {r.note && <div className="muted">Note: {r.note}</div>}
+        </div>
+        <div>
+          <Button variant="primary" disabled={busy} onClick={onCollect}>
+            Show my key
+          </Button>
+        </div>
+      </div>
+    );
+  const inItsm = r.ticket_kind === "catalog" && r.ticket_approval !== "approved";
+  return (
+    <div className="coding-request">
+      <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+        <div className="small">
+          <Badge tone="warn">Waiting</Badge> You asked for a key for {r.tool || "your coding tools"} {when(r.created_at)}
+          {r.ticket && (
+            <>
+              {" "}
+              · {itsmName(itsm)} <Ticket r={r} />
+            </>
+          )}
+          .{" "}
+          {inItsm ? `It's waiting for its approval in ${itsmName(itsm)}, then a Posterra admin issues the key.` : "A Posterra admin will approve it or say why not."}
+          <div className="muted">Models: {r.models.join(", ")}{r.budget_usd ? ` · budget ${usd(r.budget_usd)} a month` : ""}</div>
+        </div>
+        <Button variant="ghost" disabled={busy} onClick={onWithdraw}>
+          Withdraw
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const CLOSED: Record<string, string> = {
+  rejected: "Your last key request wasn't approved",
+  cancelled: "Your last key request was withdrawn",
+  expired: "Your approved key wasn't collected in time, so it was switched off",
+  collected: "Your key was collected",
+};
+
+function ClosedRequest({ r }: { r: KeyRequest }) {
+  if (r.status === "collected") return null;
+  return (
+    <Alert tone={r.status === "rejected" ? "bad" : "info"}>
+      {CLOSED[r.status] ?? "Your last key request is closed"}
+      {r.decided_by && r.status === "rejected" && ` (${r.decided_by})`}
+      {r.note ? `: ${r.note}` : "."} You can send a new request.
+    </Alert>
   );
 }

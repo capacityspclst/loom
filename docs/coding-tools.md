@@ -1,6 +1,6 @@
 # Coding tools through Posterra
 
-Developers can point the coding agent they already use (Cline, Continue, Cursor, Claude Code or any OpenAI-compatible tool) at Posterra with a key of their own. Their coding then:
+Developers can point the coding agent they already use (Cline, Continue, Cursor, Claude Code or any OpenAI-compatible tool) at Posterra with a key of their own. Developers never create that key themselves: they **request** it, the request goes through your ITSM (ServiceNow), and **only a Posterra platform admin approves it and issues the key**. Their coding then:
 
 - uses only the models the organisation approved, by alias;
 - counts against their own budget, and shows up in **My AI**, **AI usage** and the **AI ledger**;
@@ -12,8 +12,9 @@ The same key also signs them in to the **Connector Hub's MCP server**, so the co
 ## For developers
 
 1. Open the console's **My AI** page. In Studio, use the **My AI** link at the top right.
-2. Under **Use Posterra in your coding tools**, click **Create my key**. Copy it: Posterra shows it only once.
-3. Pick your tool and copy its setup. The snippets already include your key and the gateway address.
+2. Under **Use Posterra in your coding tools**, click **Request a key**. Say what you'll use it for, pick your tool and the models you need, and optionally the monthly budget you expect. Send it.
+3. Follow the request on My AI. When ServiceNow is set up, it is also a catalog request (or an incident) there, with a link to it.
+4. Once an admin approves it, click **Show my key** within 7 days. Posterra shows the key **once** and then forgets it. Copy it, pick your tool and copy its setup: the snippets already include your key and the gateway address.
 
 | Tool | Models | Organisation tools (MCP) |
 |---|---|---|
@@ -23,7 +24,7 @@ The same key also signs them in to the **Connector Hub's MCP server**, so the co
 | Claude Code | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` | `claude mcp add --transport http` |
 | Others | `OPENAI_BASE_URL` and `OPENAI_API_KEY` | Any streamable-HTTP MCP client |
 
-**Create a new key** replaces your old one everywhere at once. **Revoke** stops it. Keys last 90 days by default.
+Need other models or a bigger budget? Ask a platform admin: they change it **on your existing key**, so you keep using it. **Revoke my key** switches your key off at once (for example if it leaked); then request a new one. A request for a new key, once approved, replaces the old key. Keys last 90 days by default.
 
 Good to know:
 
@@ -32,17 +33,53 @@ Good to know:
 
 ## For admins
 
-- **Who can create a key:** builders (`loom-builders`) and platform admins. Builders can open the console, but they see only their own My AI page (`platform.selfServiceGroups`).
-- **What the key gets** (chart values under `platform.codingTools`):
+### Approving requests
 
-  | Value | Default | Meaning |
-  |---|---|---|
-  | `models` | `[agent-default, agent-fast, agent-reasoning, agent-frontier, embed-default]` | Aliases the key may use. Only aliases that exist count; if none do, every chat alias |
-  | `budgetUsd` | `0` (none) | Budget in US dollars per `budgetDuration` (`30d`) |
-  | `days` | `90` | How long a key lasts |
+Requests wait on **Gateway → Keys and budgets**, under **Key requests** (the Gateway item in the sidebar shows how many are ready to decide). For each one you see who asked, for which tool and why, the models and budget they asked for, their ServiceNow ticket, and any key they already have.
 
-- **Seeing and stopping keys:** every coding-tools key is on **Gateway → Keys and budgets** as a user key named *coding tools*. Block it there to stop it at once, both at the gateway and on the MCP server. A developer can't replace a blocked key. Creating, replacing and revoking keys are all in the audit log (`keys.issue`, `keys.revoke`).
-- **Prompt record:** coding prompts contain source code. They're kept like every other call, under the same retention and legal holds.
+- **Approve and issue key:** choose the models, budget, budget period and how long the key lasts (they start at what the developer asked for, or the defaults below). Posterra issues the key, keeps it encrypted until the developer collects it once on My AI, and closes the ticket with a work note. The key itself never goes into the ticket. A key nobody collects within `collectDays` is revoked.
+- **Don't approve:** say why. The developer sees the note on My AI and the ticket is closed with it.
+- Only platform admins can approve or issue keys. Builders can only request.
+
+### Changing a key's models and budget
+
+Use **Edit** on the key in the **Keys** table (a user key named *coding tools*). Change its aliases, budget, period, rate limits or expiry and save: the change applies to the same key at the gateway straight away, so the developer doesn't need a new key and doesn't have to set anything up again. My AI shows them the new models and budget. **Block** stops a key at once, at the gateway and on the MCP server; a developer with a blocked key can't request another.
+
+### ITSM (ServiceNow)
+
+Click **ITSM** on the Key requests card (or set the chart values below) and choose a ServiceNow connection:
+
+- **With a catalog item** (recommended): each request orders that item for the developer through the Service Catalog API, so your normal ServiceNow approvals run (manager, cost centre, security). Posterra checks the requested item's approval every couple of minutes and when you open the page. While it waits, Posterra's **Approve** is disabled; if it is rejected or closed in ServiceNow, the request closes in Posterra too. Turn off *Wait for the item's approval* to let admins decide without it.
+- **Without a catalog item:** each request opens an incident instead, which Posterra resolves or cancels when an admin decides.
+- **None:** requests stay in Posterra.
+
+Set up a catalog item such as *Posterra AI key* with a fulfilment group of your Posterra admins and no mandatory variables. Posterra fills these optional variables if the item has them: `posterra_request`, `tool`, `purpose`, `models`, `budget_usd`; the details also go into the requested item's description. The ServiceNow integration user needs `catalog` and `itil` (or equivalent) roles. Posterra uses the connection **as itself** for this, so you don't have to turn on its write actions for agents or MCP clients; the calls still show on the connection's activity, with caller *key requests*.
+
+If ServiceNow can't take a request, the developer sees an error and nothing is created, so no key request skips your ITSM.
+
+### Chart values
+
+Under `platform.codingTools`:
+
+| Value | Default | Meaning |
+|---|---|---|
+| `models` | `[agent-default, agent-fast, agent-reasoning, agent-frontier, embed-default]` | Aliases developers can ask for (only those that exist; if none do, every chat alias). Admins can grant any alias |
+| `budgetUsd` | `0` (none) | Budget in US dollars per `budgetDuration` (`30d`) that approving starts from |
+| `days` | `90` | How long a key lasts |
+| `collectDays` | `7` | Days to collect an approved key before it is revoked |
+| `itsm.connection` | `""` | ServiceNow connection, by id or name. Empty: requests stay in Posterra |
+| `itsm.catalogItem` | `""` | sys_id of the catalog item to order. Empty: open an incident |
+| `itsm.waitForApproval` | `true` | Wait for the catalog item's approval before admins can approve |
+
+The ITSM values are the starting point; what an admin saves on the Keys page wins. The `dgx-spark` and `personal` profiles point at the mock ServiceNow's *Posterra AI key* item, which approves itself after 30 seconds.
+
+Builders (`loom-builders`) can open the console to see their own My AI page and nothing else (`platform.selfServiceGroups`).
+
+### Audit
+
+Every step is in the audit log: `keys.request`, `keys.request_cancel`, `keys.request_approve`, `keys.issue`, `keys.request_reject`, `keys.collect`, `keys.request_expire`, `keys.update` (models or budget changed), `keys.block` and `keys.revoke`. Changes to the ITSM setting are `keys.request_itsm`.
+
+Coding prompts contain source code. They're kept like every other call, under the same retention and legal holds.
 
 ## What's next
 

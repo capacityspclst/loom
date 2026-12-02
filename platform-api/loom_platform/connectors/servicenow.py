@@ -1,4 +1,5 @@
-"""ServiceNow through the Table API: incidents, knowledge and governed table reads.
+"""ServiceNow through the Table and Service Catalog APIs: incidents, catalog
+requests, knowledge and governed table reads.
 
 Use a dedicated integration user with only the roles the enabled actions need
 (for example itil for incidents, knowledge for articles). OAuth client
@@ -18,6 +19,18 @@ INCIDENT_FIELDS = (
     "number,sys_id,short_description,description,state,urgency,impact,priority,assigned_to,assignment_group,"
     "caller_id,opened_at,sys_updated_on"
 )
+RITM_FIELDS = (
+    "number,sys_id,short_description,description,state,approval,stage,request,requested_for,cat_item,"
+    "opened_at,sys_updated_on"
+)
+# sc_req_item states
+RITM_STATES = {
+    "open": "1",
+    "work in progress": "2",
+    "closed complete": "3",
+    "closed incomplete": "4",
+    "closed skipped": "7",
+}
 STATES = {"new": "1", "in progress": "2", "on hold": "3", "resolved": "6", "closed": "7", "canceled": "8"}
 SAFE = re.compile(r"[\^\n\r]")
 TABLE = re.compile(r"^[a-z0-9_]{1,80}$")
@@ -130,6 +143,106 @@ async def update_incident(ctx: ActionContext, a: dict[str, Any]) -> Any:
     return out
 
 
+async def _user_id(ctx: ActionContext, who: str) -> str:
+    """sys_id of a ServiceNow user from a user name or email ("" if none)."""
+    who = _q(who)
+    if not who:
+        return ""
+    body = await _call(
+        ctx,
+        "GET",
+        "/api/now/table/sys_user",
+        params={"sysparm_query": f"user_name={who}^ORemail={who}", "sysparm_limit": "1", "sysparm_fields": "sys_id"},
+    )
+    rows = body.get("result") or []
+    return rows[0].get("sys_id", "") if rows else ""
+
+
+async def _item_by_number(ctx: ActionContext, number: str) -> dict[str, Any]:
+    number = _q(number).upper()
+    if not number:
+        raise ConnectorError("Give the requested item number, for example RITM0010001.")
+    body = await _call(
+        ctx,
+        "GET",
+        "/api/now/table/sc_req_item",
+        params={"sysparm_query": f"number={number}", "sysparm_limit": "1", "sysparm_fields": RITM_FIELDS},
+    )
+    rows = body.get("result") or []
+    if not rows:
+        raise ConnectorError(f"No requested item {number} was found.", 404)
+    return rows[0]
+
+
+def _ritm_link(ctx: ActionContext, sys_id: str) -> str:
+    return f"{_base(ctx)}/nav_to.do?uri=sc_req_item.do?sys_id={sys_id}"
+
+
+async def order_item(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    """Order a Service Catalog item for someone, so the catalog item's own
+    approvals and fulfilment run. Returns the requested item (RITM)."""
+    item = re.sub(r"[^A-Za-z0-9_.-]", "", str(a.get("item") or ""))
+    if not item:
+        raise ConnectorError("Give the catalog item's sys_id.")
+    body: dict[str, Any] = {"sysparm_quantity": "1", "variables": a.get("variables") or {}}
+    if a.get("requested_for"):
+        user = await _user_id(ctx, a["requested_for"])
+        if not user:
+            raise ConnectorError(f"There is no ServiceNow user {a['requested_for']}.", 404)
+        body["sysparm_requested_for"] = user
+    out = await _call(ctx, "POST", f"/api/sn_sc/servicecatalog/items/{item}/order_now", json=body)
+    req = out.get("result") or {}
+    found = await _call(
+        ctx,
+        "GET",
+        "/api/now/table/sc_req_item",
+        params={
+            "sysparm_query": f"request={req.get('sys_id', '')}",
+            "sysparm_limit": "1",
+            "sysparm_fields": RITM_FIELDS,
+        },
+    )
+    rows = found.get("result") or []
+    if not rows:
+        raise ConnectorError(f"ServiceNow created {req.get('number', 'the request')} but returned no requested item.")
+    ritm = rows[0]
+    if a.get("description"):
+        # The catalog item sets the summary; the details help the approvers.
+        # Best effort: some instances don't let the integration user write it.
+        try:
+            await _call(
+                ctx,
+                "PATCH",
+                f"/api/now/table/sc_req_item/{ritm['sys_id']}",
+                json={"description": a["description"]},
+                params={"sysparm_fields": "sys_id"},
+            )
+        except ConnectorError:
+            pass
+    return {"result": ritm, "request": req.get("number", ""), "link": _ritm_link(ctx, ritm.get("sys_id", ""))}
+
+
+async def get_requested_item(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    row = await _item_by_number(ctx, a.get("number", ""))
+    return {"result": row, "link": _ritm_link(ctx, row.get("sys_id", ""))}
+
+
+async def update_requested_item(ctx: ActionContext, a: dict[str, Any]) -> Any:
+    row = await _item_by_number(ctx, a.get("number", ""))
+    body: dict[str, Any] = {}
+    if a.get("work_notes"):
+        body["work_notes"] = a["work_notes"]
+    if a.get("comments"):
+        body["comments"] = a["comments"]
+    if a.get("state"):
+        body["state"] = RITM_STATES.get(str(a["state"]).strip().lower(), str(a["state"]))
+    if not body:
+        raise ConnectorError("Say what to change: work notes, comments or state.")
+    return await _call(
+        ctx, "PATCH", f"/api/now/table/sc_req_item/{row['sys_id']}", json=body, params={"sysparm_fields": RITM_FIELDS}
+    )
+
+
 async def search_knowledge(ctx: ActionContext, a: dict[str, Any]) -> Any:
     q = _q(a.get("query", ""))
     if not q:
@@ -173,8 +286,8 @@ CONNECTOR = Connector(
     type="servicenow",
     name="ServiceNow",
     vendor="ServiceNow",
-    description="IT service management: search, open and update incidents, search the knowledge base and read "
-    "other tables an admin allows.",
+    description="IT service management: search, open and update incidents, order catalog items and follow their "
+    "approval, search the knowledge base and read other tables an admin allows.",
     icon="ticket",
     docs="docs/connectors/servicenow.md",
     settings=[
@@ -246,6 +359,41 @@ CONNECTOR = Connector(
             ),
             write=True,
             run=update_incident,
+        ),
+        Action(
+            "order_item",
+            "Order a catalog item",
+            "Order a Service Catalog item for someone. The item's own approvals and fulfilment then run in ServiceNow.",
+            schema(
+                ["item"],
+                item=param("string", "sys_id of the catalog item."),
+                requested_for=param("string", "User name or email of the person it is for."),
+                description=param("string", "Details for the approvers."),
+                variables=param("object", "Values for the catalog item's variables, by variable name."),
+            ),
+            write=True,
+            run=order_item,
+        ),
+        Action(
+            "get_requested_item",
+            "Get a requested item",
+            "State and approval of one requested item (RITM) by number.",
+            schema(["number"], number=param("string", "Requested item number, for example RITM0010001.")),
+            run=get_requested_item,
+        ),
+        Action(
+            "update_requested_item",
+            "Update a requested item",
+            "Add work notes or comments to a requested item, or close it.",
+            schema(
+                ["number"],
+                number=param("string", "Requested item number."),
+                work_notes=param("string", "Internal note."),
+                comments=param("string", "Comment the requester can see."),
+                state=param("string", "New state.", enum=list(RITM_STATES)),
+            ),
+            write=True,
+            run=update_requested_item,
         ),
         Action(
             "search_knowledge",

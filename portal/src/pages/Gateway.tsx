@@ -16,8 +16,9 @@ interface TestResult {
   error: string;
 }
 
-export default function Gateway() {
-  const [tab, setTab] = useState<"aliases" | "keys" | "calls">("aliases");
+export default function Gateway({ keyRequests = 0, onKeyRequestsChange }: { keyRequests?: number; onKeyRequestsChange?: () => void }) {
+  // /gateway#keys opens the keys tab (key request tickets link there)
+  const [tab, setTab] = useState<"aliases" | "keys" | "calls">(() => (window.location.hash === "#keys" ? "keys" : "aliases"));
   return (
     <>
       <PageHeader
@@ -28,7 +29,7 @@ export default function Gateway() {
         {(
           [
             ["aliases", "Aliases and fallbacks"],
-            ["keys", "Keys and budgets"],
+            ["keys", keyRequests ? `Keys and budgets (${keyRequests} to decide)` : "Keys and budgets"],
             ["calls", "Recent calls"],
           ] as const
         ).map(([id, label]) => (
@@ -38,7 +39,7 @@ export default function Gateway() {
         ))}
       </div>
       {tab === "aliases" && <Aliases />}
-      {tab === "keys" && <Keys />}
+      {tab === "keys" && <Keys onRequestsChange={onKeyRequestsChange} />}
       {tab === "calls" && <Calls />}
     </>
   );
