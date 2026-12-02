@@ -764,6 +764,30 @@ class InventoryAgent(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class AgentSource(Base):
+    """A platform where agents are built (Copilot Studio, Agentforce, Databricks,
+    ServiceNow, ...) that Posterra reads its agent definitions from, for the
+    agent inventory."""
+
+    __tablename__ = "agent_sources"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    # copilot-studio | salesforce | databricks | servicenow
+    platform: Mapped[str] = mapped_column(String(30))
+    # Where to read: instance or environment URLs, tenant, client id (no secrets)
+    config: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # The credentials as encrypted JSON
+    secret_encrypted: Mapped[str] = mapped_column(Text, default="")
+    secret_hint: Mapped[str] = mapped_column(String(40), default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ok | failed | "" (never)
+    last_outcome: Mapped[str] = mapped_column(String(20), default="")
+    last_message: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class ShadowTest(Base):
     """A shadow test: a sample of real calls to one model alias is replayed on
     a cheaper or local candidate in the background and judged side by side,

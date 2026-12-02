@@ -4,7 +4,8 @@ Sources (docs/agent-inventory.md):
 - studio: published (and retired) Studio agents
 - app: service and workspace keys, i.e. outside apps calling the gateway with a Posterra key
 - mcp: people whose MCP clients (Claude Desktop, Cursor, ...) used the Connector Hub
-- foundry, copilot-studio, other: imported from an export (see import_agents)
+- copilot-studio, salesforce, databricks, servicenow: read from the platform on a
+  schedule (inventory/discovery.py), or imported from an export like foundry and other
 
 Signals come from the last 30 days of the prompt record (model calls, spend,
 failures), the Connector Hub call log (actions, writes, failures), the
@@ -38,8 +39,8 @@ from ..usage.store import _provider
 WINDOW_DAYS = 30
 MCP_SEEN_DAYS = 90
 SETTINGS_KEY = "inventory"
-KINDS = ("studio", "app", "mcp", "foundry", "copilot-studio", "other")
-IMPORTED = ("foundry", "copilot-studio", "other")
+IMPORTED = ("foundry", "copilot-studio", "salesforce", "databricks", "servicenow", "other")
+KINDS = ("studio", "app", "mcp", *IMPORTED)
 
 # What an agent can read or change through a connector type, for the risk score.
 DATA_CLASSES = {
@@ -378,6 +379,8 @@ def risk(r: InventoryAgent, s: Signals, attest_days: int) -> tuple[int, str, lis
         reasons.append((7, f"{rate:.0%} of its calls failed"))
     if s.policy_hits:
         reasons.append((10, f"{s.policy_hits} policy block{'s' if s.policy_hits != 1 else ''} or flags"))
+    if (r.imported or {}).get("public"):
+        reasons.append((15, "Anyone can talk to it without signing in"))
     if not r.owner:
         reasons.append((20, "No owner"))
     elif r.owner_status == "left":
@@ -422,6 +425,9 @@ def view(r: InventoryAgent, s: Signals, attest_days: int) -> dict[str, Any]:
         "risk_reasons": reasons,
         "signals": s.out(),
         "imported": r.imported or {},
+        # How much Posterra knows: full (its own records), logged (the platform
+        # keeps call logs), config (the definition only) or import (an export)
+        "telemetry": "full" if r.kind not in IMPORTED else (r.imported or {}).get("telemetry") or "import",
         "first_seen": r.first_seen.isoformat() if r.first_seen else None,
         "last_seen": r.last_seen.isoformat() if r.last_seen else None,
     }
@@ -494,5 +500,43 @@ def imported_row(platform: str, item: dict[str, Any], domain: str) -> dict[str, 
             "spend_usd_30d": float(first("spend_usd_30d", "spend_usd") or 0),
             **({"error_rate": float(first("error_rate"))} if first("error_rate") is not None else {}),
             "url": str(first("url", "link") or ""),
+            # Read from the platform itself (discovery): what its definition says
+            **{
+                k: item[k]
+                for k in ("telemetry", "public", "access", "state", "actions", "platform_type", "updated_at", "source")
+                if item.get(k) not in (None, "")
+            },
         },
     }
+
+
+async def upsert_imported(
+    session: AsyncSession, platform: str, rows: list[dict[str, Any]], retire_missing: bool, source: str = ""
+) -> dict[str, int]:
+    """Add or update agents from an export or a platform read. With
+    retire_missing, the platform's agents that weren't in rows are retired
+    (only those from the same discovery source, when source is given)."""
+    added = updated = retired = 0
+    ids = set()
+    for v in rows:
+        ids.add(v["id"])
+        r = await session.get(InventoryAgent, v["id"])
+        if r is None:
+            r = InventoryAgent(id=v["id"], kind=platform, owner=v["owner"], owner_email=v["owner_email"])
+            session.add(r)
+            added += 1
+        else:
+            updated += 1
+            if not r.owner:
+                r.owner, r.owner_email = v["owner"], v["owner_email"]
+        r.name, r.description, r.workspace, r.imported = v["name"], v["description"], v["workspace"], v["imported"]
+        r.status, r.last_seen = "active", now()
+    if retire_missing:
+        for r in (await session.scalars(select(InventoryAgent).where(InventoryAgent.kind == platform))).all():
+            # An import retires only imported agents; a source only its own.
+            if (r.imported or {}).get("source", "") != source:
+                continue
+            if r.id not in ids and r.status != "retired":
+                r.status = "retired"
+                retired += 1
+    return {"added": added, "updated": updated, "retired": retired}

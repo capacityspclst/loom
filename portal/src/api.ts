@@ -842,7 +842,26 @@ export interface PolicyTry {
 }
 
 // ---------------------------------------------------------------- Agent inventory
-export type InventoryKind = "studio" | "app" | "mcp" | "foundry" | "copilot-studio" | "other";
+export type InventoryKind = "studio" | "app" | "mcp" | "foundry" | "copilot-studio" | "salesforce" | "databricks" | "servicenow" | "other";
+// How much Posterra knows about an agent: full (its own records), logged (the platform keeps call logs),
+// config (the platform's definition only) or import (an export)
+export type Telemetry = "full" | "logged" | "config" | "import";
+export type AgentPlatform = "copilot-studio" | "salesforce" | "databricks" | "servicenow";
+
+export interface AgentSource {
+  id: string;
+  name: string;
+  platform: AgentPlatform;
+  platform_name: string;
+  config: Record<string, string | string[]>;
+  secret_hint: string;
+  enabled: boolean;
+  agents: number;
+  last_sync_at: string | null;
+  last_outcome: string;
+  last_message: string;
+  created_by: string;
+}
 export type OwnerStatus = "active" | "left" | "not_found" | "unknown";
 
 export interface InventoryAgent {
@@ -886,6 +905,7 @@ export interface InventoryAgent {
     last_used: string | null;
   };
   imported: Record<string, unknown>;
+  telemetry: Telemetry;
   first_seen: string | null;
   last_seen: string | null;
 }

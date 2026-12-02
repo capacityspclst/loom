@@ -104,6 +104,37 @@ const estate = { summary: { apps: 9, people: 214, undecided_high_risk: 2, onboar
 const ledger = shift(ledgerJson);
 const policies = shift(policiesJson);
 const inventory = shift(inventoryJson);
+// Agents read from other platforms (definition only, or the platform's own logs)
+const found = (id, kind, name, owner, env, telemetry, score, reasons, imp) => ({
+  ...inventory.agents[0], id, kind, name, owner, workspace: env, description: "", owner_status: "active", attested_at: null, attested_by: "",
+  attestation_overdue: false, state: "active", status: "active", killed: false, frozen: false, telemetry,
+  risk_score: score, risk_level: score >= 60 ? "high" : score >= 30 ? "medium" : "low", risk_reasons: reasons,
+  signals: { model_calls: 0, actions: 0, error_rate: 0, spend_usd: 0, models: imp.models || [], providers: imp.providers || [], writes: [], can_write: imp.writes_to || [], data: imp.data_classes || [], policy_hits: 0, budget_usd: null, last_used: null },
+  imported: { telemetry, ...imp },
+});
+inventory.agents = [
+  ...inventory.agents.map((a) => ({ ...a, telemetry: a.kind === "copilot-studio" ? "import" : "full" })),
+  found("copilot-studio:acme.crm.dynamics.com:hr", "copilot-studio", "HR policy helper", "maya.patel@acme.example", "acme.crm.dynamics.com", "config", 35,
+    [{ points: 15, reason: "Anyone can talk to it without signing in" }, { points: 15, reason: "Can change data in Power Platform connectors" }, { points: 5, reason: "Reaches knowledge sources" }],
+    { public: true, actions: 2, writes_to: ["Power Platform connectors"], data_classes: ["knowledge sources"], url: "https://copilotstudio.microsoft.com", source: "copilot-studio" }),
+  found("salesforce:acme.my.salesforce.com:0Xx1", "salesforce", "Service Agent", "lee.chan@acme.example", "acme.my.salesforce.com", "config", 15,
+    [{ points: 15, reason: "Reaches customer records" }], { platform_type: "ExternalCopilot", data_classes: ["customer records"], source: "salesforce" }),
+  found("databricks:adb-1.azuredatabricks.net:e1", "databricks", "agents_main-sales-quote_bot", "ana.silva@acme.example", "adb-1.azuredatabricks.net", "logged", 10,
+    [{ points: 10, reason: "Sends data to cloud models (openai)" }], { models: ["main.sales.quote_bot v3"], providers: ["openai"], source: "databricks" }),
+  found("servicenow:acme.service-now.com:a1", "servicenow", "Password reset agent", "sam.rivera", "acme.service-now.com", "config", 30,
+    [{ points: 15, reason: "Can change data in ServiceNow records" }, { points: 15, reason: "Reaches IT service records" }], { actions: 2, writes_to: ["ServiceNow records"], data_classes: ["IT service records"], source: "servicenow" }),
+];
+inventory.summary = { ...inventory.summary, total: inventory.summary.total + 4, by_kind: { ...inventory.summary.by_kind, salesforce: 1, databricks: 1, servicenow: 1, "copilot-studio": (inventory.summary.by_kind["copilot-studio"] || 0) + 1 } };
+const agentSource = (id, name, platform, platform_name, agents, msg) => ({ id, name, platform, platform_name, config: {}, secret_hint: "…k2", enabled: true, agents, last_sync_at: iso(0.1), last_outcome: "ok", last_message: msg, created_by: "admin" });
+const agentSources = {
+  platforms: { "copilot-studio": "Microsoft Copilot Studio", salesforce: "Salesforce Agentforce", databricks: "Databricks Mosaic AI", servicenow: "ServiceNow AI agents" },
+  sources: [
+    agentSource("copilot-studio", "Copilot Studio (Acme)", "copilot-studio", "Microsoft Copilot Studio", 1, "Found 1 agent: 0 new, 0 gone."),
+    agentSource("salesforce", "Salesforce production", "salesforce", "Salesforce Agentforce", 1, "Found 1 agent: 0 new, 0 gone."),
+    agentSource("databricks", "Databricks analytics", "databricks", "Databricks Mosaic AI", 1, "Found 1 agent: 1 new, 0 gone."),
+    agentSource("servicenow", "ServiceNow", "servicenow", "ServiceNow AI agents", 1, "Found 1 agent: 0 new, 0 gone."),
+  ],
+};
 const compliance = shift(complianceJson);
 
 const res = (o) => ({ samples: 200, scored: 196, errors: 4, quality: 0.93, verdicts: { better_or_same: 150, acceptable: 32, worse: 14 }, avg_cost_current: 0.0124, avg_cost_candidate: 0.0019, cost_change: -0.85, p50_ms_current: 1800, p50_ms_candidate: 950, monthly_calls: 120000, projected_monthly_saving: 1260, recommendation: 'switch', calls_since_applied: 0, estimated_saved_since_applied: 0, ...o });
@@ -291,7 +322,7 @@ export function demoGet(url: string) {
       return myai;
   }
   const table = {
-    "/api/health": health, "/api/estate": estate, "/api/inventory": inventory, "/api/inventory/mine": [], "/api/savings": savings,
+    "/api/health": health, "/api/estate": estate, "/api/inventory": inventory, "/api/inventory/sources": agentSources, "/api/inventory/mine": [], "/api/savings": savings,
     "/api/compliance": compliance, "/api/copilot": copilot, "/api/models": models, "/api/providers": providers, "/api/gateway": gateway,
     "/api/gateway/spend": spend, "/api/studio/catalog": catalog, "/api/connections": connections, "/api/connectors": connectorTypes,
     "/api/connector-calls": calls, "/api/identity/entra": { configured: true, alias: "entra", enabled: true, display_name: "Acme", redirect_uri: "" },
