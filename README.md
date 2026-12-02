@@ -180,7 +180,9 @@ Then open **http://console.loom.localtest.me** and sign in as `loom-admin`.
 | `dgx-spark-shared` | A DGX Spark that already runs vLLM: Posterra shares it |
 | `enterprise` | AKS or any cluster: TLS, Entra ID, managed data, GPU nodes |
 
-The profile is detected automatically, or set with `PROFILE=…`. Data lives in `~/.loom/storage` and survives `make down`. Full guide: [deploy/README.md](deploy/README.md).
+The profile is detected automatically, or set with `PROFILE=…`. Data lives in `~/.loom/storage` and survives `make down`.
+
+**New to Posterra?** The [step-by-step installation guide](docs/install/README.md) walks through each path (laptop, DGX Spark, AKS or any cluster) from an empty machine to a published agent, with upgrades, backups and troubleshooting.
 
 ## 🧱 Built on
 
@@ -224,7 +226,8 @@ Full notes in [CHANGELOG.md](CHANGELOG.md), also on the console's **Releases** p
 | 🧩 [Posterra Code](docs/vscode-extension.md) | Plan for a VS Code coding agent on Posterra, based on Cline |
 | 💼 [Posterra Enterprise](docs/enterprise.md) | Candidate paid features, each checked against upstream licences |
 | 🔌 [Connectors](docs/connectors/README.md) | Microsoft Graph, ServiceNow, Workday, Salesforce, REST and MCP |
-| 📦 [Deploying](deploy/README.md) | Profiles, what gets installed, DGX Spark, upgrades |
+| 🚀 [Installation guide](docs/install/README.md) | Step by step on a laptop, a DGX Spark or Kubernetes, then first steps, upgrades and troubleshooting |
+| 📦 [Deploying](deploy/README.md) | Reference: profiles, what gets installed, settings |
 | 🛠️ [Runbooks](docs/runbooks/) | Releasing, Entra ID, cloud keys, observability, service health, demos |
 
 ## 📄 License

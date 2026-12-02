@@ -1,0 +1,71 @@
+# Upgrade, back up and remove
+
+## Upgrade
+
+Posterra upgrades in place. Your data, passwords, users, agents and keys are kept.
+
+1. **Read the release notes** in [CHANGELOG.md](../../CHANGELOG.md), or on the console's **Releases** page. Anything you must do is under **Upgrade notes**.
+2. **Get the new version:**
+
+   ```bash
+   cd posterra
+   git fetch --tags
+   git checkout v0.5.0      # or: git pull, for the latest code on main
+   ```
+
+3. **Run the install again**, with the same settings you used the first time:
+
+   | Installed with | Upgrade with |
+   |---|---|
+   | Laptop | `make up` |
+   | DGX Spark | the same `./deploy/local/bootstrap.sh` command, with the same `PROFILE` and `EXTRA_VALUES` |
+   | Kubernetes | build and push the new image (step 2 of the [Kubernetes guide](kubernetes.md#step-2-build-and-push-the-console-image)), then the same `helm upgrade --install` with the new `platform.image.tag` |
+
+   The script rebuilds the console image, and Helm restarts only the pods that changed. An upgrade usually takes 1 to 5 minutes.
+
+4. **Check:** `helm list -n loom` shows a higher revision, `kubectl -n loom get pods` shows every pod ready, and the account menu in the console shows the new version under **What's new**.
+
+To go back, run `helm rollback loom -n loom`, which returns to the previous revision.
+
+### Things that don't change on upgrade
+
+- **Gateway models.** Model aliases in the values only seed the gateway on the first install. Change models in the console afterwards.
+- **Keycloak realm settings.** Keycloak imports the realm only when it doesn't exist yet. Settings you change in the values later, such as turning on Entra ID, must be made in Keycloak's admin console as well. See the [Entra ID runbook](../runbooks/entra-id.md).
+- **Passwords.** Generated passwords are created once and kept.
+
+## Back up
+
+Everything Posterra stores is in PostgreSQL and in the volumes of the `loom` namespace.
+
+**Laptop and Spark (k3d):** all volumes live in `~/.loom/storage`. Stop the cluster and copy the folder:
+
+```bash
+k3d cluster stop loom
+sudo tar czf ~/posterra-backup-$(date +%F).tgz -C ~/.loom storage
+k3d cluster start loom
+```
+
+Also save the passwords, which live in the cluster, not in that folder:
+
+```bash
+kubectl -n loom get secret loom-secrets -o yaml > ~/posterra-secrets-$(date +%F).yaml
+chmod 600 ~/posterra-secrets-*.yaml
+```
+
+**DGX Spark (k3s):** volumes are under `/var/lib/rancher/k3s/storage`. Back them up the same way, with k3s stopped (`sudo systemctl stop k3s`).
+
+**Kubernetes:** use your managed PostgreSQL's backups and point-in-time restore, and your vault for the secrets.
+
+## Stop, remove and reinstall
+
+| Command | What happens |
+|---|---|
+| `k3d cluster stop loom` | Stops everything and frees memory. `k3d cluster start loom` brings it back |
+| `make down` | Deletes the cluster. **Data is kept** in `~/.loom/storage`, and `make up` picks it up again |
+| `make purge` | Deletes the cluster **and all data**: users, agents, keys, the prompt record, the ledger. It asks first. It cannot be undone |
+
+On a k3s Spark, `make down` uninstalls Posterra but leaves k3s; remove k3s itself with `/usr/local/bin/k3s-uninstall.sh`. Models pulled into Ollama on the host are never removed.
+
+> Because `make down` keeps the data, a later `make up` reuses the old databases and the old passwords. If you want a genuinely fresh start, use `make purge`.
+
+On Kubernetes, `helm uninstall loom -n loom` removes Posterra. Persistent volumes and the `loom-secrets` Secret stay until you delete the namespace.
