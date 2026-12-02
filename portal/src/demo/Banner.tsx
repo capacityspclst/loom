@@ -2,6 +2,7 @@
 // organisation for this install. Downloads of real data are stopped too.
 import { useEffect, useState } from "react";
 import { DEMO_BLOCKED, DEMO_ONLY, DEMO_ONLY_BLOCKED, STUDIO_DEMO_NOTE, setDemo } from ".";
+import { startTour } from "./Tour";
 
 export function DemoBanner() {
   const [note, setNote] = useState("");
@@ -32,6 +33,9 @@ export function DemoBanner() {
             ? "This is a demo of Posterra with a sample organisation, Acme. Click around: nothing here can be changed."
             : "You're looking at a sample organisation, Acme. This install's data is unchanged, and changes are turned off.")}
       </span>
+      <button className="btn btn-secondary demo-exit" onClick={startTour}>
+        Take the tour
+      </button>
       {!DEMO_ONLY && (
         <button className="btn btn-secondary demo-exit" onClick={() => setDemo(false)}>
           Leave demo
