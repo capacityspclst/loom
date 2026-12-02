@@ -127,7 +127,7 @@ async def check_leavers(
 
 # ------------------------------------------------------------------ import
 class ImportIn(BaseModel):
-    platform: str = Field(pattern="^(foundry|copilot-studio|other)$")
+    platform: str = Field(pattern="^(foundry|copilot-studio|salesforce|databricks|servicenow|other)$")
     agents: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_IMPORT)
     # Or a CSV export with a header row (id, name, owner, environment, model, ...)
     csv: str = Field(default="", max_length=5_000_000)
@@ -153,28 +153,9 @@ async def import_agents(
             rows.append(service.imported_row(body.platform, item, cfg["owner_domain"]))
         except (ValueError, TypeError) as exc:
             raise HTTPException(400, f"Agent {n}: {exc}") from exc
-    added = updated = retired = 0
-    ids = set()
-    for v in rows:
-        ids.add(v["id"])
-        r = await session.get(InventoryAgent, v["id"])
-        if r is None:
-            r = InventoryAgent(id=v["id"], kind=body.platform, owner=v["owner"], owner_email=v["owner_email"])
-            session.add(r)
-            added += 1
-        else:
-            updated += 1
-            if not r.owner:
-                r.owner, r.owner_email = v["owner"], v["owner_email"]
-        r.name, r.description, r.workspace, r.imported = v["name"], v["description"], v["workspace"], v["imported"]
-        r.status, r.last_seen = "active", now()
-    if body.replace:
-        for r in (await session.scalars(select(InventoryAgent).where(InventoryAgent.kind == body.platform))).all():
-            if r.id not in ids and r.status != "retired":
-                r.status = "retired"
-                retired += 1
+    counts = await service.upsert_imported(session, body.platform, rows, body.replace)
     await session.commit()
-    detail = {"platform": body.platform, "added": added, "updated": updated, "retired": retired}
+    detail = {"platform": body.platform, **counts}
     await audit.record(who.username, "inventory.import", body.platform, detail)
     return detail
 

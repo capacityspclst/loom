@@ -9,7 +9,8 @@ The **Agents** page in the Posterra Admin Console lists every agent that acts fo
 | **Studio agent** | Published (and retired) Studio agents | Its flow |
 | **App with a Posterra key** | Service and workspace keys on the Keys page: an outside app calling the gateway | The key and its rotations (one entry per key lineage) |
 | **MCP client** | People whose MCP clients (Claude Desktop, Cursor and the like) used a Posterra connection in the last 90 days | The person |
-| **Azure AI Foundry**, **Copilot Studio**, other | Imported from an export (below) | The platform's own id |
+| **Copilot Studio**, **Salesforce Agentforce**, **Databricks**, **ServiceNow AI agents** | Read from the platform every 6 hours ([Connect a platform](#reading-agents-from-the-platforms-where-theyre-built)), or imported | The platform's own id |
+| **Azure AI Foundry**, other (Oracle, Workday, Bedrock, Vertex AI, ...) | Imported from an export (below) | The platform's own id |
 
 A person's own key isn't an agent and isn't listed. Posterra refreshes the list whenever the page loads. Entries whose source is gone are marked **retired** and are hidden unless you tick **Retired**.
 
@@ -62,6 +63,30 @@ The page shows each agent's reasons and points. The signals come from the prompt
 If any source says an owner left, their active agents are **frozen**. A frozen agent is handled like a killed one: its keys are blocked and its Connector Hub actions are refused. Giving the agent a new owner unfreezes it and starts a new attestation period.
 
 The lookups run in the Connector Hub, like every call to a business system, and are logged as one `people_status` call without the names. Owners known only by a username are looked up as `username@<email domain>`, using the domain set under Owner checks. You can also set an owner's email by hand.
+
+## Reading agents from the platforms where they're built
+
+Agents built in Copilot Studio, Agentforce, Databricks or ServiceNow run on those platforms, so their calls never pass through Posterra. Each platform does keep a definition of every agent: who built it, its models, its tools and knowledge, and who can talk to it. **Connect a platform** on the Agents page reads those definitions when you connect and then every 6 hours, or when you press **Read now**. New agents appear on their own, and agents deleted on the platform are retired. Owners set by an admin, attestations and kill decisions are kept. **Disconnect** stops reading and keeps the agents as retired.
+
+| Platform | What Posterra reads | Needs |
+|---|---|---|
+| **Microsoft Copilot Studio** | Each environment's Dataverse Web API: `GET /api/data/v9.2/bots` (with the creator's email), and each agent's `botcomponents` for its actions (connector, flow and HTTP actions) and knowledge sources | An Entra ID app with a client secret, added as an application user with read access to the Copilot and Copilot component tables in each environment; the tenant ID and the environment URLs |
+| **Salesforce Agentforce** | `SELECT FIELDS(STANDARD) FROM BotDefinition` over the REST query API, and the creators' emails from `User` | A connected app with the client credentials flow and a run-as user who can view setup, or an access token; the My Domain URL |
+| **Databricks** | Mosaic AI agent endpoints from `GET /api/2.0/serving-endpoints`: endpoints whose task starts with `agent/`, whose name starts with `agents_` (as the Agent Framework names them), or that have an `agent` tag. Their served models and external providers, and whether AI Gateway logs them to an inference table | A service principal's OAuth secret (client ID and secret) or a personal access token; the workspace URL |
+| **ServiceNow** | AI Agent Studio agents from `sn_aia_agent` and their tools from `sn_aia_agent_tool_m2m`, over the Table API | An integration user with read access to those tables; the instance URL |
+
+**How much Posterra knows.** Each agent says where its data comes from:
+
+- **Full**: Studio agents, apps and MCP clients. Posterra records every call.
+- **Platform logs**: the platform keeps call logs that Posterra doesn't read, such as a Databricks inference table.
+- **Definition only**: the score uses what the agent *can* do, not what it did. That covers its tools (writes), its data, its models' providers, an agent open to anyone without signing in (+15), and its owner and attestation.
+- **Imported**: only as current as the last import.
+
+The agent's page shows a link back to it on its platform.
+
+**Field names.** Copilot Studio's columns and the Salesforce and ServiceNow tables are read defensively. A column the platform doesn't return leaves that detail empty instead of failing the read, and an app that can't read components or tools still lists the agents. Try each platform with **Read now** and check its message.
+
+**Other platforms.** Use **Import agents** for Azure AI Foundry, Oracle Fusion AI agents, Workday, Amazon Bedrock and Vertex AI until they're read directly.
 
 ## Importing Foundry and Copilot Studio agents
 

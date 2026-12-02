@@ -20,6 +20,7 @@ from .gateway import reconcile, seed
 from .inventory.lifecycle import leaver_loop
 from .records import prepare_store
 from .routers import (
+    agent_sources,
     agents,
     compliance,
     connections,
@@ -94,6 +95,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(coding_keys.poll_loop()),
         asyncio.create_task(usage.sync_loop()),
         asyncio.create_task(leaver_loop()),
+        asyncio.create_task(agent_sources.discovery_loop()),
         asyncio.create_task(shadow.loop()),
     ]
     if settings.discovery_enabled:
@@ -133,6 +135,7 @@ def create_app() -> FastAPI:
         ledger.router,
         observability.router,
         policies.router,
+        agent_sources.router,  # before inventory: /api/inventory/sources isn't an agent id
         inventory.router,
         savings.router,
         compliance.router,

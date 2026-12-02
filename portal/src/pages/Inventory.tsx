@@ -1,9 +1,21 @@
 // Agent inventory: every agent in one list (Studio agents, apps holding Posterra
-// keys, MCP clients, imported Foundry and Copilot Studio agents), with a risk
+// keys, MCP clients, agents read from Copilot Studio, Agentforce, Databricks and
+// ServiceNow, and imported Foundry and other agents), with a risk
 // score, an owner who re-attests each quarter, a kill switch, and leaver
 // detection from Workday or Entra ID.
 import { useMemo, useState } from "react";
-import { api, type InventoryAgent, type InventoryKind, type InventoryOverview, type InventorySettings, type LeaverCheck, type OwnerStatus } from "../api";
+import {
+  api,
+  type AgentPlatform,
+  type AgentSource,
+  type InventoryAgent,
+  type InventoryKind,
+  type Telemetry,
+  type InventoryOverview,
+  type InventorySettings,
+  type LeaverCheck,
+  type OwnerStatus,
+} from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, usd, when } from "../ui";
 import { BarList, Donut, OTHER, SERIES, STATUS, money } from "../charts";
 
@@ -13,6 +25,9 @@ const KIND_LABEL: Record<InventoryKind, string> = {
   mcp: "MCP client",
   foundry: "Azure AI Foundry",
   "copilot-studio": "Copilot Studio",
+  salesforce: "Salesforce Agentforce",
+  databricks: "Databricks",
+  servicenow: "ServiceNow AI agent",
   other: "Imported",
 };
 const KIND_COUNT: Record<InventoryKind, string> = {
@@ -21,7 +36,24 @@ const KIND_COUNT: Record<InventoryKind, string> = {
   mcp: "MCP",
   foundry: "Foundry",
   "copilot-studio": "Copilot Studio",
+  salesforce: "Agentforce",
+  databricks: "Databricks",
+  servicenow: "ServiceNow",
   other: "imported",
+};
+const TELEMETRY: Record<Telemetry, { label: string; tone: "ok" | "muted" | "warn"; note: string }> = {
+  full: { label: "", tone: "ok", note: "" },
+  logged: {
+    label: "Platform logs",
+    tone: "muted",
+    note: "Read from the platform's definition, which also keeps call logs there (for example a Databricks inference table). Posterra doesn't see its calls.",
+  },
+  config: {
+    label: "Definition only",
+    tone: "warn",
+    note: "Read from the platform's definition: who built it, its models, tools, knowledge and who can use it. Posterra doesn't see its calls, so the score uses what it can do, not what it did.",
+  },
+  import: { label: "Imported", tone: "warn", note: "From an export. The score is only as current as the last import." },
 };
 const RISK_TONE = { high: "bad", medium: "warn", low: "muted" } as const;
 const OWNER_LABEL: Record<OwnerStatus, string> = { active: "", left: "Left", not_found: "Not in HR", unknown: "" };
@@ -53,7 +85,23 @@ export default function Inventory() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const sources = useLoad(() => api.get<{ sources: AgentSource[]; platforms: Record<AgentPlatform, string> }>("/api/inventory/sources"), [], 120000);
+  const [syncing, setSyncing] = useState("");
   const d = data.data;
+
+  const syncSource = async (s: AgentSource) => {
+    setSyncing(s.id);
+    try {
+      const r = await api.post<AgentSource>(`/api/inventory/sources/${s.id}/sync`);
+      setMessage({ tone: "ok", text: `${s.name}: ${r.last_message}` });
+    } catch (e) {
+      setMessage({ tone: "bad", text: `${s.name}: ${(e as Error).message}` });
+    }
+    setSyncing("");
+    sources.reload();
+    data.reload();
+  };
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -89,11 +137,14 @@ export default function Inventory() {
     <div className="stack">
       <PageHeader
         title="Agents"
-        lead="Every agent that acts for the company, wherever it was built: Studio agents, apps holding Posterra keys, MCP clients and agents imported from Azure AI Foundry or Copilot Studio. Each has a risk score, an owner who confirms it every quarter, and a switch to turn it off."
+        lead="Every agent that acts for the company, wherever it was built: Studio agents, apps holding Posterra keys, MCP clients, and agents in Copilot Studio, Salesforce Agentforce, Databricks, ServiceNow and other platforms. Each has a risk score, an owner who confirms it every quarter, and a switch to turn it off."
         actions={
           <>
             <Button onClick={() => setSettingsOpen(true)}>Owner checks</Button>
             <Button onClick={() => setImporting(true)}>Import agents</Button>
+            <Button variant="primary" onClick={() => setConnecting(true)}>
+              Connect a platform
+            </Button>
           </>
         }
       />
@@ -240,6 +291,7 @@ export default function Inventory() {
                           {KIND_LABEL[a.kind]}
                           {a.workspace && ` · ${a.workspace}`}
                         </div>
+                        {TELEMETRY[a.telemetry]?.label && <Badge tone={TELEMETRY[a.telemetry].tone}>{TELEMETRY[a.telemetry].label}</Badge>}
                       </td>
                       <td className="small">
                         <Owner a={a} />
@@ -257,7 +309,7 @@ export default function Inventory() {
                           a.signals.spend_usd > 0 && usd(a.signals.spend_usd),
                         ]
                           .filter(Boolean)
-                          .join(", ") || <span className="muted">No activity</span>}
+                          .join(", ") || <span className="muted">{a.telemetry === "full" || !a.telemetry ? "No activity" : "Not visible to Posterra"}</span>}
                       </td>
                       <td className="small">
                         {a.status !== "active" ? (
@@ -285,6 +337,79 @@ export default function Inventory() {
         </Card>
       )}
 
+      <Card className="flush" title="Platforms Posterra reads agents from">
+        {!sources.data?.sources.length ? (
+          <div className="stack" style={{ gap: 10, padding: 16 }}>
+            <p className="small" style={{ margin: 0 }}>
+              Agents built in Copilot Studio, Salesforce Agentforce, Databricks or ServiceNow don't send their calls through Posterra. Connect the platform and
+              Posterra reads each agent&apos;s definition every 6 hours: who built it, its models, tools and knowledge, and who can talk to it. New agents
+              appear here on their own, and deleted ones are retired. For any other platform, use Import agents.
+            </p>
+            <div>
+              <Button onClick={() => setConnecting(true)}>Connect a platform</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Platform</th>
+                  <th className="num">Agents</th>
+                  <th>Last read</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {sources.data.sources.map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <strong>{s.name}</strong> {!s.enabled && <Badge>off</Badge>}
+                      <div className="muted small">{s.platform_name}</div>
+                    </td>
+                    <td className="num">{s.agents}</td>
+                    <td className="small">
+                      {s.last_outcome && <Badge tone={s.last_outcome === "ok" ? "ok" : "bad"}>{s.last_outcome}</Badge>} {when(s.last_sync_at)}
+                      {s.last_message && <div className="muted small">{s.last_message}</div>}
+                    </td>
+                    <td className="actions-cell">
+                      <Button variant="ghost" disabled={syncing === s.id} onClick={() => syncSource(s)}>
+                        {syncing === s.id ? "Reading…" : "Read now"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            await api.del(`/api/inventory/sources/${s.id}`);
+                            setMessage({ tone: "ok", text: `${s.name} disconnected. Its agents are kept as retired.` });
+                          } catch (e) {
+                            setMessage({ tone: "bad", text: (e as Error).message });
+                          }
+                          sources.reload();
+                          data.reload();
+                        }}
+                      >
+                        Disconnect
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {connecting && (
+        <ConnectPlatform
+          onClose={() => setConnecting(false)}
+          onDone={(s) => {
+            setConnecting(false);
+            sources.reload();
+            syncSource(s);
+          }}
+        />
+      )}
       {current && (
         <AgentDetail
           a={current}
@@ -376,6 +501,20 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
         </span>
       </div>
       {a.description && <p className="small">{a.description}</p>}
+      {TELEMETRY[a.telemetry]?.note && (
+        <Alert tone="info">
+          {TELEMETRY[a.telemetry].note}
+          {typeof a.imported.url === "string" && a.imported.url && (
+            <>
+              {" "}
+              <a href={a.imported.url} target="_blank" rel="noreferrer">
+                Open it in {KIND_LABEL[a.kind]}
+              </a>
+              .
+            </>
+          )}
+        </Alert>
+      )}
       {a.killed && (
         <Alert tone="info">
           Switched off {when(a.killed_at)} by {a.killed_by}: {a.kill_reason}
@@ -398,16 +537,20 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
 
       <h3>Last 30 days</h3>
       <ul className="small">
-        <li>
-          {s.model_calls} model calls, {s.actions} connector actions, {Math.round(s.error_rate * 100)}% failed, {usd(s.spend_usd)} spent
-          {s.budget_usd != null && (s.budget_usd ? ` (limit ${usd(s.budget_usd)})` : " (no limit)")}
-        </li>
+        {a.telemetry && a.telemetry !== "full" && !s.spend_usd ? (
+          <li>Posterra doesn&apos;t see this agent&apos;s calls or spend.</li>
+        ) : (
+          <li>
+            {s.model_calls} model calls, {s.actions} connector actions, {Math.round(s.error_rate * 100)}% failed, {usd(s.spend_usd)} spent
+            {s.budget_usd != null && (s.budget_usd ? ` (limit ${usd(s.budget_usd)})` : " (no limit)")}
+          </li>
+        )}
         {s.models.length > 0 && <li>Models: {s.models.join(", ")}</li>}
         {s.writes.length > 0 && <li>Changed data: {s.writes.map((w) => `${w.target} ×${w.count}`).join(", ")}</li>}
         {s.can_write.length > 0 && <li>Can change data in: {s.can_write.join(", ")}</li>}
         {s.data.length > 0 && <li>Reaches: {s.data.join(", ")}</li>}
         {s.policy_hits > 0 && <li>{s.policy_hits} policy blocks or flags</li>}
-        <li>Last used {s.last_used ? when(s.last_used) : "never"}</li>
+        {(a.telemetry === "full" || !a.telemetry) && <li>Last used {s.last_used ? when(s.last_used) : "never"}</li>}
       </ul>
 
       <h3>Owner</h3>
@@ -494,6 +637,119 @@ function AgentDetail({ a, onClose, onChanged }: { a: InventoryAgent; onClose: ()
   );
 }
 
+type PlatformField = { key: string; label: string; hint?: string; secret?: boolean; list?: boolean; optional?: boolean };
+const PLATFORM_FIELDS: Record<AgentPlatform, { intro: string; fields: PlatformField[] }> = {
+  "copilot-studio": {
+    intro:
+      "Posterra reads agents from each environment's Dataverse, signed in as an Entra ID app. Register an app with a client secret, then add it as an application user with read access to the Copilot (bot) and Copilot component tables in each environment.",
+    fields: [
+      { key: "tenant_id", label: "Tenant ID" },
+      { key: "client_id", label: "App (client) ID" },
+      { key: "client_secret", label: "Client secret", secret: true },
+      { key: "environments", label: "Environment URLs", list: true, hint: "One per line, like https://contoso.crm.dynamics.com" },
+    ],
+  },
+  salesforce: {
+    intro:
+      "Posterra lists the org's agents (BotDefinition) over the REST API. Use a connected app with the client credentials flow and a run-as user who can view setup, or paste an access token.",
+    fields: [
+      { key: "instance_url", label: "My Domain URL", hint: "Like https://acme.my.salesforce.com" },
+      { key: "client_id", label: "Consumer key", optional: true },
+      { key: "client_secret", label: "Consumer secret", secret: true, optional: true },
+      { key: "access_token", label: "Or an access token", secret: true, optional: true },
+    ],
+  },
+  databricks: {
+    intro:
+      "Posterra lists Mosaic AI agent endpoints in the workspace (model serving endpoints deployed by the Agent Framework or tagged agent). Use a service principal's OAuth secret, or a personal access token.",
+    fields: [
+      { key: "host", label: "Workspace URL", hint: "Like https://adb-1234567890.12.azuredatabricks.net" },
+      { key: "client_id", label: "Service principal client ID", optional: true, hint: "Leave empty to use a personal access token." },
+      { key: "token", label: "Secret or personal access token", secret: true },
+    ],
+  },
+  servicenow: {
+    intro: "Posterra reads AI Agent Studio agents (sn_aia_agent) and their tools over the Table API, as an integration user with read access to those tables.",
+    fields: [
+      { key: "instance_url", label: "Instance URL", hint: "Like https://acme.service-now.com" },
+      { key: "username", label: "Integration user" },
+      { key: "password", label: "Password", secret: true },
+    ],
+  },
+};
+
+function ConnectPlatform({ onClose, onDone }: { onClose: () => void; onDone: (s: AgentSource) => void }) {
+  const [platform, setPlatform] = useState<AgentPlatform>("copilot-studio");
+  const [name, setName] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const spec = PLATFORM_FIELDS[platform];
+  const ready = spec.fields.every((f) => f.optional || values[f.key]?.trim());
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const body: Record<string, unknown> = { platform, name };
+      for (const f of spec.fields) {
+        const v = values[f.key] ?? "";
+        body[f.key] = f.list ? v.split(/\s+/).filter(Boolean) : v;
+      }
+      onDone(await api.post<AgentSource>("/api/inventory/sources", body));
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="Connect a platform"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={busy || !ready} onClick={save}>
+            {busy ? "Connecting…" : "Connect and read"}
+          </Button>
+        </>
+      }
+    >
+      <Alert>{error}</Alert>
+      <Field label="Platform" hint={spec.intro}>
+        <select
+          value={platform}
+          onChange={(e) => {
+            setPlatform(e.target.value as AgentPlatform);
+            setValues({});
+          }}
+        >
+          <option value="copilot-studio">Microsoft Copilot Studio</option>
+          <option value="salesforce">Salesforce Agentforce</option>
+          <option value="databricks">Databricks Mosaic AI</option>
+          <option value="servicenow">ServiceNow AI agents</option>
+        </select>
+      </Field>
+      <Field label="Name" hint="Optional, for example the environment or org name.">
+        <input value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      {spec.fields.map((f) => (
+        <Field key={f.key} label={f.label} hint={f.secret ? `${f.hint ?? ""} Stored encrypted. Posterra only reads.`.trim() : f.hint}>
+          {f.list ? (
+            <textarea rows={3} value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
+          ) : (
+            <input
+              type={f.secret ? "password" : "text"}
+              autoComplete="off"
+              value={values[f.key] ?? ""}
+              onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+            />
+          )}
+        </Field>
+      ))}
+    </Modal>
+  );
+}
+
 function ImportAgents({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
   const [platform, setPlatform] = useState("copilot-studio");
   const [text, setText] = useState("");
@@ -531,7 +787,10 @@ function ImportAgents({ onClose, onDone }: { onClose: () => void; onDone: (text:
         <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
           <option value="copilot-studio">Copilot Studio</option>
           <option value="foundry">Azure AI Foundry</option>
-          <option value="other">Another platform</option>
+          <option value="salesforce">Salesforce Agentforce</option>
+          <option value="databricks">Databricks</option>
+          <option value="servicenow">ServiceNow</option>
+          <option value="other">Another platform (Oracle, Workday, Bedrock, Vertex AI, ...)</option>
         </select>
       </Field>
       <Field
