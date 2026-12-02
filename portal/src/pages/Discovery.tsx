@@ -3,6 +3,7 @@
 // with the matter it was made for.
 import { Fragment, useEffect, useState } from "react";
 import { ApiError, api, type AuditEntry } from "../api";
+import { DEMO_BLOCKED, isDemo } from "../demo";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, when } from "../ui";
 
 interface Overview {
@@ -160,6 +161,7 @@ function textOf(content: unknown): string {
 }
 
 async function download(path: string, body: unknown): Promise<{ name: string; sha: string }> {
+  if (isDemo()) throw new ApiError(409, DEMO_BLOCKED);
   const res = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok) {
     let message = `Export failed (${res.status}).`;

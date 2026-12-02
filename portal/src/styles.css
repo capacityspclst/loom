@@ -1951,3 +1951,39 @@ main {
     gap: 12px;
   }
 }
+
+/* Demo mode */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  border-radius: var(--radius);
+  background: hsl(var(--loom-warning) / 0.12);
+  border: 1px solid hsl(var(--loom-warning) / 0.35);
+  font-size: 0.86rem;
+}
+.demo-pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: hsl(var(--loom-warning));
+  color: hsl(var(--background));
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.demo-text {
+  flex: 1;
+  min-width: 0;
+}
+.demo-exit {
+  flex: none;
+}
+@media (max-width: 860px) {
+  .demo-banner {
+    flex-wrap: wrap;
+  }
+}

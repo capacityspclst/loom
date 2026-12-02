@@ -4,6 +4,8 @@ import Activity from "./pages/Activity";
 import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
 import { showSetup } from "./pages/Setup";
+import { isDemo, setDemo } from "./demo";
+import { DemoBanner } from "./demo/Banner";
 import Estate from "./pages/Estate";
 import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
@@ -479,6 +481,9 @@ export default function App() {
                     Setup checklist
                   </button>
                 )}
+                <button role="menuitem" onClick={() => setDemo(!isDemo())}>
+                  {isDemo() ? "Leave demo mode" : "Show demo data"}
+                </button>
                 <button role="menuitem" onClick={() => go("releases")}>
                   What's new <span className="muted small">Posterra {me.version}</span>
                 </button>
@@ -491,6 +496,7 @@ export default function App() {
           </div>
         </header>
         <main>
+          {isDemo() && <DemoBanner />}
           <Alert>{error}</Alert>
           {pages.includes(page) && (
             <>
