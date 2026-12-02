@@ -1,7 +1,6 @@
 // The public demo's answers for the two things a real install supplies: who is
 // signed in (a sample admin who sees every page) and the release notes, read
 // from CHANGELOG.md at build time.
-import changelog from "../../../CHANGELOG.md?raw";
 import type { Me } from "../api";
 
 const REPOSITORY = "https://github.com/capacityspclst/posterra";
@@ -63,7 +62,10 @@ function parse(text: string): Release[] {
   return out.filter((r) => r.version !== "Unreleased" || r.sections.length || r.summary);
 }
 
-const all = parse(changelog);
+// A glob, not a plain import, so builds without the repository root (the
+// Platform API image copies only portal/) still work: it is then empty.
+const files = import.meta.glob<string>("../../../CHANGELOG.md", { query: "?raw", import: "default", eager: true });
+const all = parse(Object.values(files)[0] ?? "");
 const current = all.find((r) => r.version !== "Unreleased")?.version ?? "";
 
 export function releases() {
