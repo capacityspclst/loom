@@ -1,6 +1,8 @@
 # Deploying Posterra
 
-Posterra installs with one Helm chart (`deploy/helm/loom`) on any Kubernetes cluster. Profiles are values files, not forks:
+Posterra installs with one Helm chart (`deploy/helm/loom`) on any Kubernetes cluster. This page is the reference. For a step-by-step walkthrough, see the [installation guide](../docs/install/README.md).
+
+Profiles are values files, not forks:
 
 | Profile | File(s) | For |
 |---|---|---|

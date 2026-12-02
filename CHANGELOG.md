@@ -17,6 +17,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Added
 
+- **A step-by-step installation guide** in `docs/install/`: one page each for a laptop, a DGX Spark (free GPU, or sharing an existing vLLM server) and AKS or any cluster, then first steps from sign-in to a published agent, upgrades, backups, removal and troubleshooting. Linked from the README. (#29)
 - **Home**, the console's new landing page: AI spend with its trend, the share of AI use going through Posterra, policy actions, daily spend inside and outside Posterra, compliance coverage, agents needing attention, spend by cost centre, platform health, the AI apps people use and savings, each linked to its page. (#28)
 - Plans for **Posterra Code**, a VS Code extension based on Cline ([docs](docs/vscode-extension.md), ADR-0020), and a licence-checked list of candidate **Posterra Enterprise** features ([docs](docs/enterprise.md)).
 

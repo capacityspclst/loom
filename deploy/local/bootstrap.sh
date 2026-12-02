@@ -17,7 +17,7 @@
 #              The gateway calls that vLLM; Ollama runs as a small CPU pod.
 #
 # Environment:
-#   PROFILE         personal | dgx-spark (default: auto)
+#   PROFILE         personal | dgx-spark | dgx-spark-shared (default: auto)
 #   CLUSTER_TYPE    k3d | k3s (default: k3s for dgx-spark, k3d otherwise)
 #   CLUSTER_NAME    k3d cluster name (default: loom)
 #   NAMESPACE       Kubernetes namespace (default: loom)

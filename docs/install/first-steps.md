@@ -1,0 +1,73 @@
+# First steps after installing
+
+You have Posterra running and the `loom-admin` password. This page takes you from an empty install to a published agent, in order. Allow about 30 minutes.
+
+In the examples, `<domain>` is your base domain: `loom.localtest.me` on a laptop.
+
+## 1. Sign in and look around
+
+1. Open `http://console.<domain>` and sign in as `loom-admin`.
+2. You land on **Home**: spend, compliance coverage, agents needing attention and platform health on one screen. A fresh install has little data, so most charts are empty until people use it.
+3. The sidebar groups every page: **Overview**, **Visibility**, **Governance**, **Build** and **Operations**. Press **Ctrl K** (⌘ K on a Mac) to jump to any page by name.
+4. The **Tools** menu in the top bar opens Studio, the gateway admin UI, Grafana, Langfuse and Keycloak's admin console, all with the same sign-in.
+
+## 2. Check that everything is healthy
+
+1. Open **Operations → Health**. Every service should show **Up**. If one doesn't, its tile says why; see [Troubleshooting](troubleshooting.md).
+2. Open **Build → Models**. The starter models should show **Ready**.
+3. Open **Build → Gateway → Aliases and fallbacks** and click **Test** on `agent-default`. You should get a short answer within a few seconds (the first call on a laptop can take up to a minute while the model loads).
+
+## 3. Add people
+
+1. Open **Operations → Users** and click **Add a user**.
+2. Enter a username, email and name, then tick their roles:
+
+   | Role | Can |
+   |---|---|
+   | Viewer | Use published agents and see their own use in **My AI** |
+   | Builder | Build agents in Studio |
+   | Workspace owner | Manage a workspace's agents and keys |
+   | Reviewer | Review agents before they are published |
+   | Platform admin | Everything in the console |
+   | Compliance officer | Legal discovery (not included in platform admin) |
+
+3. Click **Add user**. Posterra shows a **temporary password once**. Send it to the person; they choose their own at first sign-in.
+
+With Entra ID, people sign in with their Microsoft account instead, and their Entra groups decide their roles. Set it up with the [Entra ID runbook](../runbooks/entra-id.md). Local accounts keep working for break-glass access.
+
+## 4. Connect a cloud model
+
+Optional, but most organisations want at least one frontier model next to the local ones.
+
+1. Open **Build → Models → Cloud providers** and pick a provider (Anthropic, OpenAI, Azure OpenAI, AWS Bedrock, Google Vertex AI and others).
+2. Paste the API key or credentials, click **Test connection**, then **Connect**.
+3. Tick the models you want and give each an alias, for example `agent-frontier`.
+4. On **Gateway → Aliases and fallbacks**, add a fallback, for example `agent-frontier` → `agent-default`, so agents keep working if the provider is down.
+
+Details for every provider: [Cloud providers and keys](../runbooks/cloud-providers-and-keys.md).
+
+## 5. Build and publish a first agent
+
+1. In a private browser window, open `http://studio.<domain>` and sign in as `builder` (or anyone with the builder role). Studio opens with no second login.
+2. Open the ready-made flow **Posterra starter agent** and click **Playground**. Ask "What is 17 × 23, and what day is it?". The agent uses its calculator and date tools.
+3. For something more useful, click **New agent** and pick **Ask your documents**. Upload a PDF or Word document in **Read File** and ask a question about it in the Playground.
+4. Click **Publish**, then **Publish** again. The dialog shows the agent's endpoint, its own API key (shown once), a curl example and embed code.
+5. Run the curl example. You get the same answer as in the Playground.
+
+Back in the console as `loom-admin`, the agent now appears in **Governance → Agents** with its owner and risk score, and its key appears in **Gateway → Keys and budgets**, where you can set a budget.
+
+## 6. Put guardrails in place
+
+These pages fill up as people use Posterra. Set them up early so the records start from day one.
+
+| Page | First thing to do |
+|---|---|
+| **Governance → Policies** | Start from a template, for example "no personal data to cloud models". **Replay** it on past calls to see what it would have done, then publish it. See [Policies](../policies.md) |
+| **Governance → Compliance** | See which EU AI Act, ISO/IEC 42001 and NIST AI RMF controls are already met, and which gaps to close first. See [Compliance](../compliance.md) |
+| **Visibility → AI ledger** | Add cost centres, so spend is charged back from the start. See [AI ledger](../ai-ledger.md) |
+| **Visibility → AI estate** | Connect your identity provider or proxy logs to find AI apps people already use. See [AI estate](../ai-estate.md) |
+| **Operations → Observability** | Add a destination so alerts reach people: Microsoft Teams, PagerDuty, ServiceNow or a webhook, or your monitoring tool (Splunk, Datadog, Azure Monitor, Dynatrace, any OTLP backend). See [AIOps destinations](../observability/destinations.md) |
+
+## 7. Try a fuller demo
+
+To see the connectors and a help desk agent working against mock ServiceNow, Workday, Salesforce and Entra ID (all included in the laptop and Spark profiles), follow [Demo: connect Posterra to enterprise systems](../runbooks/demo-connections.md). For the full walkthrough of building, publishing, switching models and failover, follow the [Phase 1 demo](../runbooks/demo-phase1.md).
