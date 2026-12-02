@@ -803,12 +803,23 @@ def _add_missing_columns(conn: Any) -> None:
             continue
         have = {c["name"] for c in insp.get_columns(table.name)}
         for col in table.columns:
-            if col.name in have:
-                continue
-            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(dialect=conn.dialect)}"
-            if col.server_default is not None:
-                ddl += f" DEFAULT {col.server_default.arg}"
-            conn.execute(text(ddl))
+            if col.name not in have:
+                conn.execute(text(add_column_ddl(table.name, col, conn.dialect)))
+
+
+def add_column_ddl(table: str, col: Any, dialect: Any) -> str:
+    """ALTER TABLE ... ADD COLUMN for a model column, with its server default
+    as a SQL literal: a plain string default ("" or "0") is quoted, which
+    PostgreSQL and SQLite both accept for text and number columns."""
+    ddl = f"ALTER TABLE {table} ADD COLUMN {col.name} {col.type.compile(dialect=dialect)}"
+    if col.server_default is not None:
+        arg = col.server_default.arg
+        if isinstance(arg, str):
+            literal = "'" + arg.replace("'", "''") + "'"
+        else:
+            literal = str(arg.compile(dialect=dialect))
+        ddl += f" DEFAULT {literal}"
+    return ddl
 
 
 def sessions() -> async_sessionmaker[AsyncSession]:

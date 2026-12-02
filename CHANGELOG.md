@@ -32,6 +32,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Fixed
 
+- **Upgrading an existing install.** The Platform API and Connector Hub no longer fail to start after an upgrade that adds text columns with an empty default (the approval columns from #34): PostgreSQL rejected the `DEFAULT` with no value. A new test upgrades an old table on SQLite, and on PostgreSQL when `LOOM_TEST_POSTGRES_URL` is set. (#36)
 - **Stacked chart outlines.** A series at zero no longer draws its line over the series below it: Home's daily spend showed an amber "Outside Posterra" outline on days with no outside spend. (#35)
 - **Daily spend charts with little history.** Home and AI usage now show every day of the period, so a single day of spend draws as a peak instead of an empty chart, and the spend tile says it is too early to compare weeks instead of leaving the comparison blank. (#30)
 
