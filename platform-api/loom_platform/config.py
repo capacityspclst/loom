@@ -86,6 +86,15 @@ class Settings(BaseSettings):
     # Agents need a reviewer's approval before they are first published. This is
     # the starting value: an admin can change it on the console's Approvals page.
     agent_approval_required: bool = False
+    # Coding tools (My AI > Use Posterra in your coding tools): the aliases a
+    # developer's own key may use (those that exist; all chat aliases if none
+    # do), its budget per budget duration (0 = none) and how long it lasts.
+    dev_key_models: list[str] = Field(
+        default_factory=lambda: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier", "embed-default"]
+    )
+    dev_key_budget_usd: float = 0.0
+    dev_key_budget_duration: str = "30d"
+    dev_key_days: int = 90
 
     # Legal discovery (prompt records, holds, export). Only people with one of
     # discovery_roles can use it; platform admins don't get it automatically.

@@ -1,6 +1,6 @@
 # ADR-0020: Posterra Code, a VS Code extension forked from Cline
 
-**Status:** Proposed · **Date:** 2026-12-01
+**Status:** Proposed, staged (2026-12-02: stock tools first, then a companion extension, then the fork on customer demand; see [vscode-extension.md](../vscode-extension.md)) · **Date:** 2026-12-01
 
 ## Context
 

@@ -1,6 +1,21 @@
 # Posterra Code: a VS Code extension for Posterra, based on Cline
 
-**Status:** Plan for review · **Date:** 2026-12-01 · **Decision record:** [ADR-0020](adr/0020-loom-code-extension-from-cline.md)
+**Status:** Staged plan, step 1 done · **Date:** 2026-12-01, updated 2026-12-02 · **Decision record:** [ADR-0020](adr/0020-loom-code-extension-from-cline.md)
+
+> **Update, 2026-12-02: governance layer first, fork last.** Most of the value below (approved models, budgets, the prompt record, Connector Hub tools) doesn't need a fork, and developers keep the agent they already use. So Posterra builds it in three steps, and forks Cline only when customers ask for it:
+>
+> 1. **Stock tools through Posterra (done).** Builders create their own key on **My AI** and copy the setup for Cline, Continue, Cursor or Claude Code. The key also signs them in to the Connector Hub's MCP server. See [Coding tools](coding-tools.md).
+> 2. **A small Posterra companion extension, not a fork.** It sits beside whichever agent a developer uses and:
+>    - signs in with Posterra;
+>    - sets the agent up to use the gateway;
+>    - shows today's spend and the budget left in the status bar;
+>    - pushes organisation rules and approved MCP tools;
+>    - registers the developer as an **IDE agent** in the inventory, so the kill switch works.
+>
+>    For policies on actions, it first uses the agents' own hooks, for example Claude Code's pre-tool hooks calling `POST /api/ide/actions/check`, before anything needs a fork.
+> 3. **Posterra Code, the Cline fork below,** once two or three customers want organisation-locked settings and action policies in one install. By then the server side (session keys, `/api/ide/config`, IDE action policies) already exists, so the fork stays thin.
+>
+> Posterra is positioned as the governance layer over every coding agent (Cline, Continue, Copilot, Cursor, Claude Code), not as one more agent.
 
 **Posterra Code** is a coding agent for VS Code that signs in with Posterra and runs every model call, tool and MCP server through Posterra's gateway, policies, ledger and records. It's a fork of [Cline](https://github.com/cline/cline) (Apache-2.0), the open source coding agent, with Cline's own account, hosted services and branding replaced by Posterra.
 
@@ -59,7 +74,7 @@ Everything else, including the agent loop, tools, checkpoints, Plan and Act mode
 
 | Phase | Scope | Exit check | Rough size |
 |---|---|---|---|
-| **0. No fork** | Document and test stock Cline against Posterra: the LiteLLM provider with a Posterra gateway key, the Connector Hub over MCP with a Posterra token. Add "Cline" setup steps to the AI estate **Move behind Posterra** flow. | A developer uses stock Cline through Posterra, and calls show in My AI, the ledger and the prompt record | 2–3 days |
+| **0. No fork (done)** | Self-service coding-tools keys on My AI, with setup for Cline, Continue, Cursor and Claude Code. The key also signs in to the Connector Hub's MCP server ([coding tools](coding-tools.md)). | A developer uses stock Cline through Posterra, and calls show in My AI, the ledger and the prompt record | Done |
 | **1. Fork and rebrand** | Fork, rename, strip Cline account, providers, telemetry and marketplace. Spike on the SDK. CI builds a VSIX. | A Posterra Code VSIX installs and runs against a Posterra gateway URL and key, with no calls to Cline's services (checked with a network capture) | 1–2 weeks |
 | **2. Posterra sign-in and models** | Keycloak sign-in, `/api/ide/session`, the Posterra provider, alias pickers, budget in the status bar | Sign in from VS Code on the DGX Spark install, and the key rotates with no prompts | 2 weeks |
 | **3. Remote config** | `/api/ide/config`, the console's Posterra Code page, locked settings, Hub connections as MCP servers | An admin changes rules and allowed aliases, and a signed-in developer sees them within a minute | 2 weeks |

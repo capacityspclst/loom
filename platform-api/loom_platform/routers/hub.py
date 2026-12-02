@@ -5,7 +5,8 @@
   workspace, a draft gets the connection's draft access.
 - /internal/hub/*         The Platform API asking the Hub to test a
   connection or try an action for an admin.
-- /mcp, /mcp/<id>         MCP clients, signed in with a Posterra (Keycloak) token.
+- /mcp, /mcp/<id>         MCP clients, signed in with a Posterra (Keycloak) token
+  or a person's coding-tools key from My AI.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..auth import Principal, require_builder, require_internal
+from ..auth import TOKEN_HEADER, Principal, current_principal, require_builder, require_internal
 from ..config import Settings, get_settings
 from ..connectors import hub, mcp_server
 from ..connectors.base import ConnectorError
@@ -219,6 +220,25 @@ async def hub_people_status(
 
 
 # ------------------------------------------------------------ MCP
+async def mcp_principal(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Principal:
+    """A Posterra sign-in token, or the person's coding-tools key (sk-...),
+    which coding agents can keep in their MCP settings."""
+    auth = request.headers.get("Authorization") or ""
+    bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if bearer.startswith("sk-") and not request.headers.get(TOKEN_HEADER):
+        from .dev_tools import principal_for_key
+
+        who = await principal_for_key(session, settings, bearer)
+        if who is None:
+            raise HTTPException(401, "That key isn't a live coding-tools key. Create a new one on My AI.")
+        return who
+    return await require_builder(await current_principal(request, settings), settings)
+
+
 async def _mcp(
     request: Request, session: AsyncSession, settings: Settings, who: Principal, conn_id: str | None
 ) -> Response:
@@ -260,7 +280,7 @@ async def mcp_all(
     request: Request,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-    who: Principal = Depends(require_builder),
+    who: Principal = Depends(mcp_principal),
 ) -> Response:
     return await _mcp(request, session, settings, who, None)
 
@@ -271,7 +291,7 @@ async def mcp_one(
     request: Request,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-    who: Principal = Depends(require_builder),
+    who: Principal = Depends(mcp_principal),
 ) -> Response:
     return await _mcp(request, session, settings, who, conn_id)
 

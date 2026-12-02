@@ -170,6 +170,9 @@ class ApiKey(Base):
     # Same for every rotation of a key (the first key's id); LiteLLM metadata loom_key_id
     lineage_id: Mapped[str] = mapped_column(String(40), default="")
     created_by: Mapped[str] = mapped_column(String(200), default="")
+    # A person's coding-tool key: their Keycloak groups when they created it,
+    # so the key can also sign them in to the Connector Hub's MCP server.
+    groups: Mapped[list[Any] | None] = mapped_column(nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

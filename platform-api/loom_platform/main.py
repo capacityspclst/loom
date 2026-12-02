@@ -24,6 +24,7 @@ from .routers import (
     compliance,
     connections,
     copilot,
+    dev_tools,
     discovery,
     estate,
     gateway,
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
         compliance.router,
         copilot.router,
         my_ai.router,
+        dev_tools.router,
         tool_sign_in.router,
     ):
         app.include_router(r)

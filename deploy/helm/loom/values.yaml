@@ -332,6 +332,18 @@ platform:
   # Platform admins publish without review. Members of `group` (realm role
   # `role`) can open the console's Approvals page and nothing else. `required`
   # is the starting point: admins turn it on or off on the Approvals page.
+  # Groups that can open the console for their own My AI page (their use,
+  # limits and keys, and setting up coding tools with their own key). Every
+  # other console page stays admin-only.
+  selfServiceGroups: [loom-builders]
+  # Keys builders create on My AI for Cline, Continue, Cursor and Claude Code
+  # (docs/coding-tools.md): the aliases they may use (those that exist), a
+  # budget in US dollars per budgetDuration (0 = none) and their lifetime.
+  codingTools:
+    models: [agent-default, agent-fast, agent-reasoning, agent-frontier, embed-default]
+    budgetUsd: 0
+    budgetDuration: 30d
+    days: 90
   approvals:
     required: false
     role: loom-reviewer

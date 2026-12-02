@@ -5,6 +5,7 @@ import Approvals from "./pages/Approvals";
 import Connections from "./pages/Connections";
 import Discovery from "./pages/Discovery";
 import { showSetup } from "./pages/Setup";
+import { CodingTools } from "./pages/CodingTools";
 import { isDemo, setDemo } from "./demo";
 import { DemoBanner } from "./demo/Banner";
 import Estate from "./pages/Estate";
@@ -381,13 +382,15 @@ export default function App() {
   if (me && !me.is_admin && !me.is_compliance && !me.is_reviewer) {
     return (
       <main>
-        <h1>Posterra Admin</h1>
+        <h1>My AI</h1>
         <p className="lead">
-          This console is for platform admins. You're signed in as {me.username}. To build agents, open <a href={me.studio_url}>Posterra Studio</a>.
+          Your own AI use through Posterra, signed in as {me.username}. To build agents, open <a href={me.studio_url}>Posterra Studio</a>.
         </p>
-        <h2>My AI</h2>
-        <MyAiPanel />
-        <MyAgents />
+        <div className="stack">
+          <MyAiPanel />
+          <CodingTools />
+          <MyAgents />
+        </div>
       </main>
     );
   }

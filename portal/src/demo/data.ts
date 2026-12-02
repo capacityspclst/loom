@@ -252,6 +252,11 @@ export function demoGet(url: string) {
     "/api/discovery/facets": { users: people, keys: [], workspaces: spaces, models: ["agent-default"], agents: ["IT helper"] },
     "/api/discovery/holds": [], "/api/discovery/exports": [], "/api/discovery/audit": [], "/api/usage/sources": usage.sources, "/api/workspaces": spaces,
     "/api/agents/reviews": reviewsDemo,
+    "/api/my-ai/coding-tools": {
+      gateway_url: "https://gateway.acme.example", openai_base_url: "https://gateway.acme.example/v1", mcp_url: "https://connectors.acme.example/mcp",
+      models: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier", "embed-default"], chat_models: ["agent-default", "agent-fast", "agent-reasoning", "agent-frontier"],
+      key: { hint: "sk-…9f2c", status: "active", created_at: ago(240), expires_at: new Date(now + 80 * 864e5).toISOString(), budget_usd: 50, budget_duration: "30d", spent_30d_usd: 18.42 },
+    },
   };
   if (p in table) return table[p];
   const detail = homeless(p);

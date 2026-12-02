@@ -351,12 +351,15 @@
     });
 
   function consoleLink() {
-    if (!me || !me.console_url || !(me.is_admin || me.is_compliance)) return;
+    if (!me || !me.console_url || !(me.is_admin || me.is_compliance || me.is_builder)) return;
     var right = document.querySelector('[data-testid="header_right_section_wrapper"]');
     if (!right || right.querySelector(".loom-console-link")) return;
-    var a = el("a", "loom-btn loom-btn-ghost loom-console-link", "Admin console");
-    a.href = me.console_url;
-    a.title = "Back to the Posterra admin console";
+    var admin = me.is_admin || me.is_compliance;
+    var a = el("a", "loom-btn loom-btn-ghost loom-console-link", admin ? "Admin console" : "My AI");
+    a.href = admin ? me.console_url : me.console_url.replace(/\/$/, "") + "/my-ai";
+    a.title = admin
+      ? "Back to the Posterra admin console"
+      : "Your AI use, and your own key for coding tools such as Cline and Claude Code";
     right.insertBefore(a, right.firstChild);
   }
 

@@ -5,6 +5,7 @@
 import { api, type MyAi as MyAiData } from "../api";
 import { Alert, Badge, Card, Empty, Meter, PageHeader, tokens, useLoad, usd, when } from "../ui";
 import { AreaChart, money } from "../charts";
+import { CodingTools } from "./CodingTools";
 
 const APP_TONE: Record<string, "ok" | "warn" | "bad" | "muted"> = { onboarded: "ok", sanctioned: "ok", blocked: "bad", discovered: "warn" };
 const POINTS: Record<string, string> = { gateway: "model calls", connector: "connector actions" };
@@ -213,6 +214,7 @@ export default function MyAi() {
     <div className="stack">
       <PageHeader title="My AI" lead="Your own AI use through Posterra, the limits and policies that apply to you, and what Posterra keeps about it." />
       <MyAiPanel />
+      <CodingTools />
     </div>
   );
 }

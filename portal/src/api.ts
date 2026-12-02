@@ -62,6 +62,8 @@ export interface Me {
   is_admin: boolean;
   is_compliance: boolean;
   is_reviewer?: boolean;
+  is_builder?: boolean;
+  console_url?: string;
   studio_url: string;
   tools?: { id: string; name: string; description: string; url: string }[];
   gateway_url: string;
@@ -1052,4 +1054,22 @@ export interface ReviewQueue {
   me: string;
   pending: AgentReview[];
   decided: AgentReview[];
+}
+
+// Coding tools: a developer's own key for Cline, Continue, Cursor, Claude Code
+export interface CodingTools {
+  gateway_url: string;
+  openai_base_url: string;
+  mcp_url: string;
+  models: string[];
+  chat_models: string[];
+  key: {
+    hint: string;
+    status: string;
+    created_at: string;
+    expires_at: string | null;
+    budget_usd: number;
+    budget_duration: string;
+    spent_30d_usd: number;
+  } | null;
 }

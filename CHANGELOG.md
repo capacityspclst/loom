@@ -18,6 +18,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Added
 
+- **Coding tools through Posterra.** Builders create their own key on **My AI** and copy ready-made setup for Cline, Continue, Cursor, Claude Code or any OpenAI-compatible tool. Their coding then uses approved models, counts against their budget, follows gateway policies and lands in the ledger and prompt record. The same key signs them in to the Connector Hub's MCP server, so their coding agent can use the organisation's connections. A new key replaces the old one; admins see, block and revoke these keys on the Keys page. Builders can now open the console, where they see only My AI, and Studio links to it. ([docs](docs/coding-tools.md), #37)
 - **Only the gateway can reach the models.** A NetworkPolicy, on by default, lets only the gateway (plus the Platform API and the metrics pipeline) call in-cluster Ollama and vLLM, including vLLM models deployed from the console, so no app or agent can go around Posterra's policies, budgets and prompt record. It needs a CNI that enforces NetworkPolicy; add other callers with `networkPolicy.extraModelClients`, or set `networkPolicy.enabled: false`. (#35)
 - **Fonts ship with Posterra.** The console and Studio no longer load fonts from Google, so locked-down and air-gapped networks get the same look and nothing leaves the network when a page opens. (#35)
 
