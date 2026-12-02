@@ -15,6 +15,7 @@ import {
   type UsageOverview,
 } from "../api";
 import type { PageId } from "../App";
+import { SetupChecklist } from "./Setup";
 import { ICONS } from "../App";
 import { AreaChart, BarList, Donut, SegmentBar, OTHER, SERIES, STATUS, Stat, compact, fillDays, money, pct, perDay } from "../charts";
 import { Badge, Button, Card, Empty, useLoad } from "../ui";
@@ -108,6 +109,8 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
           </Button>
         </div>
       </header>
+
+      <SetupChecklist go={go} />
 
       <div className="stats">
         <Stat
