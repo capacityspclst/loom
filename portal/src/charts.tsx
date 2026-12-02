@@ -198,6 +198,8 @@ export function AreaChart({
             {series.map((s, si) => (
               <path key={`l${s.key}`} d={line(si)} fill="none" stroke={colors[si]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
             ))}
+            {data.length === 1 &&
+              series.map((s, si) => <circle key={`p${s.key}`} cx={X(0)} cy={Y(layers[si][0][1])} r={4} fill={colors[si]} className="ringed" />)}
             {hover != null && (
               <g>
                 <line className="crosshair" x1={X(hover)} x2={X(hover)} y1={pad.t} y2={pad.t + ih} />
@@ -579,6 +581,21 @@ export function Stat({
   ) : (
     <div className={`stat card ${tone ? `stat-${tone}` : ""}`}>{body}</div>
   );
+}
+
+// Daily rows from the API list only days with data. Fill the window with empty
+// days, so one busy day draws as a peak instead of a chart with nothing on it.
+export function fillDays<T extends { day: string }>(rows: T[], days: number, blank: (day: string) => T): T[] {
+  const have = new Map(rows.map((r) => [r.day.slice(0, 10), r]));
+  const out: T[] = [];
+  const now = new Date();
+  for (let i = days - 1; i >= 0; i--) {
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)).toISOString().slice(0, 10);
+    out.push(have.get(day) ?? blank(day));
+  }
+  // Keep any row outside the window (clock skew) rather than drop real data.
+  const seen = new Set(out.map((r) => r.day.slice(0, 10)));
+  return [...rows.filter((r) => !seen.has(r.day.slice(0, 10))), ...out].sort((a, b) => a.day.localeCompare(b.day));
 }
 
 // Bucket ISO timestamps into the last `days` days, oldest first.

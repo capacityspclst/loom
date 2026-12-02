@@ -21,6 +21,10 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 - **Home**, the console's new landing page: AI spend with its trend, the share of AI use going through Posterra, policy actions, daily spend inside and outside Posterra, compliance coverage, agents needing attention, spend by cost centre, platform health, the AI apps people use and savings, each linked to its page. (#28)
 - Plans for **Posterra Code**, a VS Code extension based on Cline ([docs](docs/vscode-extension.md), ADR-0020), and a licence-checked list of candidate **Posterra Enterprise** features ([docs](docs/enterprise.md)).
 
+### Fixed
+
+- **Daily spend charts with little history.** Home and AI usage now show every day of the period, so a single day of spend draws as a peak instead of an empty chart, and the spend tile says it is too early to compare weeks instead of leaving the comparison blank. (#30)
+
 ## 0.4.0 - 2026-12-01 · Control plane for all AI use
 
 Posterra now finds, prices, governs and explains AI use beyond its own gateway: the AI estate and AI usage from other providers, one AI ledger with chargeback, policies at the gateway and connector actions with replay, an agent inventory with owners and a kill switch, shadow-tested savings, compliance evidence packs, the Ask Posterra copilot and a My AI page for everyone.
