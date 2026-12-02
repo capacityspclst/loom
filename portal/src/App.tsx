@@ -8,6 +8,7 @@ import { showSetup } from "./pages/Setup";
 import { CodingTools } from "./pages/CodingTools";
 import { DEMO_ONLY, isDemo, setDemo } from "./demo";
 import { DemoBanner } from "./demo/Banner";
+import { Tour } from "./demo/Tour";
 import Estate from "./pages/Estate";
 import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
@@ -363,8 +364,8 @@ export default function App() {
       .catch(() => undefined);
   }, [me]);
 
-  const go = (id: PageId) => {
-    window.history.pushState({}, "", `/${id}`);
+  const go = (id: PageId, hash = "") => {
+    window.history.pushState({}, "", `/${id}${hash}`);
     setPage(id);
     setNavOpen(false);
     setUserMenu(false);
@@ -550,6 +551,7 @@ export default function App() {
         </header>
         <main>
           {isDemo() && <DemoBanner />}
+          {isDemo() && <Tour go={go} />}
           <Alert>{error}</Alert>
           {pages.includes(page) && (
             <>

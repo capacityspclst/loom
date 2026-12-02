@@ -11,6 +11,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 ### Added
 
 - **A public demo.** `npm run build:demo` in `portal/` builds a static copy of the console that anyone can click around: always in demo mode with the sample organisation, signed in as a sample admin, nothing can be changed, no server or sign-in behind it. Steps to host it on Cloudflare Pages are in [docs/public-demo.md](docs/public-demo.md).
+- **A guided tour of the demo.** Eight short steps walk through finding the AI an organisation already uses (AI estate, AI usage), bringing it onto Posterra (My AI, key requests), governing it (Policies) and proving what it bought (AI ledger, executive report). The public demo starts it on a first visit or from a link ending in `?tour`; the demo banner's **Take the tour** starts it again.
 
 ## 0.5.0 - 2026-12-02 · Posterra: approvals, coding tools and an executive view
 
