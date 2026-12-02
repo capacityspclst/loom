@@ -9,6 +9,7 @@ In the examples, `<domain>` is your base domain: `loom.localtest.me` on a laptop
 1. Open `http://console.<domain>` and sign in as `loom-admin`.
 2. You land on **Home**: spend, compliance coverage, agents needing attention and platform health on one screen. A fresh install has little data, so most charts are empty until people use it.
 3. At the top of Home, **Get Posterra ready for your organisation** lists the setup steps on this page. Each one ticks itself off when it's done, so you can follow it instead of this page. Skip any that don't apply; bring the list back from the account menu with **Setup checklist**.
+   To see what Posterra looks like when it's in use, choose **Show demo data** in the account menu. Every page fills with a sample organisation, in your browser only: nothing is written to this install, and other admins still see the real data. **Leave demo** on the banner returns to it.
 4. The sidebar groups every page: **Overview**, **Visibility**, **Governance**, **Build** and **Operations**. Press **Ctrl K** (⌘ K on a Mac) to jump to any page by name.
 5. The **Tools** menu in the top bar opens Studio, the gateway admin UI, Grafana, Langfuse and Keycloak's admin console, all with the same sign-in.
 

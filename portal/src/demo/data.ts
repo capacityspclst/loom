@@ -1,0 +1,238 @@
+// @ts-nocheck -- sample data, shaped like the Platform API's responses.
+// Demo mode: a sample organisation ("Acme") for demos and evaluations. It is
+// generated in the browser, relative to today, and never written anywhere.
+import complianceJson from "./compliance.json";
+import inventoryJson from "./inventory.json";
+import ledgerJson from "./ledger.json";
+import policiesJson from "./policies.json";
+
+const now = Date.now();
+// The JSON fixtures were captured at this moment; move their dates to today.
+const CAPTURED = Date.parse("2026-12-02T01:25:47.673Z");
+const ISO = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z)?$/;
+function shift(v) {
+  if (typeof v === "string" && ISO.test(v)) {
+    const t = new Date(Date.parse(v.length === 10 ? v + "T12:00:00Z" : v) + (now - CAPTURED)).toISOString();
+    return v.length === 10 ? t.slice(0, 10) : t;
+  }
+  if (Array.isArray(v)) return v.map(shift);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shift(x)]));
+  return v;
+}
+// Mock Platform API responses for screenshots of every console page.
+const iso = (d) => new Date(now - d * 864e5).toISOString();
+const day = (d) => iso(d).slice(0, 10);
+const wave = (i, base, amp, seed = 1) => Math.max(0, base + amp * Math.sin(i / 2.3 + seed) + ((i * 37 * seed) % 11) - 5);
+
+
+const pod = (name, component, o = {}) => ({ name, component, phase: 'Running', ready: true, restarts: 0, reason: '', memory_bytes: 3e8, started: iso(3), ...o });
+const svc = (id, name, role, o = {}) => ({ id, component: id, name, role, impact: `${name} stops working.`, kind: 'Deployment', status: 'healthy', ready: 1, desired: 1, image: `ghcr.io/x/${id}:0.4.0`, version: '0.4.0', probe: { status: 'ok', latency_ms: 12 + id.length, detail: '' }, pods: [pod(`${id}-7d9f-abc`, id)], restarts: 0, memory_bytes: 4.2e8, reason: '', restarted_at: '', model_id: '', actions: { restart: { allowed: true, why: '' } }, ...o });
+const health = {
+  services: [svc('gateway', 'Gateway', 'Routes every model call'), svc('platform-api', 'Platform API', 'Runs this console'), svc('studio', 'Studio', 'Builds agents'), svc('keycloak', 'Keycloak', 'Sign-in', { kind: 'StatefulSet' }), svc('postgres', 'Postgres', 'Stores everything', { kind: 'StatefulSet' }),
+    svc('ollama', 'Ollama', 'Serves local models', { status: 'degraded', restarts: 3, reason: 'High memory', memory_bytes: 2.1e10 }), svc('langfuse', 'Langfuse', 'Traces'), svc('grafana', 'Grafana', 'Dashboards'), svc('connector-hub', 'Connector Hub', 'Calls business systems'), svc('opa', 'OPA', 'Checks policies'), svc('otel', 'OTel collector', 'Ships telemetry')],
+  recent_actions: [{ id: 1, at: iso(0.2), actor: 'admin', action: 'restart', target: 'ollama', outcome: 'ok', reason: 'High memory', service: 'ollama', error: '', trace_id: '' }],
+  service_actions: { enabled: true, protected: ['postgres'] }, links: { grafana: '#', traces: '#' },
+  components: [{ name: 'Gateway', kind: 'http', status: 'ok', detail: '', latency_ms: 14 }, { name: 'Postgres', kind: 'db', status: 'ok', detail: '', latency_ms: 3 }],
+  workloads: [], nodes: [{ name: 'gpu-node-1', ready: true, arch: 'arm64', os: 'Ubuntu 24.04', kubelet: 'v1.31', cpu_cores: 20, cpu_used_cores: 6.4, memory_bytes: 128e9, memory_used_bytes: 71e9, gpus: 1 }],
+  pods: [], kubernetes: { available: true, error: '', namespace: 'loom' },
+};
+
+const daily = Array.from({ length: 30 }, (_, i) => ({ day: day(29 - i), loom_tokens: Math.round(wave(i, 40, 12) * 1e6), loom_cost_usd: wave(i, 180, 50), outside_tokens: Math.round(wave(i, 22, 8, 2) * 1e6), outside_cost_usd: wave(i, 120, 30, 2) }));
+const usage = { period: { days: 30, from: day(30) }, totals: { loom: { requests: 412000, tokens: 1.21e9, cost_usd: 5420 }, outside: { requests: 190000, tokens: 6.6e8, cost_usd: 3610 }, share_through_loom: { by_cost: 0.6, by_tokens: 0.65 } }, daily,
+  by_source: [{ id: 'oa', name: 'OpenAI org', kind: 'openai', requests: 120000, tokens: 4e8, cost_usd: 2400, cost_known: true, loom_removed: { tokens: 1e8, cost_usd: 400 } }, { id: 'an', name: 'Anthropic org', kind: 'anthropic', requests: 70000, tokens: 2.6e8, cost_usd: 1210, cost_known: true }],
+  by_provider: [{ provider: 'anthropic', loom_tokens: 6e8, loom_cost_usd: 3100, outside_tokens: 2.6e8, outside_cost_usd: 1210 }, { provider: 'openai', loom_tokens: 3e8, loom_cost_usd: 1500, outside_tokens: 4e8, outside_cost_usd: 2400 }, { provider: 'local', loom_tokens: 3.1e8, loom_cost_usd: 820, outside_tokens: 0, outside_cost_usd: 0 }],
+  top_models: [{ provider: 'anthropic', model: 'claude-sonnet', tokens: 5e8, requests: 200000, cost_usd: 2900 }, { provider: 'openai', model: 'gpt-5', tokens: 3e8, requests: 90000, cost_usd: 1800 }, { provider: 'local', model: 'llama-4', tokens: 3.1e8, requests: 80000, cost_usd: 820 }],
+  top_principals: [{ source: 'OpenAI org', provider: 'openai', principal: 'key_marketing_ops', tokens: 1.2e8, requests: 30000, cost_usd: 640 }, { source: 'Anthropic org', provider: 'anthropic', principal: 'data-science', tokens: 9e7, requests: 20000, cost_usd: 410 }],
+  overlap_providers: ['openai'], sources: [{ id: 'oa', name: 'OpenAI org', kind: 'openai', kind_name: 'OpenAI', enabled: true, provider: 'openai', base_url: '', includes_loom: true, secret_set: true, secret_hint: 'sk-…9f', ingest_url: '', last_sync_at: iso(0.05), last_outcome: 'ok', last_message: '', created_by: 'admin' }],
+  kinds: { openai: 'OpenAI', anthropic: 'Anthropic', otlp: 'OpenTelemetry', csv: 'CSV' } };
+
+const myDays = Array.from({ length: 30 }, (_, i) => ({ day: day(29 - i), calls: Math.round(wave(i, 18, 6)), spend_usd: wave(i, 1.1, 0.4) / 1 }));
+const myai = { username: 'admin', days: 30, usage: { calls: 512, spend_usd: 31.4, tokens: 1840000, by_day: myDays, by_model: [{ alias: 'agent-default', provider: 'anthropic', calls: 401, spend_usd: 29.9 }, { alias: 'agent-local', provider: '', calls: 111, spend_usd: 1.5 }], by_app: [{ name: 'Help desk triage', kind: 'agent', calls: 300, spend_usd: 20.1 }, { name: "Alex's laptop", kind: 'key', calls: 212, spend_usd: 11.3 }] },
+  keys: [{ name: "Alex's laptop", hint: 'sk-…a1f9', status: 'active', models: ['agent-default', 'agent-local'], budget_usd: 50, budget_duration: '30d', spent_30d_usd: 11.3, expires_at: null }], policies: [{ name: 'Block secrets', description: 'Blocks API keys and passwords in prompts and connector arguments.', mode: 'enforce', points: ['gateway', 'connector'] }],
+  decisions: [{ at: iso(3), policy: 'Block secrets', mode: 'enforce', action: 'deny', reasons: ['An AWS access key was found in the prompt'], model: 'agent-default', target: '' }], apps: [{ name: 'ChatGPT', status: 'sanctioned', label: 'Approved', last_seen: iso(1), note: 'Use the company workspace only.' }], record: { enabled: true, retention_days: 365 } };
+
+const app = (id, name, vendor, cat, status, score, people, o = {}) => ({ id, name, vendor, category: cat, category_name: cat, status, owner: '', notes: '', decided_by: '', decided_at: null, first_seen: iso(60), last_seen: iso(1), people, events: people * 41, bytes: people * 2e6, sources: ['entra', 'proxy'], entra_apps: [], scopes: [], org_consent: false, onboard: 'gateway', setup: '', note: '', domains: [], key_id: '', risk: { score, level: score > 60 ? 'high' : score > 30 ? 'medium' : 'low', reasons: ['Sends company data to a third party'] }, ...o });
+const estate = { summary: { apps: 9, people: 214, undecided_high_risk: 2, onboardable: 3, by_status: { discovered: 4, sanctioned: 2, onboarded: 1, blocked: 1, ignored: 1 } },
+  apps: [app('chatgpt', 'ChatGPT', 'OpenAI', 'Chat assistant', 'sanctioned', 35, 120), app('claude', 'Claude', 'Anthropic', 'Chat assistant', 'onboarded', 20, 60), app('otter', 'Otter.ai', 'Otter', 'Meeting notes', 'blocked', 80, 14), app('perplexity', 'Perplexity', 'Perplexity', 'Search', 'discovered', 65, 31), app('cursor', 'Cursor', 'Anysphere', 'Coding', 'discovered', 55, 22), app('gamma', 'Gamma', 'Gamma', 'Slides', 'discovered', 70, 9), app('fireflies', 'Fireflies', 'Fireflies', 'Meeting notes', 'discovered', 40, 6), app('copilot', 'Microsoft 365 Copilot', 'Microsoft', 'Assistant', 'sanctioned', 15, 90), app('jasper', 'Jasper', 'Jasper', 'Writing', 'ignored', 30, 2)],
+  scans: [{ id: 's1', kind: 'entra', source: 'Entra ID', started_at: iso(0.3), finished_at: iso(0.29), outcome: 'ok', message: '', steps: [], apps_found: 9, new_apps: 1, by: 'admin' }], entra_connections: [{ id: 'entra-id', name: 'Entra ID', enabled: true, can_block: true }] };
+
+const ledger = shift(ledgerJson);
+const policies = shift(policiesJson);
+const inventory = shift(inventoryJson);
+const compliance = shift(complianceJson);
+
+const res = (o) => ({ samples: 200, scored: 196, errors: 4, quality: 0.93, verdicts: { better_or_same: 150, acceptable: 32, worse: 14 }, avg_cost_current: 0.0124, avg_cost_candidate: 0.0019, cost_change: -0.85, p50_ms_current: 1800, p50_ms_candidate: 950, monthly_calls: 120000, projected_monthly_saving: 1260, recommendation: 'switch', calls_since_applied: 0, estimated_saved_since_applied: 0, ...o });
+const savings = { tests: [{ id: 't1', name: 'Help desk on a local model', source_alias: 'agent-default', candidate_alias: 'agent-local', judge_alias: 'agent-reasoning', sample_rate: 0.05, max_samples: 200, workspaces: [], quality_bar: 0.85, status: 'done', message: '', last_run_at: iso(0.1), applied_at: null, applied_by: '', created_by: 'admin', created_at: iso(6), results: res() },
+  { id: 't2', name: 'Sales drafts on Haiku', source_alias: 'sales-writer', candidate_alias: 'agent-fast', judge_alias: 'agent-reasoning', sample_rate: 0.1, max_samples: 300, workspaces: ['sales'], quality_bar: 0.9, status: 'running', message: '', last_run_at: iso(0.05), applied_at: null, applied_by: '', created_by: 'admin', created_at: iso(2), results: res({ samples: 90, scored: 88, quality: 0.88, recommendation: 'collecting', projected_monthly_saving: 540 }) }],
+  aliases: [{ name: 'agent-default', location: 'cloud', providers: ['anthropic'], calls_30d: 120000, cost_30d: 1488 }, { name: 'agent-local', location: 'local', providers: [], calls_30d: 30000, cost_30d: 0 }], totals: { projected_monthly_saving: 1800, saved_since_applied: 2310, running: 1, applied: 2 } };
+
+const copilot = { settings: { alias: 'agent-local', connection_id: '' }, aliases: ['agent-default', 'agent-local'], servicenow: [{ id: 'servicenow', name: 'ServiceNow', ready: true }], suggestions: ['Why did spend change yesterday?', 'Which workspaces spent the most this month?', 'Are any models or connectors failing right now?', 'What did policies block this week?', 'Which agents are the riskiest, and who owns them?', 'Which keys are close to their budget?'], traces_url: '' };
+
+const m = (id, source, served, status, o = {}) => ({ id, source, served_name: served, type: 'chat', status, status_detail: '', settings: {}, used_by: ['agent-local'], present_on_server: true, live: { size_bytes: 9e9, loaded: status === 'ready', memory_bytes: 1.1e10, gpu_memory_bytes: 1e10 }, ...o });
+const models = { servers: [{ id: 'ollama', name: 'Ollama on the Spark', kind: 'ollama', url: 'http://ollama:11434', reachable: true, error: '', version: '0.9', models: [m('llama', 'llama4:scout', 'llama4', 'ready'), m('qwen', 'qwen3:32b', 'qwen3', 'ready'), m('embed', 'nomic-embed-text', 'nomic', 'ready', { type: 'embedding', used_by: ['embed-default'] })], untracked: [] }, { id: 'vllm', name: 'vLLM', kind: 'vllm-managed', url: '', reachable: true, error: '', version: '0.8', models: [m('gpt-oss', 'openai/gpt-oss-120b', 'gpt-oss', 'pulling', { status_detail: 'Downloading 41%' })], untracked: [] }], can_deploy_vllm: true };
+const providers = { catalog: [], accounts: [{ id: 'anthropic', name: 'Anthropic', provider: 'anthropic', provider_name: 'Anthropic', config: {}, secrets: {}, last_test: { ok: true, at: iso(1), message: 'ok' }, models: [{ id: 'sonnet', model: 'claude-sonnet', type: 'chat', used_by: ['agent-default'], pricing: {} }], updated_at: iso(3), created_by: 'admin' }] };
+const alias = (name, models, o = {}) => ({ name, type: 'chat', description: '', models: models.map((x, i) => ({ id: x, name: x, server: i ? 'cloud' : 'ollama', status: 'ready' })), fallbacks: [], live_deployments: models.length, ...o });
+const gateway = { gateway: { reachable: true, error: '' }, aliases: [alias('agent-default', ['claude-sonnet'], { fallbacks: ['agent-local'] }), alias('agent-local', ['llama4']), alias('agent-reasoning', ['claude-opus']), alias('embed-default', ['nomic'], { type: 'embedding' })] };
+const spend = Array.from({ length: 40 }, (_, i) => ({ at: iso(i / 48), alias: ['agent-default', 'agent-local', 'agent-reasoning'][i % 3], model: ['claude-sonnet', 'llama4', 'claude-opus'][i % 3], key_alias: ['help-desk', 'alex-laptop', 'pipeline-bot'][i % 3], tokens: 800 + i * 37, spend_usd: i % 3 === 1 ? 0 : 0.004 * (i + 1), status: i % 13 === 0 ? 'failure' : 'success', api_base: '' }));
+const catalog = { components: ['Chat input', 'Chat output', 'Prompt', 'Agent', 'Posterra model', 'Posterra connector', 'Text splitter', 'Vector store', 'Python code', 'API request'].map((n, i) => ({ key: n, category: ['Inputs', 'Outputs', 'Prompts', 'Agents', 'Models', 'Tools', 'Data', 'Data', 'Code', 'Code'][i], name: n, description: `${n} component`, legacy: i === 9, loom: i === 4 || i === 5, approved: i !== 8, visible: true })), templates: [{ key: 't1', name: 'Help desk triage', approved: true }, { key: 't2', name: 'Document Q&A', approved: true }], providers: ['Posterra'], in_sync: true, revision: 12 };
+const conn = (id, name, type, status, o = {}) => ({ id, name, type, connector: type, icon: '', description: '', settings: {}, secrets: {}, secret_refs: {}, enabled: true, enabled_actions: ['find_users'], allow_write: false, workspaces: [], draft_access: 'read', rate_limit: 60, actions: [], status, status_detail: '', tested_at: iso(1), created_by: 'admin', updated_at: iso(2), mcp_url: '', calls_24h: 120, ...o });
+const connections = [conn('entra-id', 'Entra ID', 'microsoft-graph', 'ok', { allow_write: true }), conn('servicenow', 'ServiceNow', 'servicenow', 'ok'), conn('workday', 'Workday', 'workday', 'ok'), conn('salesforce', 'Salesforce', 'salesforce', 'failed', { status_detail: '401 Unauthorized' })];
+const connectorTypes = [{ type: 'microsoft-graph', name: 'Microsoft Entra ID', vendor: 'Microsoft', description: 'Users and groups', icon: '', settings: [], actions: [], dynamic: false, docs: '' }];
+const calls = Array.from({ length: 30 }, (_, i) => ({ id: i, at: iso(i / 30), connection: ['entra-id', 'servicenow', 'workday'][i % 3], action: ['find_users', 'create_incident', 'get_worker'][i % 3], write: i % 3 === 1, via: ['flow', 'mcp', 'console'][i % 3], caller: 'sam', agent: 'IT helper', workspace: 'it', outcome: i % 9 === 0 ? 'failed' : i % 11 === 0 ? 'denied' : 'ok', status_code: 200, duration_ms: 120 + i * 9, error: '', trace_id: '' }));
+const observability = { enabled: true, collector: { ok: true, message: 'Applied' }, applied_hash: 'abc', links: { grafana: '#', traces: '#' }, destinations: [{ id: 'd1', name: 'Datadog', type: 'datadog', type_name: 'Datadog', settings: {}, secrets_set: {}, signals: ['traces', 'metrics'], enabled: true, created_by: 'admin', updated_at: iso(3), last_test: { at: iso(1), ok: true, message: 'ok' }, stats: { sent: 182000, failed: 12, queue: 0 } }], catalog: [] };
+const alerts = Array.from({ length: 8 }, (_, i) => ({ id: i, at: iso(i / 3), name: ['GatewayErrorRate', 'ModelServerDown', 'BudgetNearLimit'][i % 3], status: i < 2 ? 'firing' : 'resolved', severity: ['critical', 'warning', 'info'][i % 3], summary: 'Gateway error rate above 5% for 10 minutes', labels: {}, delivered: { pagerduty: 'ok' } }));
+const users = { users: ['alex.morgan', 'sam.rivera', 'dana.lee', 'morgan.lee', 'casey.okafor'].map((u, i) => ({ id: u, username: u, email: `${u}@acme.example`, first_name: u.split('.')[0], last_name: u.split('.')[1], enabled: i !== 4, federated: i > 1, roles: i === 0 ? ['loom-platform-admins'] : ['loom-builders'], workspaces: ['it', 'sales'].slice(0, (i % 2) + 1) })), roles: [{ group: 'loom-platform-admins', label: 'Platform admin' }, { group: 'loom-builders', label: 'Builder' }, { group: 'loom-compliance', label: 'Compliance officer' }], workspaces: ['it', 'sales', 'platform-eng'] };
+const audit = Array.from({ length: 25 }, (_, i) => ({ id: i, at: iso(i / 6), actor: ['admin', 'sam.rivera', 'chart'][i % 3], action: ['policy.publish', 'key.create', 'model.deploy', 'inventory.kill', 'gateway.alias.update'][i % 5], target: ['block-secrets', 'help-desk', 'llama4', 'pipeline-bot', 'agent-default'][i % 5], outcome: i % 7 === 0 ? 'failed' : 'ok', detail: {} }));
+const keys = { keys: ['help-desk', 'alex-laptop', 'pipeline-bot', 'website-chatbot'].map((k, i) => ({ id: k, kind: ['agent', 'user', 'service', 'workspace'][i], owner: 'sam', name: k, description: '', workspace: 'it', key_alias: k, key_hint: 'sk-…' + i, models: ['agent-default'], budget_usd: [100, 50, 200, 0][i], budget_duration: '30d', spend_usd: [72, 11.3, 188, 4][i], budget_resets_at: iso(-10), tpm_limit: 0, rpm_limit: 0, expires_at: null, status: 'active', revoke_at: null, replaced_by: '', rotated_from: '', created_by: 'admin', created_at: iso(40), can_revoke: true })), gateway_error: '' };
+const teams = [{ workspace: 'it', team_id: 't', models: [], budget_usd: 500, budget_duration: '30d', tpm_limit: 0, rpm_limit: 0, spend_usd: 311, budget_resets_at: iso(-10), updated_by: 'admin' }];
+const discovery = { records: 182340, purged: 1203, awaiting_topic_index: 12, oldest_record: iso(300), active_holds: 2, retention_days: 365, retention_next_run: { expired: 210, held: 12, to_purge: 198 }, topic_search: { alias: 'embed-default', engine: 'pgvector' }, roles: [], export_max_records: 50000 };
+
+
+// ---------------------------------------------------------------- generated by period
+const DAY = 864e5;
+// Steady growth over the quarter, quieter weekends, a little noise.
+function level(daysAgo, base, seed) {
+  const d = new Date(now - daysAgo * DAY);
+  const weekend = d.getUTCDay() === 0 || d.getUTCDay() === 6 ? 0.45 : 1;
+  const growth = 1 - daysAgo / 180;
+  const noise = 1 + 0.12 * Math.sin(daysAgo * 1.7 + seed) + 0.06 * Math.sin(daysAgo * 0.43 + seed * 2);
+  return base * weekend * growth * noise;
+}
+
+function usageFor(days) {
+  const daily = Array.from({ length: days }, (_, i) => {
+    const ago = days - 1 - i;
+    const lt = level(ago, 48e6, 1);
+    const ot = level(ago, 24e6, 2) * (1 - ago / 400);
+    return { day: day(ago), loom_tokens: Math.round(lt), loom_cost_usd: +(lt / 1e6 * 4.4).toFixed(2), outside_tokens: Math.round(ot), outside_cost_usd: +(ot / 1e6 * 5.1).toFixed(2) };
+  });
+  const sum = (k) => daily.reduce((a, d) => a + d[k], 0);
+  const lt = sum("loom_tokens"), lc = sum("loom_cost_usd"), ot = sum("outside_tokens"), oc = sum("outside_cost_usd");
+  const f = days / 30;
+  return {
+    ...usage,
+    period: { days, from: day(days) },
+    totals: {
+      loom: { requests: Math.round(lt / 2900), tokens: lt, cost_usd: +lc.toFixed(2) },
+      outside: { requests: Math.round(ot / 3400), tokens: ot, cost_usd: +oc.toFixed(2) },
+      share_through_loom: { by_cost: lc / (lc + oc), by_tokens: lt / (lt + ot) },
+    },
+    daily,
+    by_source: usage.by_source.map((s) => ({ ...s, requests: Math.round(s.requests * f), tokens: Math.round(s.tokens * f), cost_usd: +(s.cost_usd * f).toFixed(2) })),
+    by_provider: usage.by_provider.map((p) => ({ ...p, loom_tokens: Math.round(p.loom_tokens * f), loom_cost_usd: +(p.loom_cost_usd * f).toFixed(2), outside_tokens: Math.round(p.outside_tokens * f), outside_cost_usd: +(p.outside_cost_usd * f).toFixed(2) })),
+    top_models: usage.top_models.map((m) => ({ ...m, tokens: Math.round(m.tokens * f), requests: Math.round(m.requests * f), cost_usd: +(m.cost_usd * f).toFixed(2) })),
+  };
+}
+
+function ledgerFor(month) {
+  const cur = new Date(now).toISOString().slice(0, 7);
+  const [y, m] = month.split("-").map(Number);
+  const [cy, cm] = cur.split("-").map(Number);
+  const back = (cy - y) * 12 + (cm - m);
+  if (back < 0) return { ...ledger, month, totals: Object.fromEntries(Object.entries(ledger.totals).map(([k, v]) => [k, typeof v === "number" && k !== "allocated_share" ? 0 : v])), by_cost_centre: [], lines: [], line_count: 0 };
+  const f = Math.pow(0.88, back);
+  const scale = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && !/share|count|per_/.test(k) ? +(v * f).toFixed(2) : v]));
+  return { ...ledger, month, totals: scale(ledger.totals), by_cost_centre: ledger.by_cost_centre.map(scale), lines: ledger.lines.map(scale) };
+}
+
+const policyIds = policies.policies.map((p) => [p.id, p.name, p.mode]);
+const reasons = {
+  "block-secrets": ["contains a secret (AWS_ACCESS_KEY)", "contains a secret (GITHUB_TOKEN)", "contains a password"],
+  pii: ["personal data: EMAIL", "personal data: PHONE", "personal data: IBAN"],
+};
+const people = ["sam", "dana", "casey", "drew", "morgan", "priya", "lee"];
+const spaces = ["it", "sales", "platform-eng", "finance", "hr"];
+const decisions = Array.from({ length: 160 }, (_, i) => {
+  const [id, , mode] = policyIds[i % policyIds.length];
+  const redact = /pii|personal/.test(id);
+  return {
+    at: iso((i * 0.55) % 89 + ((i * 7) % 10) / 24),
+    policy_id: id,
+    mode,
+    action: redact ? "redact" : "deny",
+    reasons: [(reasons[id] ?? ["write action from an MCP client"])[i % 3] ?? "blocked by policy"],
+    user: people[i % people.length],
+    key: "",
+    workspace: spaces[i % spaces.length],
+    agent: i % 4 === 0 ? "IT helper" : "",
+    model: "agent-default",
+    point: id.includes("mcp") ? "connector" : "gateway",
+    target: id.includes("mcp") ? "servicenow.create_incident" : "",
+  };
+}).sort((a, b) => b.at.localeCompare(a.at));
+const policiesDemo = { ...policies, decisions };
+
+const copilotAnswer = (question) => ({
+  answer:
+    "Spend through Posterra rose 18% on Tuesday, almost all of it in the sales workspace. The Sales drafts agent moved from agent-fast to agent-default on Monday afternoon, so the same 3,100 calls ran on a frontier model at about 6 times the price. Nothing else changed: other workspaces were flat and no new keys were issued.\n\nTo bring it back down, the shadow test Sales drafts on Haiku already shows 88% quality at a fifth of the cost. Switching would save about $540 a month.\n\n(In demo mode, Ask Posterra shows this one worked example, whatever you ask.)",
+  steps: [
+    { tool: "usage_by_day", args: { days: 14 }, summary: "Daily spend for the last two weeks" },
+    { tool: "usage_by_workspace", args: { day: day(1) }, summary: "Spend by workspace on the day of the change" },
+    { tool: "audit_log", args: { area: "gateway", days: 3 }, summary: "Gateway changes in the last three days" },
+    { tool: "savings_tests", args: {}, summary: "Shadow tests that cover the agent" },
+  ],
+  incident: null,
+  alias: "agent-default",
+  trace_id: "",
+  question,
+});
+
+const homeless = (path) => {
+  if (path.startsWith("/api/policies/")) {
+    const p = policies.policies.find((x) => x.id === path.split("/")[3]);
+    return p ? { ...p, rego: (policies.templates.find((t) => t.name === p.name) ?? policies.templates[0])?.rego ?? "", draft_rego: "" } : null;
+  }
+  if (path.startsWith("/api/savings/tests/")) {
+    const t = savings.tests.find((x) => x.id === path.split("/")[4]);
+    return t ? { ...t, samples: [] } : null;
+  }
+  if (path.startsWith("/api/estate/apps/")) {
+    const id = path.split("/")[4];
+    const a = estate.apps.find((x) => x.id === id);
+    if (!a) return null;
+    if (path.endsWith("/steps")) return { onboard: false, steps: [] };
+    return { ...a, users: people.slice(0, 5).map((u, i) => ({ user: `${u}@acme.example`, events: 40 - i * 6, last_seen: iso(i) })), history: [] };
+  }
+  if (path.startsWith("/api/health/services/")) return { events: [] };
+  if (path.startsWith("/api/keys/") && path.endsWith("/activity")) return { events: [], calls: spend.slice(0, 10) };
+  return undefined;
+};
+
+export const DEMO_NAME = "Acme";
+
+// The response for a GET in demo mode, or undefined when the demo has none.
+export function demoGet(url: string) {
+  const u = new URL(url, "http://demo");
+  const p = u.pathname;
+  const days = Number(u.searchParams.get("days")) || 30;
+  switch (p) {
+    case "/api/usage":
+      return usageFor(Math.min(365, Math.max(1, days)));
+    case "/api/ledger":
+      return ledgerFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
+    case "/api/policies":
+      return policiesDemo;
+    case "/api/my-ai":
+      return myai;
+  }
+  const table = {
+    "/api/health": health, "/api/estate": estate, "/api/inventory": inventory, "/api/inventory/mine": [], "/api/savings": savings,
+    "/api/compliance": compliance, "/api/copilot": copilot, "/api/models": models, "/api/providers": providers, "/api/gateway": gateway,
+    "/api/gateway/spend": spend, "/api/studio/catalog": catalog, "/api/connections": connections, "/api/connectors": connectorTypes,
+    "/api/connector-calls": calls, "/api/identity/entra": { configured: true, alias: "entra", enabled: true, display_name: "Acme", redirect_uri: "" },
+    "/api/observability": observability, "/api/observability/alerts": alerts, "/api/users": users, "/api/audit": audit, "/api/keys": keys,
+    "/api/keys/teams": teams, "/api/keys/pricing": { local_price_per_mtok: 0.5, default: 0.5 }, "/api/discovery/overview": discovery,
+    "/api/discovery/facets": { users: people, keys: [], workspaces: spaces, models: ["agent-default"], agents: ["IT helper"] },
+    "/api/discovery/holds": [], "/api/discovery/exports": [], "/api/discovery/audit": [], "/api/usage/sources": usage.sources, "/api/workspaces": spaces,
+  };
+  if (p in table) return table[p];
+  const detail = homeless(p);
+  return detail === null ? undefined : detail;
+}
+
+// Ask Posterra answers one worked example in demo mode.
+export function demoPost(url: string, body: unknown) {
+  const p = new URL(url, "http://demo").pathname;
+  if (p === "/api/copilot/ask") return copilotAnswer((body as { question?: string })?.question ?? "");
+  return undefined;
+}

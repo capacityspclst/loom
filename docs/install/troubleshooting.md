@@ -59,7 +59,7 @@ Replace `loom-admin-password` with `loom-builder-password` or `langflow-superuse
 5. Cloud model: **Build → Models → Cloud providers** shows whether the key still works.
 
 **The console's pages are mostly empty.**
-That is normal on a new install: the charts fill as people use Posterra. To see everything populated, follow the [connections demo](../runbooks/demo-connections.md).
+That is normal on a new install: the charts fill as people use Posterra. To see every page populated, choose **Show demo data** in the account menu (it only changes what your browser shows), or follow the [connections demo](../runbooks/demo-connections.md) to create real records.
 
 **`helm test` fails only on the model call.**
 On an enterprise install with no local model, connect a cloud model first, then run `helm test` again.

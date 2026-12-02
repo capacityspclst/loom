@@ -13,6 +13,7 @@ import {
   type UserEntry,
 } from "../api";
 import type { PageId } from "../App";
+import { setDemo } from "../demo";
 import { Button, useLoad } from "../ui";
 
 const HIDE_KEY = "posterra.setup.hidden";
@@ -158,7 +159,11 @@ export function SetupChecklist({ go }: { go: (id: PageId) => void }) {
           <p className="muted small">
             {settled === steps.length
               ? "All set. Skipped steps stay here if you want to come back to them."
-              : `${settled} of ${steps.length} done. Each step ticks itself off when it's set up.`}
+              : `${settled} of ${steps.length} done. Each step ticks itself off when it's set up.`}{" "}
+            Want to look around first?{" "}
+            <button className="link-btn" onClick={() => setDemo(true)}>
+              Show demo data
+            </button>
           </p>
         </div>
         <button
