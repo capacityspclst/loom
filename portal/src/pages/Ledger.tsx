@@ -3,6 +3,14 @@
 import { useState } from "react";
 import { api, type Ledger as LedgerData, type LedgerMatch, type SeatPlan } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, tokens, useLoad, usd } from "../ui";
+import { BarChart, Donut, SERIES, money } from "../charts";
+
+const CATEGORY_SERIES = [
+  { key: "gateway", label: "Gateway", color: SERIES[0] },
+  { key: "gpu", label: "Local GPU", color: SERIES[2] },
+  { key: "outside", label: "Outside Posterra", color: SERIES[1] },
+  { key: "seats", label: "Seats", color: SERIES[3] },
+];
 
 const CATEGORY_LABEL = {
   gateway: "Gateway",
@@ -113,6 +121,34 @@ export default function Ledger() {
             <div className="kpi-value num" style={{ fontSize: "1.25rem" }}>
               {perM(d.unit_costs.local_per_million_tokens)}
             </div>
+          </Card>
+        </div>
+      )}
+
+      {d && d.totals.total_usd > 0 && (
+        <div className="dash dash-2-1">
+          <Card title="Cost by cost centre" actions={<span className="muted small">{monthName(d.month)}</span>}>
+            <BarChart
+              label="AI cost by cost centre and kind"
+              data={d.by_cost_centre.map((c) => ({ name: c.name, gateway: c.gateway, gpu: c.gpu, outside: c.outside, seats: c.seats }))}
+              x="name"
+              series={CATEGORY_SERIES}
+              format={money}
+              height={220}
+            />
+          </Card>
+          <Card title="Where the money goes">
+            <Donut
+              label="AI cost by kind"
+              format={money}
+              centerLabel="this month"
+              items={[
+                { label: "Gateway", value: d.totals.gateway_usd, color: SERIES[0] },
+                { label: "Local GPU", value: d.totals.gpu_usd, color: SERIES[2] },
+                { label: "Outside Posterra", value: d.totals.outside_usd, color: SERIES[1] },
+                { label: "Seats", value: d.totals.seats_usd, color: SERIES[3] },
+              ]}
+            />
           </Card>
         </div>
       )}
@@ -236,7 +272,10 @@ export default function Ledger() {
           }
         >
           {d.rules.length === 0 ? (
-            <Empty>Rules charge use to cost centres by workspace, person, key, agent, outside key or app, usage source or seat plan. The first rule that matches wins.</Empty>
+            <Empty>
+              Rules charge use to cost centres by workspace, person, key, agent, outside key or app, usage source or seat plan. The first rule that matches
+              wins.
+            </Empty>
           ) : (
             <div className="table-wrap">
               <table>
@@ -311,7 +350,9 @@ export default function Ledger() {
                           <td>
                             <strong>{p.name}</strong>
                             <div className="muted small">
-                              {[p.vendor, `${usd(p.price_per_seat_usd)} a seat`, s ? centreName(s.cost_centre) : "not running this month"].filter(Boolean).join(" · ")}
+                              {[p.vendor, `${usd(p.price_per_seat_usd)} a seat`, s ? centreName(s.cost_centre) : "not running this month"]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </div>
                           </td>
                           <td className="num">{p.seats}</td>
@@ -360,7 +401,9 @@ export default function Ledger() {
                           </td>
                           <td className="num">{s.monthly_usd ? usd(s.monthly_usd) : <span className="muted">not set</span>}</td>
                           <td className="num">{g ? tokens(g.tokens) : "–"}</td>
-                          <td className="num">{g ? g.usd_per_million_tokens == null ? <Badge tone="warn">idle</Badge> : usd(g.usd_per_million_tokens) : "–"}</td>
+                          <td className="num">
+                            {g ? g.usd_per_million_tokens == null ? <Badge tone="warn">idle</Badge> : usd(g.usd_per_million_tokens) : "–"}
+                          </td>
                           <td className="actions-cell">
                             <Button variant="ghost" onClick={() => setDialog({ kind: "gpu", server: s })}>
                               Set cost
@@ -702,7 +745,10 @@ function GpuDialog({ server, onClose, onDone }: DialogProps & { server: LedgerDa
   return (
     <Modal title={`What ${server.name} costs`} onClose={onClose} footer={<Footer onClose={onClose} busy={busy} onSave={save} />}>
       <Alert>{error}</Alert>
-      <Field label="A month (USD)" hint="Hardware spread over its life, plus power, hosting and support. For example a $60,000 server over 36 months is about $1,670.">
+      <Field
+        label="A month (USD)"
+        hint="Hardware spread over its life, plus power, hosting and support. For example a $60,000 server over 36 months is about $1,670."
+      >
         <input type="number" min={0} step="1" value={cost} onChange={(e) => setCost(e.target.value)} />
       </Field>
       <Field label="How it's worked out">

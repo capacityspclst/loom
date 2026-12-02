@@ -1,6 +1,87 @@
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { api, type AuditEntry } from "../api";
 import { Alert, Badge, Button, Card, Empty, PageHeader, useLoad, when } from "../ui";
+import { BarChart, BarList, Donut, OTHER, SERIES, STATUS, top } from "../charts";
+
+const AREA_LABEL: Record<string, string> = Object.fromEntries(AREAS_LIST());
+function AREAS_LIST(): [string, string][] {
+  return [
+    ["models", "Models"],
+    ["gateway", "Gateway"],
+    ["agents", "Agents"],
+    ["users", "Users"],
+    ["workspaces", "Workspaces"],
+    ["studio", "Studio"],
+    ["discovery", "Legal discovery"],
+    ["policy", "Policies"],
+    ["inventory", "Agents"],
+    ["key", "Keys"],
+    ["keys", "Keys"],
+    ["connections", "Connections"],
+    ["estate", "AI estate"],
+    ["ledger", "AI ledger"],
+    ["compliance", "Compliance"],
+  ];
+}
+
+function Overview({ rows }: { rows: AuditEntry[] }) {
+  const days = useMemo(() => {
+    const out = new Map<string, { day: string; ok: number; failed: number }>();
+    const today = new Date();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i).toLocaleDateString("en-CA");
+      out.set(d, { day: d, ok: 0, failed: 0 });
+    }
+    for (const r of rows) {
+      const k = new Date(r.at).toLocaleDateString("en-CA");
+      const v = out.get(k);
+      if (v) v[r.outcome === "ok" ? "ok" : "failed"]++;
+    }
+    return [...out.values()];
+  }, [rows]);
+  const areas = top(
+    rows,
+    (r) => AREA_LABEL[r.action.split(".")[0]] ?? r.action.split(".")[0],
+    () => 1,
+    5,
+  );
+  const people = top(
+    rows,
+    (r) => r.actor,
+    () => 1,
+    5,
+  );
+  const shortDay = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return (
+    <div className="dash dash-2-1" style={{ marginBottom: 16 }}>
+      <Card title="Changes per day" actions={<span className="muted small">last 14 days, from the rows below</span>}>
+        <BarChart
+          label="Changes per day, done and failed"
+          data={days}
+          x="day"
+          xLabel={shortDay}
+          height={190}
+          series={[
+            { key: "ok", label: "Done", color: SERIES[0] },
+            { key: "failed", label: "Failed", color: STATUS.bad },
+          ]}
+        />
+      </Card>
+      <Card title="Where and who">
+        <div className="stack" style={{ gap: 16 }}>
+          <Donut
+            label="Changes by area"
+            size={116}
+            format={(n) => String(n)}
+            centerLabel="changes"
+            items={areas.map((a, i) => ({ ...a, color: a.label === "Other" ? OTHER : SERIES[i] }))}
+          />
+          <BarList label="Most active people" format={(n) => String(n)} items={people.map((p) => ({ ...p, key: p.label }))} />
+        </div>
+      </Card>
+    </div>
+  );
+}
 
 const AREAS: [string, string][] = [
   ["", "Everything"],
@@ -55,7 +136,7 @@ function describe(e: AuditEntry): string {
     "discovery.export.verify": "checked a discovery export",
     "discovery.integrity": "checked prompt record integrity",
   };
-  return `${e.actor} ${verbs[e.action] ?? e.action} ${e.target}`.trim();
+  return `${e.actor} ${verbs[e.action] ?? e.action.replace(/[._]/g, " ")} ${e.target}`.trim();
 }
 
 export default function Activity() {
@@ -64,8 +145,13 @@ export default function Activity() {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <>
-      <PageHeader title="Activity" lead="Every change made through Posterra: who did it, when, and whether it worked." actions={<Button onClick={reload}>Refresh</Button>} />
+      <PageHeader
+        title="Activity"
+        lead="Every change made through Posterra: who did it, when, and whether it worked."
+        actions={<Button onClick={reload}>Refresh</Button>}
+      />
       <Alert>{error}</Alert>
+      {data && data.length > 0 && <Overview rows={data} />}
       <div className="tabs">
         {AREAS.map(([id, label]) => (
           <button key={id} className={`tab ${area === id ? "active" : ""}`} onClick={() => setArea(id)}>

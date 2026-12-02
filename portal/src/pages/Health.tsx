@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type HealthData, type ServiceAction, type ServiceEntry, type ServiceEvent, type ServiceStatus } from "../api";
 import { Alert, Badge, bytes, Button, Card, Copy, Empty, Field, Meter, Modal, PageHeader, useLoad, when } from "../ui";
+import { BarList, Donut, Stat, STATUS as COLOR, pct } from "../charts";
 
 const STATUS: Record<ServiceStatus, { label: string; tone: "ok" | "warn" | "bad" | "info" | "muted" }> = {
   healthy: { label: "Healthy", tone: "ok" },
@@ -25,6 +26,7 @@ export default function Health() {
   const [restarting, setRestarting] = useState<ServiceEntry | null>(null);
   const [details, setDetails] = useState<ServiceEntry | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [view, setView] = useState<"tiles" | "table">("tiles");
 
   const services = data?.services ?? [];
   const count = (s: ServiceStatus) => services.filter((x) => x.status === s).length;
@@ -48,27 +50,105 @@ export default function Health() {
       />
       <Alert>{error}</Alert>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
-      {data && attention.length > 0 && (
-        <Alert tone="bad">Needs attention: {attention.map((s) => s.name).join(", ")}.</Alert>
-      )}
+      {data && attention.length > 0 && <Alert tone="bad">Needs attention: {attention.map((s) => s.name).join(", ")}.</Alert>}
       {data && attention.length === 0 && count("restarting") === 0 && services.length > 0 && <Alert tone="ok">Everything is running.</Alert>}
 
       {data && services.length > 0 && (
-        <div className="row" style={{ gap: 8, marginBottom: 16 }}>
-          {(Object.keys(STATUS) as ServiceStatus[]).map((s) =>
-            count(s) > 0 ? (
-              <Badge key={s} tone={STATUS[s].tone}>
-                {count(s)} {STATUS[s].label.toLowerCase()}
-              </Badge>
-            ) : null,
+        <div className="stats" style={{ marginBottom: 16 }}>
+          <Stat
+            label="Services healthy"
+            value={`${count("healthy")} of ${services.length}`}
+            tone={attention.length ? "warn" : "ok"}
+            sub={attention.length ? `${attention.length} need${attention.length === 1 ? "s" : ""} attention` : "All running"}
+          />
+          <Stat
+            label="Restarts since start"
+            value={services.reduce((a, x) => a + (x.restarts || 0), 0)}
+            sub="across every pod"
+            tone={services.some((x) => x.restarts > 2) ? "warn" : undefined}
+          />
+          <Stat
+            label="Slowest response"
+            value={(() => {
+              const l = services.map((x) => x.probe?.latency_ms ?? 0);
+              return l.length ? `${Math.max(...l)} ms` : "–";
+            })()}
+            sub={(() => {
+              const s = [...services].sort((a, b) => (b.probe?.latency_ms ?? 0) - (a.probe?.latency_ms ?? 0))[0];
+              return s?.probe?.latency_ms != null ? s.name : undefined;
+            })()}
+          />
+          {data.nodes[0] && (
+            <Stat
+              label={`Memory on ${data.nodes[0].name}`}
+              value={data.nodes[0].memory_used_bytes != null ? pct(data.nodes[0].memory_used_bytes / data.nodes[0].memory_bytes) : "–"}
+              sub={`${bytes(data.nodes[0].memory_used_bytes)} of ${bytes(data.nodes[0].memory_bytes)}`}
+              tone={data.nodes[0].memory_used_bytes != null && data.nodes[0].memory_used_bytes / data.nodes[0].memory_bytes > 0.9 ? "bad" : undefined}
+            />
           )}
         </div>
       )}
 
-      <Card title="Services" className="flush">
+      <Card
+        title="Services"
+        className={view === "table" ? "flush" : ""}
+        actions={
+          <div className="tabs" style={{ margin: 0, border: 0 }} role="tablist" aria-label="Show services as">
+            <button className={`tab ${view === "tiles" ? "active" : ""}`} role="tab" aria-selected={view === "tiles"} onClick={() => setView("tiles")}>
+              Tiles
+            </button>
+            <button className={`tab ${view === "table" ? "active" : ""}`} role="tab" aria-selected={view === "table"} onClick={() => setView("table")}>
+              Table
+            </button>
+          </div>
+        }
+      >
         {!data && loading && <Empty>Checking services…</Empty>}
         {data && services.length === 0 && <Empty>No services found.</Empty>}
-        {data && services.length > 0 && (
+        {data && services.length > 0 && view === "tiles" && (
+          <div className="tiles">
+            {services.map((s) => {
+              const tone = STATUS[s.status].tone;
+              return (
+                <button
+                  key={s.id}
+                  className={`tile ${tone === "bad" ? "tile-bad" : tone === "warn" ? "tile-warn" : ""}`}
+                  onClick={() => (s.kind !== "External" ? setDetails(s) : undefined)}
+                  title={s.impact}
+                >
+                  <div className="tile-top">
+                    <span>{s.name}</span>
+                    <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                      <span className="small muted" style={{ fontWeight: 400 }}>
+                        {STATUS[s.status].label}
+                      </span>
+                      <span className="dot" style={{ background: COLOR[tone] }} aria-hidden="true" />
+                    </span>
+                  </div>
+                  <div className="muted small">{s.reason || s.role}</div>
+                  <div className="row" style={{ gap: 8, flexWrap: "nowrap" }} title="Memory, against the largest service">
+                    <div className="bar-list-track" style={{ flex: 1, height: 6 }}>
+                      <div
+                        className="bar-list-fill"
+                        style={{
+                          width: `${Math.max(2, (100 * (s.memory_bytes ?? 0)) / Math.max(1, ...services.map((x) => x.memory_bytes ?? 0)))}%`,
+                          background: "var(--chart-1)",
+                        }}
+                      />
+                    </div>
+                    <span className="small muted num">{s.memory_bytes ? bytes(s.memory_bytes) : "n/a"}</span>
+                  </div>
+                  <div className="row spread small muted">
+                    <span>{s.desired != null ? `${s.ready}/${s.desired} ready` : "external"}</span>
+                    <span>{s.probe?.latency_ms != null ? `${s.probe.latency_ms} ms` : ""}</span>
+                    <span>{s.restarts ? `${s.restarts} restarts` : ""}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {data && services.length > 0 && view === "table" && (
           <div className="table-wrap">
             <table>
               <thead>
@@ -90,9 +170,15 @@ export default function Health() {
                     <td>
                       <strong>{s.name}</strong>
                       {s.role && <div className="muted small">{s.role}</div>}
-                      {s.reason && <div className="small" style={{ color: "hsl(var(--destructive))" }}>{s.reason}</div>}
+                      {s.reason && (
+                        <div className="small" style={{ color: "hsl(var(--destructive))" }}>
+                          {s.reason}
+                        </div>
+                      )}
                       {!s.reason && s.probe && s.probe.status !== "up" && s.probe.detail && (
-                        <div className="small" style={{ color: "hsl(var(--destructive))" }}>Not answering: {s.probe.detail}</div>
+                        <div className="small" style={{ color: "hsl(var(--destructive))" }}>
+                          Not answering: {s.probe.detail}
+                        </div>
                       )}
                     </td>
                     <td>
@@ -128,6 +214,31 @@ export default function Health() {
         )}
       </Card>
 
+      {data && services.length > 0 && (
+        <div className="grid grid-2" style={{ marginTop: 16 }}>
+          <Card title="Status">
+            <Donut
+              label="Services by status"
+              format={(n) => String(n)}
+              center={`${count("healthy")}/${services.length}`}
+              centerLabel="healthy"
+              items={(Object.keys(STATUS) as ServiceStatus[]).map((k) => ({ label: STATUS[k].label, value: count(k), color: COLOR[STATUS[k].tone] }))}
+            />
+          </Card>
+          <Card title="Memory by service">
+            <BarList
+              label="Memory used by each service"
+              format={(n) => bytes(n)}
+              items={[...services]
+                .filter((x) => x.memory_bytes)
+                .sort((a, b) => (b.memory_bytes ?? 0) - (a.memory_bytes ?? 0))
+                .slice(0, 6)
+                .map((x) => ({ key: x.id, label: x.name, value: x.memory_bytes ?? 0 }))}
+            />
+          </Card>
+        </div>
+      )}
+
       <div className="grid grid-2" style={{ marginTop: 16 }}>
         <Card title="Machine">
           {data && !data.kubernetes.available && <Empty>Running outside Kubernetes, so machine details aren't available.</Empty>}
@@ -147,7 +258,11 @@ export default function Health() {
               </div>
               <div>
                 <div className="small muted">CPU</div>
-                <Meter value={n.cpu_used_cores} max={n.cpu_cores} label={n.cpu_used_cores != null ? `${n.cpu_used_cores} of ${n.cpu_cores} cores` : undefined} />
+                <Meter
+                  value={n.cpu_used_cores}
+                  max={n.cpu_cores}
+                  label={n.cpu_used_cores != null ? `${n.cpu_used_cores} of ${n.cpu_cores} cores` : undefined}
+                />
               </div>
             </div>
           ))}
@@ -249,7 +364,14 @@ function RestartService({ service, onClose, onDone }: { service: ServiceEntry; o
         </p>
         {service.impact && <Alert tone="info">{service.impact}</Alert>}
         <Field label="Reason" hint="Recorded in the audit log with your name.">
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} placeholder="For example: stuck after the network blip" autoFocus />
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={2}
+            maxLength={300}
+            placeholder="For example: stuck after the network blip"
+            autoFocus
+          />
         </Field>
         <Alert>{error}</Alert>
       </div>
@@ -258,9 +380,7 @@ function RestartService({ service, onClose, onDone }: { service: ServiceEntry; o
 }
 
 function ServiceDetails({ service, onClose }: { service: ServiceEntry; onClose: () => void }) {
-  const { data, error, loading } = useLoad(() =>
-    api.get<{ events: ServiceEvent[] }>(`/api/health/services/${encodeURIComponent(service.id)}/events`),
-  );
+  const { data, error, loading } = useLoad(() => api.get<{ events: ServiceEvent[] }>(`/api/health/services/${encodeURIComponent(service.id)}/events`));
   return (
     <Modal title={service.name} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       <div className="stack" style={{ gap: 14 }}>

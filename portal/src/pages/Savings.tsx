@@ -4,6 +4,7 @@
 import { Fragment, useState } from "react";
 import { api, type SavingsOverview, type ShadowResults, type ShadowSampleRow, type ShadowTest } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, usd, when } from "../ui";
+import { BarList, SegmentBar, SERIES, STATUS, money } from "../charts";
 
 const REC: Record<ShadowResults["recommendation"], { tone: "ok" | "warn" | "bad" | "info" | "muted"; label: string }> = {
   waiting: { tone: "muted", label: "Waiting for calls" },
@@ -71,6 +72,60 @@ export default function Savings() {
           </Card>
         </div>
       )}
+      {d && d.tests.length > 0 && (
+        <div className="dash dash-1-1">
+          <Card title="Projected saving per month">
+            <BarList
+              label="Projected monthly saving for each shadow test"
+              format={money}
+              color={SERIES[2]}
+              items={d.tests.map((t) => ({
+                key: t.id,
+                label: t.name,
+                sub: `${t.source_alias} → ${t.candidate_alias}`,
+                value: t.results.projected_monthly_saving,
+              }))}
+            />
+          </Card>
+          <Card title="How the candidate answers compared">
+            <div className="stack" style={{ gap: 16 }}>
+              {d.tests.map((t) => (
+                <div key={t.id}>
+                  <div className="row spread small" style={{ marginBottom: 6 }}>
+                    <strong>{t.name}</strong>
+                    <span className="muted">
+                      quality {t.results.quality == null ? "n/a" : pct(t.results.quality)} · bar {pct(t.quality_bar)}
+                    </span>
+                  </div>
+                  <SegmentBar
+                    thin
+                    label={`${t.name}: judge verdicts`}
+                    parts={[
+                      { label: "As good or better", value: t.results.verdicts.better_or_same, color: STATUS.ok },
+                      { label: "Acceptable", value: t.results.verdicts.acceptable, color: STATUS.warn },
+                      { label: "Worse", value: t.results.verdicts.worse, color: STATUS.bad },
+                    ]}
+                  />
+                </div>
+              ))}
+              <div className="legend" style={{ marginTop: 4 }}>
+                <li>
+                  <span className="swatch" style={{ background: STATUS.ok }} />
+                  As good or better
+                </li>
+                <li>
+                  <span className="swatch" style={{ background: STATUS.warn }} />
+                  Acceptable
+                </li>
+                <li>
+                  <span className="swatch" style={{ background: STATUS.bad }} />
+                  Worse
+                </li>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
       {d && (
         <Card className="flush" title="Shadow tests">
           {d.tests.length === 0 ? (
@@ -109,7 +164,11 @@ export default function Savings() {
                       </td>
                       <td className="num">{t.applied_at ? <span className="small">Switched</span> : usd(t.results.projected_monthly_saving)}</td>
                       <td>
-                        {t.applied_at ? <Badge tone="ok">Switched</Badge> : <Badge tone={REC[t.results.recommendation].tone}>{REC[t.results.recommendation].label}</Badge>}
+                        {t.applied_at ? (
+                          <Badge tone="ok">Switched</Badge>
+                        ) : (
+                          <Badge tone={REC[t.results.recommendation].tone}>{REC[t.results.recommendation].label}</Badge>
+                        )}
                         {t.status === "paused" && <div className="muted small">Paused</div>}
                       </td>
                       <td className="actions-cell">
@@ -272,7 +331,9 @@ function TestDetail({ id, onBack }: { id: string; onBack: () => void }) {
             <Card className="kpi">
               <div className="kpi-label">{t.applied_at ? "Saved since switching" : "Saving per month"}</div>
               <div className="kpi-value num">{usd(t.applied_at ? r.estimated_saved_since_applied : r.projected_monthly_saving)}</div>
-              <div className="muted small">{t.applied_at ? `${r.calls_since_applied} calls since ${when(t.applied_at)}` : `At ${r.monthly_calls} calls in the last 30 days`}</div>
+              <div className="muted small">
+                {t.applied_at ? `${r.calls_since_applied} calls since ${when(t.applied_at)}` : `At ${r.monthly_calls} calls in the last 30 days`}
+              </div>
             </Card>
             <Card className="kpi">
               <div className="kpi-label">Median latency</div>
@@ -305,7 +366,11 @@ function TestDetail({ id, onBack }: { id: string; onBack: () => void }) {
                   </Button>
                 )}
                 {!t.applied_at && (
-                  <Button variant="ghost" disabled={busy !== ""} onClick={() => act("delete", () => api.del(`/api/savings/tests/${id}`), "Deleted.").then(onBack)}>
+                  <Button
+                    variant="ghost"
+                    disabled={busy !== ""}
+                    onClick={() => act("delete", () => api.del(`/api/savings/tests/${id}`), "Deleted.").then(onBack)}
+                  >
                     Delete
                   </Button>
                 )}
@@ -315,10 +380,14 @@ function TestDetail({ id, onBack }: { id: string; onBack: () => void }) {
             {t.applied_at ? (
               <>
                 <p className="small">
-                  Switched {when(t.applied_at)} by {t.applied_by}. {t.source_alias} now uses {t.candidate_alias}&apos;s models, and falls back to its old models ({t.source_alias}
+                  Switched {when(t.applied_at)} by {t.applied_by}. {t.source_alias} now uses {t.candidate_alias}&apos;s models, and falls back to its old models
+                  ({t.source_alias}
                   -previous) if they fail.
                 </p>
-                <Button disabled={busy !== ""} onClick={() => act("undo", () => api.post(`/api/savings/tests/${id}/undo`), `${t.source_alias} is back on its old models.`)}>
+                <Button
+                  disabled={busy !== ""}
+                  onClick={() => act("undo", () => api.post(`/api/savings/tests/${id}/undo`), `${t.source_alias} is back on its old models.`)}
+                >
                   Undo the switch
                 </Button>
               </>
@@ -345,7 +414,9 @@ function TestDetail({ id, onBack }: { id: string; onBack: () => void }) {
                 <Button
                   variant="primary"
                   disabled={busy !== "" || (r.recommendation !== "switch" && !anyway)}
-                  onClick={() => act("apply", () => api.post(`/api/savings/tests/${id}/apply`, { anyway }), `${t.source_alias} now uses ${t.candidate_alias}'s models.`)}
+                  onClick={() =>
+                    act("apply", () => api.post(`/api/savings/tests/${id}/apply`, { anyway }), `${t.source_alias} now uses ${t.candidate_alias}'s models.`)
+                  }
                 >
                   Switch {t.source_alias} to {t.candidate_alias}
                 </Button>

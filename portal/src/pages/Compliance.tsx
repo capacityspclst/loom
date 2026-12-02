@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { api, type ComplianceControl, type ComplianceOverview, type ControlStatus, type CompliancePack, type PackCheck } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, when } from "../ui";
+import { Donut, Legend, STATUS as COLOR, inkOn } from "../charts";
 
 const STATUS: Record<ControlStatus, { tone: "ok" | "warn" | "bad" | "info" | "muted"; label: string }> = {
   met: { tone: "ok", label: "Met" },
@@ -27,6 +28,15 @@ const EVIDENCE: Record<string, string> = {
 };
 const PERIODS = [30, 90, 180, 365];
 
+// A label that fits a heatmap cell: "Article 12" -> "12", "GOVERN 1.1" -> "GV 1.1".
+function shortRef(ref: string): string {
+  const abbr: Record<string, string> = { GOVERN: "GV", MAP: "MP", MEASURE: "MS", MANAGE: "MG" };
+  return ref
+    .replace(/^(Article|Art\.|Annex A\.?)\s*/i, "")
+    .replace(/^(GOVERN|MAP|MEASURE|MANAGE)\b/, (m) => abbr[m])
+    .slice(0, 7);
+}
+
 function Summary({ summary }: { summary: Record<ControlStatus, number> }) {
   return (
     <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
@@ -46,6 +56,7 @@ export default function Compliance() {
   const [making, setMaking] = useState(false);
   const [editing, setEditing] = useState<ComplianceControl | null>(null);
   const [checking, setChecking] = useState(false);
+  const [filter, setFilter] = useState<"all" | ControlStatus>("all");
   const d = data.data;
   const fw = d?.frameworks.find((f) => f.id === fwId) ?? d?.frameworks[0];
 
@@ -73,20 +84,125 @@ export default function Compliance() {
       <Alert>{data.error}</Alert>
       {d && (
         <div className="grid grid-3">
-          {d.frameworks.map((f) => (
-            <button key={f.id} className={`card kpi card-button ${f.id === fw?.id ? "selected" : ""}`} onClick={() => setFwId(f.id)} aria-pressed={f.id === fw?.id}>
-              <div className="kpi-label">{f.short}</div>
-              <div className="kpi-value num">
-                {f.summary.met + f.summary.attested}
-                <span className="muted small"> of {f.controls.length} controls covered</span>
+          {d.frameworks.map((f) => {
+            const met = f.summary.met + f.summary.attested;
+            return (
+              <button
+                key={f.id}
+                className={`card card-button stat ${f.id === fw?.id ? "selected" : ""}`}
+                onClick={() => setFwId(f.id)}
+                aria-pressed={f.id === fw?.id}
+              >
+                <div className="stat-label">{f.name}</div>
+                <Donut
+                  label={`${f.short} controls`}
+                  format={(n) => String(n)}
+                  size={112}
+                  center={`${met}/${f.controls.length}`}
+                  centerLabel="covered"
+                  items={ORDER.filter((k) => k !== "attested").map((k) => ({
+                    label: STATUS[k].label,
+                    value: k === "met" ? met : f.summary[k],
+                    color: COLOR[STATUS[k].tone],
+                  }))}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {d && (
+        <div className="dash dash-2-1">
+          <Card
+            title="Every control at a glance"
+            actions={<Legend items={ORDER.filter((k) => k !== "attested").map((k) => ({ label: STATUS[k].label, color: COLOR[STATUS[k].tone] }))} />}
+          >
+            <div style={{ overflowX: "auto" }}>
+              <div
+                className="heat"
+                style={{ gridTemplateColumns: `110px repeat(${Math.max(...d.frameworks.map((f) => f.controls.length))}, minmax(28px, 1fr))`, minWidth: 420 }}
+              >
+                {d.frameworks.map((f) => (
+                  <div key={f.id} style={{ display: "contents" }}>
+                    <span className="small" style={{ fontWeight: 600 }}>
+                      {f.short}
+                    </span>
+                    {f.controls.map((c) => (
+                      <button
+                        key={c.id}
+                        className={`heat-cell ${c.status === "manual" ? "manual" : ""}`}
+                        style={c.status === "manual" ? undefined : { background: COLOR[STATUS[c.status].tone], color: inkOn(COLOR[STATUS[c.status].tone]) }}
+                        title={`${f.short} ${c.ref}: ${c.title} (${STATUS[c.status].label})`}
+                        aria-label={`${f.short} ${c.ref}, ${c.title}: ${STATUS[c.status].label}`}
+                        onClick={() => {
+                          setFwId(f.id);
+                          setFilter("all");
+                          window.setTimeout(() => document.getElementById(`control-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+                        }}
+                      >
+                        {shortRef(c.ref)}
+                      </button>
+                    ))}
+                    {Array.from({ length: Math.max(...d.frameworks.map((x) => x.controls.length)) - f.controls.length }).map((_, i) => (
+                      <span key={`pad${i}`} />
+                    ))}
+                  </div>
+                ))}
               </div>
-              <Summary summary={f.summary} />
-            </button>
-          ))}
+            </div>
+          </Card>
+          <Card title="Gaps to close first">
+            {(() => {
+              const gaps = d.frameworks
+                .flatMap((f) => f.controls.filter((c) => c.status === "gap" || c.status === "partial").map((c) => ({ f, c })))
+                .sort((a, b) => (a.c.status === "gap" ? 0 : 1) - (b.c.status === "gap" ? 0 : 1))
+                .slice(0, 4);
+              return gaps.length ? (
+                <ul className="attn-list">
+                  {gaps.map(({ f, c }) => (
+                    <li key={`${f.id}-${c.id}`}>
+                      <Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge>
+                      <button
+                        className="grow bar-list-btn"
+                        onClick={() => {
+                          setFwId(f.id);
+                          setFilter("all");
+                          window.setTimeout(() => document.getElementById(`control-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+                        }}
+                      >
+                        <div style={{ fontWeight: 600 }}>{c.title}</div>
+                        <div className="muted small lead clamped" style={{ margin: 0 }}>
+                          {f.short} {c.ref}
+                          {c.findings[0] ? ` · ${c.findings[0]}` : ""}
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <Empty>No gaps. Every control is met or has a note.</Empty>
+              );
+            })()}
+          </Card>
         </div>
       )}
       {fw && (
-        <Card className="flush" title={fw.name}>
+        <Card
+          className="flush"
+          title={fw.name}
+          actions={
+            <div className="tabs" style={{ margin: 0, border: 0 }} role="tablist" aria-label="Show controls">
+              {(["all", "gap", "partial", "met", "manual"] as const).map((k) => {
+                const n = k === "all" ? fw.controls.length : fw.controls.filter((c) => c.status === k || (k === "met" && c.status === "attested")).length;
+                return (
+                  <button key={k} className={`tab ${filter === k ? "active" : ""}`} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>
+                    {k === "all" ? "All" : STATUS[k].label} {n}
+                  </button>
+                );
+              })}
+            </div>
+          }
+        >
           <p className="muted small" style={{ padding: "0 16px" }}>
             {fw.scope}
           </p>
@@ -101,36 +217,38 @@ export default function Compliance() {
                 </tr>
               </thead>
               <tbody>
-                {fw.controls.map((c) => (
-                  <tr key={c.id}>
-                    <td className="num">{c.ref}</td>
-                    <td>
-                      <strong>{c.title}</strong>
-                      <div className="muted small">{c.asks}</div>
-                      {c.findings.length > 0 && (
-                        <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-                          {c.findings.map((x, i) => (
-                            <li key={i}>{x}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {c.note && (
-                        <div className="small note-box">
-                          <strong>Note</strong> from {c.note.by}, {when(c.note.at)}: {c.note.text}
-                        </div>
-                      )}
-                      {c.evidence.length > 0 && <div className="muted small">Evidence: {c.evidence.map((e) => EVIDENCE[e] ?? e).join(", ")}</div>}
-                    </td>
-                    <td>
-                      <Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge>
-                    </td>
-                    <td>
-                      <Button variant="ghost" onClick={() => setEditing(c)}>
-                        {c.note ? "Edit note" : "Add note"}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                {fw.controls
+                  .filter((c) => filter === "all" || c.status === filter || (filter === "met" && c.status === "attested"))
+                  .map((c) => (
+                    <tr key={c.id} id={`control-${c.id}`}>
+                      <td className="num">{c.ref}</td>
+                      <td>
+                        <strong>{c.title}</strong>
+                        <div className="muted small">{c.asks}</div>
+                        {c.findings.length > 0 && (
+                          <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                            {c.findings.map((x, i) => (
+                              <li key={i}>{x}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {c.note && (
+                          <div className="small note-box">
+                            <strong>Note</strong> from {c.note.by}, {when(c.note.at)}: {c.note.text}
+                          </div>
+                        )}
+                        {c.evidence.length > 0 && <div className="muted small">Evidence: {c.evidence.map((e) => EVIDENCE[e] ?? e).join(", ")}</div>}
+                      </td>
+                      <td>
+                        <Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge>
+                      </td>
+                      <td>
+                        <Button variant="ghost" onClick={() => setEditing(c)}>
+                          {c.note ? "Edit note" : "Add note"}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
@@ -167,7 +285,9 @@ function Packs({ packs, onChange }: { packs: CompliancePack[]; onChange: () => v
     <Card className="flush" title="Evidence packs">
       <Alert>{error}</Alert>
       {packs.length === 0 ? (
-        <Empty>No packs yet. A pack freezes every control and the evidence behind it for a period, checks the prompt record's hash chain, and signs the result.</Empty>
+        <Empty>
+          No packs yet. A pack freezes every control and the evidence behind it for a period, checks the prompt record's hash chain, and signs the result.
+        </Empty>
       ) : (
         <div className="table-wrap">
           <table>
@@ -282,8 +402,8 @@ function MakePack({
           </select>
         </Field>
         <p className="full muted small">
-          Posterra rates every control on the period's records, verifies the whole prompt record hash chain, then hashes and signs the pack with this installation's key. The pack holds
-          counts and names, never prompt or response text. Download it as a printable report or as JSON to verify later.
+          Posterra rates every control on the period's records, verifies the whole prompt record hash chain, then hashes and signs the pack with this
+          installation's key. The pack holds counts and names, never prompt or response text. Download it as a printable report or as JSON to verify later.
         </p>
       </div>
     </Modal>

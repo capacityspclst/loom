@@ -113,6 +113,9 @@ Most organisations already use AI in dozens of places: sanctioned chatbots, shad
 
 <table>
   <tr>
+    <td colspan="2" valign="top"><img src="docs/images/home.png" alt="Home: AI spend, compliance coverage, agents needing attention and platform health on one screen"><br><sub><b>Home.</b> Are we safe, what does AI cost, and is everything running? One screen, with every number linked to its page.</sub></td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><img src="docs/images/savings.png" alt="Savings: shadow tests of cheaper models on real calls"><br><sub><b>Savings.</b> Shadow-test a cheaper or local model on real calls before switching.</sub></td>
     <td width="50%" valign="top"><img src="docs/images/ask-posterra.png" alt="Ask Posterra: the copilot explains a spend spike and drafts an incident"><br><sub><b>Ask Posterra.</b> Why did spend change? The copilot shows what it looked at and drafts the incident.</sub></td>
   </tr>
