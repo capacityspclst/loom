@@ -113,7 +113,7 @@ def focus_rows(ledger: dict[str, Any]) -> list[dict[str, Any]]:
                 "BillingCurrency": "USD",
                 "BillingPeriodEnd": end,
                 "BillingPeriodStart": start,
-                "ChargeCategory": "Purchase" if cat == "seats" else "Usage",
+                "ChargeCategory": "Purchase" if cat in ("seats", "expenses") else "Usage",
                 "ChargeClass": "",
                 "ChargeDescription": line.get("description")
                 or (
@@ -121,7 +121,11 @@ def focus_rows(ledger: dict[str, Any]) -> list[dict[str, Any]]:
                     if cat == "seats"
                     else f"{line['service']}: {line.get('model') or 'model use'}"
                 ),
-                "ChargeFrequency": "Recurring" if cat == "seats" else "Usage-Based",
+                "ChargeFrequency": "Recurring"
+                if cat == "seats"
+                else "One-Time"
+                if cat == "expenses"
+                else "Usage-Based",
                 "ChargePeriodEnd": end,
                 "ChargePeriodStart": start,
                 "CommitmentDiscountCategory": "",
@@ -138,14 +142,14 @@ def focus_rows(ledger: dict[str, Any]) -> list[dict[str, Any]]:
                 "ListUnitPrice": "",
                 "PricingCategory": "Standard",
                 "PricingQuantity": line["quantity"],
-                "PricingUnit": "Tokens" if tokens else "Seats",
+                "PricingUnit": "Tokens" if tokens else "Charges" if cat == "expenses" else "Seats",
                 "ProviderName": provider,
                 "PublisherName": provider,
                 "RegionId": "",
                 "RegionName": "",
                 "ResourceId": line.get("seat_plan_id") or line.get("model") or line.get("gpu_server") or "",
-                "ResourceName": line["service"] if cat == "seats" else (line.get("model") or ""),
-                "ResourceType": "Seat plan" if cat == "seats" else "Model",
+                "ResourceName": line["service"] if cat == "seats" else (line.get("app") or line.get("model") or ""),
+                "ResourceType": "Seat plan" if cat == "seats" else "AI app" if cat == "expenses" else "Model",
                 "ServiceCategory": "AI and Machine Learning",
                 "ServiceName": line["service"],
                 "SkuId": line.get("model") or "",
@@ -184,6 +188,7 @@ def chargeback_csv(ledger: dict[str, Any]) -> str:
             "local_gpu_usd",
             "outside_loom_usd",
             "seats_usd",
+            "cards_and_expenses_usd",
             "total_usd",
         ]
     )
@@ -198,6 +203,7 @@ def chargeback_csv(ledger: dict[str, Any]) -> str:
                 f"{c['gpu']:.2f}",
                 f"{c['outside']:.2f}",
                 f"{c['seats']:.2f}",
+                f"{c['expenses']:.2f}",
                 f"{c['total_usd']:.2f}",
             ]
         )

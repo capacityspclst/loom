@@ -80,6 +80,12 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
   if (attention.length)
     decide.push({ text: `${attention.length} agent${attention.length === 1 ? " needs" : "s need"} an owner, a review or a risk decision.`, page: "inventory" });
   if (gaps) decide.push({ text: `Close ${gaps} compliance gap${gaps === 1 ? "" : "s"} across ${fws.length} frameworks.`, page: "compliance" });
+  const selfPaid = (usage.data?.expenses?.by_person ?? []).filter((p) => p.employee && !p.uses_posterra);
+  if (selfPaid.length)
+    decide.push({
+      text: `Move ${selfPaid.length} ${selfPaid.length === 1 ? "person who pays" : "people who pay"} for AI on cards or expenses (${money(selfPaid.reduce((a, p) => a + p.cost_usd, 0))} in 30 days) onto Posterra.`,
+      page: "usage",
+    });
   if (cur && cur.totals.unallocated_usd > 0)
     decide.push({ text: `${money(cur.totals.unallocated_usd)} of spend isn't charged to any cost centre yet.`, page: "ledger" });
 
@@ -89,6 +95,7 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
     gpu: l.totals.gpu_usd,
     outside: l.totals.outside_usd,
     seats: l.totals.seats_usd,
+    expenses: l.totals.expenses_usd ?? 0,
   }));
 
   return (
@@ -143,7 +150,7 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
       <div className="report-grid">
         <section className="card report-section">
           <h2>Cost over six months</h2>
-          {trend.some((t) => t.gateway + t.gpu + t.outside + t.seats > 0) ? (
+          {trend.some((t) => t.gateway + t.gpu + t.outside + t.seats + t.expenses > 0) ? (
             <BarChart
               label="AI cost by month and category"
               data={trend}
@@ -156,6 +163,7 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
                 { key: "gpu", label: "Own GPUs" },
                 { key: "outside", label: "Outside Posterra" },
                 { key: "seats", label: "Seats and licences" },
+                { key: "expenses", label: "Cards and expenses" },
               ]}
             />
           ) : (

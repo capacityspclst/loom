@@ -50,12 +50,17 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
   const estate = useLoad(() => api.get<EstateOverview>("/api/estate"));
 
   const u = usage.data;
-  const daily = useMemo(() => (u ? fillDays(u.daily, u.period.days, emptyUsageDay) : []), [u]);
-  const spendSeries = useMemo(() => daily.map((d) => d.loom_cost_usd + d.outside_cost_usd), [daily]);
+  const daily = useMemo(() => {
+    if (!u) return [];
+    const cards = new Map((u.expenses?.by_day ?? []).map((d) => [d.day, d.cost_usd]));
+    return fillDays(u.daily, u.period.days, emptyUsageDay).map((d) => ({ ...d, expenses_usd: cards.get(d.day) ?? 0 }));
+  }, [u]);
+  const spendSeries = useMemo(() => daily.map((d) => d.loom_cost_usd + d.outside_cost_usd + d.expenses_usd), [daily]);
   const tokenSeries = useMemo(() => daily.map((d) => d.loom_tokens), [daily]);
   const spendChange = weekChange(spendSeries);
   const tokenChange = weekChange(tokenSeries);
-  const spend30 = u ? u.totals.loom.cost_usd + u.totals.outside.cost_usd : null;
+  const cardSpend = u?.totals.expenses?.cost_usd ?? 0;
+  const spend30 = u ? u.totals.loom.cost_usd + u.totals.outside.cost_usd + cardSpend : null;
   const share = u?.totals.share_through_loom.by_cost ?? u?.totals.share_through_loom.by_tokens ?? null;
 
   const decisions = pol.data?.decisions ?? [];
@@ -130,7 +135,15 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
           trend={spendSeries}
           delta={spendChange}
           upIsBad
-          sub={spendChange != null ? "vs the week before" : days >= 14 ? "Too early to compare weeks" : undefined}
+          sub={
+            cardSpend > 0
+              ? `${money(cardSpend)} on cards and expenses`
+              : spendChange != null
+                ? "vs the week before"
+                : days >= 14
+                  ? "Too early to compare weeks"
+                  : undefined
+          }
           onClick={() => go("usage")}
         />
         <Stat
@@ -171,7 +184,7 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
         >
           {u && u.daily.length > 0 ? (
             <AreaChart
-              label={`Daily AI spend, through Posterra and outside it, last ${days} days`}
+              label={`Daily AI spend, through Posterra, outside it and on cards, last ${days} days`}
               data={daily}
               x="day"
               stacked
@@ -179,6 +192,7 @@ export default function Home({ me, go }: { me: Me | null; go: (id: PageId) => vo
               series={[
                 { key: "loom_cost_usd", label: "Through Posterra" },
                 { key: "outside_cost_usd", label: "Outside Posterra" },
+                ...(cardSpend > 0 ? [{ key: "expenses_usd", label: "Cards and expenses" }] : []),
               ]}
               height={240}
             />

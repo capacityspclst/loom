@@ -659,8 +659,8 @@ export interface ExpenseOverview {
 }
 
 // ---------------------------------------------------------------- AI ledger
-export type LedgerCategory = "gateway" | "gpu" | "outside" | "seats";
-export type LedgerMatch = "workspace" | "user" | "key" | "agent" | "outside_principal" | "outside_source" | "seat_plan";
+export type LedgerCategory = "gateway" | "gpu" | "outside" | "seats" | "expenses";
+export type LedgerMatch = "workspace" | "user" | "key" | "agent" | "outside_principal" | "outside_source" | "seat_plan" | "expense_vendor";
 
 export interface LedgerLine {
   category: LedgerCategory;
@@ -672,7 +672,8 @@ export interface LedgerLine {
   description?: string;
   idle?: boolean;
   quantity: number;
-  unit: "tokens" | "seats";
+  unit: "tokens" | "seats" | "charges";
+  app?: string;
   requests: number;
   cost_usd: number;
   cost_centre: string;
@@ -687,6 +688,7 @@ export interface LedgerCentreTotals {
   gpu: number;
   outside: number;
   seats: number;
+  expenses: number;
   total_usd: number;
 }
 
@@ -713,6 +715,7 @@ export interface Ledger {
     gpu_usd: number;
     outside_usd: number;
     seats_usd: number;
+    expenses_usd: number;
     unallocated_usd: number;
     allocated_share: number | null;
     idle_seats_usd: number;

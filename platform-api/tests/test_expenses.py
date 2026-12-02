@@ -327,3 +327,35 @@ async def test_brex_refused_token(api):
     ).json()
     r = await api.post(f"/api/usage/sources/{s['id']}/sync", json={"days": 30}, headers=ADMIN)
     assert r.status_code == 502 and "refused" in r.json()["detail"]
+
+
+async def test_expenses_in_the_ledger(api):
+    s = (await api.post("/api/usage/sources", json={"kind": "expenses_csv", "name": "Amex"}, headers=ADMIN)).json()
+    text = (
+        f"Date,Merchant,Email,Amount\n{D3},OPENAI *CHATGPT SUBSCR,lee@acme.com,20\n"
+        f"{D3},CURSOR USAGE,raj@acme.com,40\n{D3},CURSOR USAGE,raj@acme.com,40\n"
+    )
+    assert (
+        await api.post(f"/api/usage/sources/{s['id']}/import", json={"content": text}, headers=ADMIN)
+    ).status_code == 200
+    centre = (
+        await api.post("/api/ledger/cost-centres", json={"name": "Engineering", "code": "CC-200"}, headers=ADMIN)
+    ).json()
+    r = await api.post(
+        "/api/ledger/rules",
+        json={"cost_centre_id": centre["id"], "match": "expense_vendor", "pattern": "cursor"},
+        headers=ADMIN,
+    )
+    assert r.status_code == 201, r.text
+    month = D3[:7]
+    led = (await api.get(f"/api/ledger?month={month}", headers=ADMIN)).json()
+    assert led["totals"]["expenses_usd"] == 100.0
+    lines = [x for x in led["lines"] if x["category"] == "expenses"]
+    cursor = next(x for x in lines if x["who"] == "raj@acme.com")
+    assert cursor["quantity"] == 2 and cursor["cost_centre"] == centre["id"] and cursor["app"] == "Cursor"
+    eng = next(c for c in led["by_cost_centre"] if c["id"] == centre["id"])
+    assert eng["expenses"] == 80.0
+    csv_text = (await api.get(f"/api/ledger/export?month={month}&format=chargeback", headers=ADMIN)).text
+    assert "cards_and_expenses_usd" in csv_text and "80.00" in csv_text
+    focus = (await api.get(f"/api/ledger/export?month={month}", headers=ADMIN)).text
+    assert "One-Time" in focus and "Cursor" in focus

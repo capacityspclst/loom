@@ -1,5 +1,5 @@
 // AI ledger: every AI cost for a month (gateway, local GPUs, use outside
-// Posterra, seat subscriptions) charged to cost centres, with exports for finance.
+// Posterra, seat subscriptions, AI paid on cards and expense reports) charged to cost centres, with exports for finance.
 import { useState } from "react";
 import { api, type Ledger as LedgerData, type LedgerMatch, type SeatPlan } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, tokens, useLoad, usd } from "../ui";
@@ -10,6 +10,7 @@ const CATEGORY_SERIES = [
   { key: "gpu", label: "Local GPU", color: SERIES[2] },
   { key: "outside", label: "Outside Posterra", color: SERIES[1] },
   { key: "seats", label: "Seats", color: SERIES[3] },
+  { key: "expenses", label: "Cards and expenses", color: SERIES[4] },
 ];
 
 const CATEGORY_LABEL = {
@@ -17,6 +18,7 @@ const CATEGORY_LABEL = {
   gpu: "Local GPU",
   outside: "Outside Posterra",
   seats: "Seats",
+  expenses: "Cards and expenses",
 } as const;
 
 function months(): string[] {
@@ -80,7 +82,7 @@ export default function Ledger() {
     <div className="stack">
       <PageHeader
         title="AI ledger"
-        lead="Every AI cost in one place: gateway spend, local GPUs, use outside Posterra and seat subscriptions, charged to cost centres."
+        lead="Every AI cost in one place: gateway spend, local GPUs, use outside Posterra, seat subscriptions and AI paid on cards and expenses, charged to cost centres."
         actions={
           <>
             <select value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: "auto" }} aria-label="Month">
@@ -130,7 +132,7 @@ export default function Ledger() {
           <Card title="Cost by cost centre" actions={<span className="muted small">{monthName(d.month)}</span>}>
             <BarChart
               label="AI cost by cost centre and kind"
-              data={d.by_cost_centre.map((c) => ({ name: c.name, gateway: c.gateway, gpu: c.gpu, outside: c.outside, seats: c.seats }))}
+              data={d.by_cost_centre.map((c) => ({ name: c.name, gateway: c.gateway, gpu: c.gpu, outside: c.outside, seats: c.seats, expenses: c.expenses }))}
               x="name"
               series={CATEGORY_SERIES}
               format={money}
@@ -147,6 +149,7 @@ export default function Ledger() {
                 { label: "Local GPU", value: d.totals.gpu_usd, color: SERIES[2] },
                 { label: "Outside Posterra", value: d.totals.outside_usd, color: SERIES[1] },
                 { label: "Seats", value: d.totals.seats_usd, color: SERIES[3] },
+                { label: "Cards and expenses", value: d.totals.expenses_usd, color: SERIES[4] },
               ]}
             />
           </Card>
@@ -175,6 +178,7 @@ export default function Ledger() {
                     <th className="num">Local GPU</th>
                     <th className="num">Outside Posterra</th>
                     <th className="num">Seats</th>
+                    <th className="num">Cards and expenses</th>
                     <th className="num">Total</th>
                     <th />
                   </tr>
@@ -190,6 +194,7 @@ export default function Ledger() {
                       <td className="num">{usd(c.gpu)}</td>
                       <td className="num">{usd(c.outside)}</td>
                       <td className="num">{usd(c.seats)}</td>
+                      <td className="num">{usd(c.expenses)}</td>
                       <td className="num">
                         <strong>{usd(c.total_usd)}</strong>
                       </td>
@@ -489,7 +494,13 @@ export default function Ledger() {
                       <div className="muted small">{[l.provider, l.model].filter(Boolean).join(" · ")}</div>
                     </td>
                     <td className="mono small">{[l.workspace, l.who].filter(Boolean).join(" / ")}</td>
-                    <td className="num">{l.unit === "seats" ? `${l.quantity} seats` : tokens(l.quantity)}</td>
+                    <td className="num">
+                      {l.unit === "seats"
+                        ? `${l.quantity} seats`
+                        : l.unit === "charges"
+                          ? `${l.quantity} charge${l.quantity === 1 ? "" : "s"}`
+                          : tokens(l.quantity)}
+                    </td>
                     <td className="num">{usd(l.cost_usd)}</td>
                     <td>{centreName(l.cost_centre)}</td>
                   </tr>
