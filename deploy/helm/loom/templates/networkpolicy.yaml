@@ -1,0 +1,33 @@
+{{- /*
+Model servers take calls only from the gateway, so every model call is
+governed: policies, budgets, the prompt record and usage. The Platform API
+also reaches them (model pulls, health, managed vLLM) and the metrics
+pipeline scrapes them. Covers in-cluster Ollama, the chart's vLLM and the vLLM
+deployments the console creates. Model servers on the host or outside the
+cluster are out of the chart's reach: firewall them to the cluster instead.
+Needs a CNI that enforces NetworkPolicy (k3s, Calico, Cilium, Azure CNI with
+network policy); elsewhere it is ignored.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "loom.name" (dict "root" . "component" "models") }}
+  labels:
+    {{- include "loom.labels" (dict "root" . "component" "models") | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name | quote }}] }
+      - { key: app.kubernetes.io/component, operator: In, values: [ollama, vllm, vllm-model] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name | quote }}] }
+              - { key: app.kubernetes.io/component, operator: In, values: [litellm, platform-api, prometheus, otel-collector] }
+        {{- with .Values.networkPolicy.extraModelClients }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}

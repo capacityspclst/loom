@@ -18,6 +18,9 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Added
 
+- **Only the gateway can reach the models.** A NetworkPolicy, on by default, lets only the gateway (plus the Platform API and the metrics pipeline) call in-cluster Ollama and vLLM, including vLLM models deployed from the console, so no app or agent can go around Posterra's policies, budgets and prompt record. It needs a CNI that enforces NetworkPolicy; add other callers with `networkPolicy.extraModelClients`, or set `networkPolicy.enabled: false`. (#35)
+- **Fonts ship with Posterra.** The console and Studio no longer load fonts from Google, so locked-down and air-gapped networks get the same look and nothing leaves the network when a page opens. (#35)
+
 - **Approval before publishing.** Turn it on from the new **Governance → Approvals** page (or `platform.approvals.required` in the chart) and a builder's first **Publish** in Studio sends the agent to a reviewer instead of making it live. Reviewers see what it's for, the components it's built from, and the models and budget it would get, then approve it or say what to change; the builder sees the decision on Studio's Publish button and publishes an approved agent with one click. Platform admins publish without review, nobody can approve their own agent, and every request and decision is in the audit log. Members of `loom-reviewers` can now open the console, where they see Approvals and nothing else. Pending approvals also show on the Executive report. (#34)
 - **Executive report.** A new **Executive report** page under Overview puts a month on one page for leaders: total AI cost and the change on the month before, the share governed by Posterra, risky requests stopped, savings found, six months of cost by category, cost by cost centre, agents by risk, compliance coverage, and the decisions that are waiting. **Print or save as PDF** gives a clean A4 page without the console around it. (#33)
 - **Published, signed releases.** Each release now publishes the Helm chart to `oci://ghcr.io/capacityspclst/posterra/charts/loom` and the Posterra image to `ghcr.io/capacityspclst/posterra/platform-api` for amd64 and arm64, with an SBOM and build provenance, both signed with Sigstore. An enterprise install is now `helm install` from the registry, with nothing to build. (#33)
@@ -29,6 +32,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Fixed
 
+- **Stacked chart outlines.** A series at zero no longer draws its line over the series below it: Home's daily spend showed an amber "Outside Posterra" outline on days with no outside spend. (#35)
 - **Daily spend charts with little history.** Home and AI usage now show every day of the period, so a single day of spend draws as a peak instead of an empty chart, and the spend tile says it is too early to compare weeks instead of leaving the comparison blank. (#30)
 
 ### Upgrade notes

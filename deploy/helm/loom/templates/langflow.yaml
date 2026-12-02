@@ -58,13 +58,29 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
       initContainers:
+        {{- if include "loom.platformEnabled" . }}
+        # The theme's fonts ship in the Posterra image, so Studio needs no
+        # internet access to look right.
+        - name: studio-fonts
+          image: {{ include "loom.image" .Values.platform.image }}
+          imagePullPolicy: {{ .Values.platform.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          command: ["python", "-c", "import shutil; shutil.copytree('/app/console/fonts', '/opt/loom-fonts', dirs_exist_ok=True)"]
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - name: fonts
+              mountPath: /opt/loom-fonts
+        {{- end }}
         # Posterra Studio frontend: Langflow's built frontend plus the Posterra theme,
         # mark and copy (studio/overlay.py). No Langflow code changes.
         - name: studio-frontend
           image: {{ include "loom.image" .Values.langflow.image }}
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          command: ["python", "/opt/loom/overlay.py", "/opt/loom-theme", "/opt/loom-frontend", {{ .Values.theme.studioName | quote }}]
+          command: ["python", "/opt/loom/overlay.py", "/opt/loom-theme", "/opt/loom-frontend", {{ .Values.theme.studioName | quote }}, "/opt/loom-fonts"]
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { memory: 256Mi }
@@ -77,6 +93,9 @@ spec:
               readOnly: true
             - name: frontend
               mountPath: /opt/loom-frontend
+            - name: fonts
+              mountPath: /opt/loom-fonts
+              readOnly: true
       containers:
         - name: langflow
           image: {{ include "loom.image" .Values.langflow.image }}
@@ -229,6 +248,9 @@ spec:
         - name: frontend
           emptyDir:
             sizeLimit: 512Mi
+        - name: fonts
+          emptyDir:
+            sizeLimit: 8Mi
         {{- if .Values.langflow.starterFlows }}
         - name: flows
           configMap:

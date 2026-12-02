@@ -143,7 +143,23 @@ export function AreaChart({
       return [lo, lo + v[si]];
     }),
   );
-  const line = (si: number) => layers[si].map(([, hi], i) => `${i ? "L" : "M"}${X(i)},${Y(hi)}`).join("");
+  // A stacked layer's top edge is drawn only where the layer has a value:
+  // a zero layer would otherwise outline the layer below in its own colour.
+  const line = (si: number) => {
+    const shown = (i: number) => !stacked || si === 0 || vals[i][si] > 0 || (i > 0 && vals[i - 1][si] > 0) || (i + 1 < vals.length && vals[i + 1][si] > 0);
+    let d = "";
+    let open = false;
+    layers[si].forEach(([, hi], i) => {
+      const seg = i > 0 && open && (!stacked || si === 0 || vals[i - 1][si] > 0 || vals[i][si] > 0);
+      if (!shown(i)) {
+        open = false;
+        return;
+      }
+      d += `${seg ? "L" : "M"}${X(i)},${Y(hi)}`;
+      open = true;
+    });
+    return d;
+  };
   const area = (si: number) =>
     `${line(si)}L${layers[si]
       .map(([lo], i) => [i, lo] as const)

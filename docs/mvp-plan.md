@@ -90,7 +90,8 @@ Each phase ends with something usable and a clear exit check. Durations are roug
 - [ ] Reviewer approval flow with an automatic "what does this agent touch" summary.
 - [ ] OPA policies: role × model alias × data classification × tool.
 - [ ] Code sandbox for any code-execution tool (restricted pods locally, gVisor where available).
-- [ ] Egress NetworkPolicies so only the gateway reaches model servers and only the Connector Hub reaches SaaS.
+- [x] NetworkPolicy so only the gateway reaches in-cluster model servers (`templates/networkpolicy.yaml`).
+- [ ] Egress NetworkPolicy so only the Connector Hub reaches SaaS.
 - [ ] Audit log with SIEM export.
 - [ ] Admin console v2: Entra ID setup wizard (done, on the Connections page), connections (done), component catalog and templates (Langflow), policy forms that generate OPA rules, secrets rotation, drift view (desired vs. actual state).
 
