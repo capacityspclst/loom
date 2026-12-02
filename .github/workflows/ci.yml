@@ -80,7 +80,7 @@ jobs:
           ruff format --check --line-length 120 deploy/helm/loom/studio scripts
       - name: Console type check and build
         working-directory: portal
-        run: npm ci --no-audit --no-fund && npm run build
+        run: npm ci --no-audit --no-fund && npm run build && npm run build:demo
       - name: Starter templates use only approved components
         run: python3 scripts/check_templates.py
 

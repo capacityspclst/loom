@@ -7,4 +7,5 @@ __pycache__/
 .ruff_cache/
 node_modules/
 portal/dist/
+portal/dist-demo/
 *.db

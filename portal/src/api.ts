@@ -1,7 +1,7 @@
 // Calls to the Platform API. The browser is already signed in through Posterra
 // (oauth2-proxy), which adds the person's token to every request.
 
-import { DEMO_BLOCKED, DEMO_PASSTHROUGH, isDemo } from "./demo";
+import { DEMO_BLOCKED, DEMO_ONLY, DEMO_ONLY_BLOCKED, DEMO_PASSTHROUGH, isDemo } from "./demo";
 
 export class ApiError extends Error {
   status: number;
@@ -13,10 +13,14 @@ export class ApiError extends Error {
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (isDemo() && !DEMO_PASSTHROUGH.some((p) => path === p || path.startsWith(`${p}?`))) {
+    if (DEMO_ONLY && method === "GET" && (path === "/api/releases" || path === "/api/me")) {
+      const site = await import("./demo/site");
+      return (path === "/api/me" ? site.me() : site.releases()) as T;
+    }
     const demo = await import("./demo/data");
     const data = method === "GET" ? demo.demoGet(path) : demo.demoPost(path, body);
     if (data !== undefined) return data as T;
-    if (method !== "GET") throw new ApiError(409, DEMO_BLOCKED);
+    if (method !== "GET") throw new ApiError(409, DEMO_ONLY ? DEMO_ONLY_BLOCKED : DEMO_BLOCKED);
     throw new ApiError(404, "This part of Posterra isn't in the demo data.");
   }
   const res = await fetch(path, {
