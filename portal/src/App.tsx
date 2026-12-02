@@ -12,6 +12,7 @@ import { Tour } from "./demo/Tour";
 import Estate from "./pages/Estate";
 import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
+import Value from "./pages/Value";
 import Policies from "./pages/Policies";
 import Inventory, { MyAgents } from "./pages/Inventory";
 import Savings from "./pages/Savings";
@@ -36,6 +37,7 @@ export type PageId =
   | "estate"
   | "usage"
   | "ledger"
+  | "value"
   | "policies"
   | "inventory"
   | "approvals"
@@ -95,6 +97,7 @@ const P: Record<PageId, NavPage> = {
   estate: { id: "estate", label: "AI estate", icon: ICONS.globe, keywords: "shadow ai apps discovery entra" },
   usage: { id: "usage", label: "AI usage", icon: icon("M4 20V10M10 20V4M16 20v-7M22 20H2"), keywords: "tokens spend providers openai anthropic" },
   ledger: { id: "ledger", label: "AI ledger", icon: icon("M4 4h16v16H4zM4 9h16M9 9v11"), keywords: "cost chargeback finops focus invoices seats" },
+  value: { id: "value", label: "Value", icon: icon("M3 17l6-6 4 4 8-8M15 7h6v6"), keywords: "roi return outcomes use cases hours saved investment" },
   savings: { id: "savings", label: "Savings", icon: ICONS.spend, keywords: "shadow tests cheaper model" },
   policies: { id: "policies", label: "Policies", icon: ICONS.shield, keywords: "rego opa guardrails block redact" },
   inventory: { id: "inventory", label: "Agents", icon: ICONS.agent, keywords: "inventory risk owners kill switch attestation" },
@@ -146,7 +149,7 @@ const P: Record<PageId, NavPage> = {
 
 export const SECTIONS: { label: string; pages: PageId[] }[] = [
   { label: "Overview", pages: ["home", "report", "copilot", "my-ai"] },
-  { label: "Visibility", pages: ["estate", "usage", "ledger", "savings"] },
+  { label: "Visibility", pages: ["estate", "usage", "ledger", "value", "savings"] },
   { label: "Governance", pages: ["policies", "inventory", "approvals", "compliance", "discovery"] },
   { label: "Build", pages: ["models", "gateway", "studio", "connections"] },
   { label: "Operations", pages: ["health", "observability", "activity", "users", "releases"] },
@@ -561,6 +564,7 @@ export default function App() {
               {page === "estate" && <Estate />}
               {page === "usage" && <Usage />}
               {page === "ledger" && <Ledger />}
+              {page === "value" && <Value />}
               {page === "policies" && <Policies />}
               {page === "inventory" && <Inventory />}
               {page === "approvals" && <Approvals onChange={loadApprovals} />}

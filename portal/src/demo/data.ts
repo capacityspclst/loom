@@ -320,6 +320,47 @@ const reviewsDemo = {
   ],
 };
 
+// Value: use cases over the demo ledger (scaled with it for earlier months)
+const useCaseDefs = [
+  { id: "support-deflection", name: "IT support deflection", owner: "sam.rivera", outcome_name: "resolved ticket", measure: "manual", value: 0, minutes: 14, hourly: 55, cost: 3200, outcomes: 2140,
+    rules: [{ match: "agent", pattern: "IT helper" }, { match: "workspace", pattern: "it" }] },
+  { id: "sales-proposals", name: "Sales proposals", owner: "vp-sales", outcome_name: "drafted proposal", measure: "manual", value: 0, minutes: 90, hourly: 85, cost: 5100, outcomes: 410,
+    rules: [{ match: "workspace", pattern: "sales-*" }, { match: "seat_plan", pattern: "ChatGPT Enterprise" }] },
+  { id: "coding-assistants", name: "Coding assistants", owner: "eng-director", outcome_name: "merged pull request", measure: "manual", value: 0, minutes: 25, hourly: 95, cost: 6900, outcomes: 1850,
+    rules: [{ match: "workspace", pattern: "engineering" }, { match: "expense_vendor", pattern: "Cursor" }, { match: "outside_source", pattern: "Kong*" }] },
+  { id: "contract-summaries", name: "Contract summaries", owner: "legal-ops", outcome_name: "summary", measure: "requests", value: 0, minutes: 6, hourly: 120, cost: 1400, outcomes: 3800,
+    rules: [{ match: "workspace", pattern: "legal" }] },
+  { id: "marketing-content", name: "Marketing content", owner: "cmo", outcome_name: "published piece", measure: "manual", value: 40, minutes: 120, hourly: 70, cost: 1650, outcomes: 0,
+    rules: [{ match: "workspace", pattern: "marketing" }] },
+];
+function valueFor(month) {
+  const l = ledgerFor(month);
+  const f = ledger.totals.total_usd ? l.totals.total_usd / ledger.totals.total_usd : 0;
+  const cases = useCaseDefs.map((c) => {
+    const cost = +(c.cost * f).toFixed(2);
+    const n = Math.round(c.outcomes * f);
+    const per = c.value + (c.minutes / 60) * c.hourly;
+    const value = +(n * per).toFixed(2);
+    return { id: c.id, name: c.name, description: "", owner: c.owner, outcome_name: c.outcome_name, measure: c.measure, value_per_outcome_usd: c.value, minutes_saved_per_outcome: c.minutes,
+      hourly_cost_usd: c.hourly, rules: c.rules, cost_usd: cost, cost_by_category: {}, outcomes: n, cost_per_outcome_usd: n ? +(cost / n).toFixed(4) : null, value_usd: value,
+      hours_saved: +((n * c.minutes) / 60).toFixed(1), roi: n && cost ? +((value - cost) / cost).toFixed(4) : null, has_value: per > 0 };
+  });
+  const assigned = cases.reduce((a, c) => a + c.cost_usd, 0);
+  const measured = cases.filter((c) => c.outcomes).reduce((a, c) => a + c.cost_usd, 0);
+  const value = cases.reduce((a, c) => a + c.value_usd, 0);
+  const total = l.totals.total_usd;
+  return { month, period: l.period, use_cases: cases,
+    totals: { ai_cost_usd: total, assigned_usd: +assigned.toFixed(2), unassigned_usd: +(total - assigned).toFixed(2), assigned_share: total ? +(assigned / total).toFixed(4) : null,
+      value_usd: +value.toFixed(2), hours_saved: +cases.reduce((a, c) => a + c.hours_saved, 0).toFixed(1), roi: measured ? +((value - measured) / measured).toFixed(4) : null, measured_cost_usd: +measured.toFixed(2) },
+    unassigned_top: total > assigned ? [{ match: "workspace", value: "hr", cost_usd: +((total - assigned) * 0.6).toFixed(2) }, { match: "user", value: "zed", cost_usd: +((total - assigned) * 0.25).toFixed(2) }] : [],
+    matches: ledger.matches, measures: { manual: "Recorded or posted counts", requests: "Model calls" } };
+}
+const valueOutcomes = { outcomes: [
+  { id: 3, use_case_id: "support-deflection", day: iso(1).slice(0, 10), count: 74, note: "ServiceNow flow: resolved by IT helper", created_by: "servicenow-flow" },
+  { id: 2, use_case_id: "support-deflection", day: iso(2).slice(0, 10), count: 81, note: "ServiceNow flow: resolved by IT helper", created_by: "servicenow-flow" },
+  { id: 1, use_case_id: "sales-proposals", day: iso(3).slice(0, 10), count: 18, note: "From the CRM weekly report", created_by: "alex.morgan" },
+] };
+
 export function demoGet(url: string) {
   const u = new URL(url, "http://demo");
   const p = u.pathname;
@@ -329,6 +370,10 @@ export function demoGet(url: string) {
       return usageFor(Math.min(365, Math.max(1, days)));
     case "/api/ledger":
       return ledgerFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
+    case "/api/value":
+      return valueFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
+    case "/api/value/outcomes":
+      return { outcomes: valueOutcomes.outcomes.filter((o) => !u.searchParams.get("use_case_id") || o.use_case_id === u.searchParams.get("use_case_id")) };
     case "/api/policies":
       return policiesDemo;
     case "/api/my-ai":

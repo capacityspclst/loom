@@ -13,10 +13,12 @@ import {
   type ReviewQueue,
   type SavingsOverview,
   type UsageOverview,
+  type ValueOverview,
 } from "../api";
 import type { PageId } from "../App";
 import { BarChart, BarList, Donut, SERIES, STATUS, OTHER, compact, money, pct } from "../charts";
-import { Button, Empty, useLoad } from "../ui";
+import { Button, Empty, useLoad, usd } from "../ui";
+import { pluralOf, roiText } from "./Value";
 
 function monthsBack(n: number, from = new Date()): string[] {
   return Array.from({ length: n }, (_, i) => {
@@ -40,6 +42,7 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
   const comp = useLoad(() => api.get<ComplianceOverview>("/api/compliance?days=90"));
   const sav = useLoad(() => api.get<SavingsOverview>("/api/savings"));
   const est = useLoad(() => api.get<EstateOverview>("/api/estate"));
+  const val = useLoad(() => api.get<ValueOverview>(`/api/value?month=${month}`), [month]);
   const reviews = useLoad(() => api.get<ReviewQueue>("/api/agents/reviews"));
 
   const cur = ledgers.data?.[ledgers.data.length - 1];
@@ -85,6 +88,15 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
     decide.push({
       text: `Move ${selfPaid.length} ${selfPaid.length === 1 ? "person who pays" : "people who pay"} for AI on cards or expenses (${money(selfPaid.reduce((a, p) => a + p.cost_usd, 0))} in 30 days) onto Posterra.`,
       page: "usage",
+    });
+  const losing = (val.data?.use_cases ?? []).filter((c) => c.roi != null && c.roi < 0);
+  if (losing.length)
+    decide.push({ text: `${losing.map((c) => c.name).join(", ")} cost${losing.length === 1 ? "s" : ""} more than ${losing.length === 1 ? "it returns" : "they return"}: fix or stop.`, page: "value" });
+  const unmeasured = (val.data?.use_cases ?? []).filter((c) => c.cost_usd > 0 && !c.outcomes && c.measure === "manual");
+  if (unmeasured.length)
+    decide.push({
+      text: `Start counting outcomes for ${unmeasured.length} use case${unmeasured.length === 1 ? "" : "s"} (${money(unmeasured.reduce((x, c) => x + c.cost_usd, 0))} of spend with no measured return).`,
+      page: "value",
     });
   if (cur && cur.totals.unallocated_usd > 0)
     decide.push({ text: `${money(cur.totals.unallocated_usd)} of spend isn't charged to any cost centre yet.`, page: "ledger" });
@@ -186,6 +198,56 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
           )}
         </section>
       </div>
+
+      <section className="card report-section">
+        <h2>What AI bought</h2>
+        {val.data && val.data.use_cases.length ? (
+          <>
+            <p className="muted small" style={{ marginTop: 0 }}>
+              {money(val.data.totals.value_usd)} of value and {compact(val.data.totals.hours_saved)} hours of work saved
+              {val.data.totals.roi != null ? `, a ${roiText(val.data.totals.roi)} return on the ${money(val.data.totals.measured_cost_usd)} spent on measured use cases` : ""}.{" "}
+              {val.data.totals.assigned_share != null && val.data.totals.assigned_share < 0.95
+                ? `${pct(1 - val.data.totals.assigned_share)} of spend isn't tied to a use case yet.`
+                : ""}
+            </p>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Use case</th>
+                    <th className="num">AI cost</th>
+                    <th className="num">Outcomes</th>
+                    <th className="num">Cost each</th>
+                    <th className="num">Value</th>
+                    <th className="num">Return</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...val.data.use_cases]
+                    .sort((a, b) => b.value_usd - a.value_usd)
+                    .map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <strong>{c.name}</strong>
+                          <div className="muted small">{c.owner}</div>
+                        </td>
+                        <td className="num">{money(c.cost_usd)}</td>
+                        <td className="num">
+                          {compact(c.outcomes)} <span className="muted small">{pluralOf(c.outcome_name, c.outcomes)}</span>
+                        </td>
+                        <td className="num">{c.cost_per_outcome_usd == null ? "–" : usd(c.cost_per_outcome_usd)}</td>
+                        <td className="num">{money(c.value_usd)}</td>
+                        <td className="num">{c.roi == null ? "Not measured" : roiText(c.roi)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <Empty>{val.loading ? "Loading…" : "No use cases yet. Add them on the Value page to show what AI bought."}</Empty>
+        )}
+      </section>
 
       <div className="report-grid">
         <section className="card report-section">

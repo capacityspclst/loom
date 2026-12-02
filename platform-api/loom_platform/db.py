@@ -653,6 +653,46 @@ class LedgerInvoice(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class UseCase(Base):
+    """A business purpose AI is spent on, such as "Customer support deflection".
+    Its cost is the ledger lines its rules match; its value is the outcomes it
+    produced, each worth a set amount and some minutes of someone's time."""
+
+    __tablename__ = "use_cases"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    owner: Mapped[str] = mapped_column(String(200), default="")
+    # What one outcome is called, singular: "resolved ticket", "drafted contract"
+    outcome_name: Mapped[str] = mapped_column(String(100), default="outcome")
+    # manual: counts recorded by people or posted by another system
+    # requests: the model calls on the use case's ledger lines
+    measure: Mapped[str] = mapped_column(String(20), default="manual")
+    value_per_outcome_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    minutes_saved_per_outcome: Mapped[float] = mapped_column(Float, default=0.0)
+    # Loaded cost of an hour of the people whose time is saved
+    hourly_cost_usd: Mapped[float] = mapped_column(Float, default=60.0)
+    # Rules that put ledger lines on this use case: [{"match": "agent", "pattern": "IT helper"}]
+    rules: Mapped[list] = mapped_column(JSON, default=list)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class UseCaseOutcome(Base):
+    """A count of outcomes for a use case on a day."""
+
+    __tablename__ = "use_case_outcomes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    use_case_id: Mapped[str] = mapped_column(String(60), index=True)
+    # YYYY-MM-DD
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    count: Mapped[float] = mapped_column(Float, default=0.0)
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class GpuCost(Base):
     """What a model server costs per month: amortised hardware, power and hosting."""
 

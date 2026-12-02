@@ -146,6 +146,8 @@ async def build(session: AsyncSession, month: Month, now: datetime | None = None
         line["cost_centre"] = direct if direct in centres else (rule.cost_centre_id if rule else "")
         line["rule"] = rule.id if rule else ""
         line["cost_usd"] = round(line["cost_usd"], 6)
+        # What rules match on, for use cases (value/compute.py); not returned by the API
+        line["_match"] = attrs
         lines.append(line)
 
     # ---------------------------------------------------------------- gateway
