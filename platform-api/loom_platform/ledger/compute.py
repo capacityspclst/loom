@@ -9,7 +9,9 @@ centre it's charged to. Lines come from:
   model server's monthly cost divided by the tokens it served that month;
 - **outside**: usage outside Posterra (AI usage sources). A provider's billed
   cost is shared out over its API keys by their tokens;
-- **seats**: per-seat subscriptions, prorated over the days they ran.
+- **seats**: per-seat subscriptions, prorated over the days they ran;
+- **expenses**: AI vendors paid on corporate cards or claimed on expense
+  reports (Concur, Ramp, Brex, statement imports), in US dollars.
 
 Capacity nobody used (a GPU server that served nothing, seats nobody used) is
 reported separately so it stays visible instead of being spread thin.
@@ -30,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import (
     CostCentre,
     CostRule,
+    ExpenseCharge,
     GpuCost,
     LedgerInvoice,
     Model,
@@ -39,6 +42,7 @@ from ..db import (
     UsageRow,
     UsageSource,
 )
+from ..estate import catalog
 from ..usage.store import _provider
 
 MATCHES = {
@@ -49,8 +53,9 @@ MATCHES = {
     "outside_principal": "Key, user or app outside Posterra",
     "outside_source": "AI usage source",
     "seat_plan": "Seat plan",
+    "expense_vendor": "AI vendor on cards and expenses",
 }
-CATEGORIES = ("gateway", "gpu", "outside", "seats")
+CATEGORIES = ("gateway", "gpu", "outside", "seats", "expenses")
 
 
 @dataclass(frozen=True)
@@ -344,6 +349,42 @@ async def build(session: AsyncSession, month: Month, now: datetime | None = None
                 "ends_on": p.ends_on,
                 "notes": p.notes,
             }
+        )
+
+    # ---------------------------------------------------------------- expenses
+    charges = (
+        await session.scalars(
+            select(ExpenseCharge).where(ExpenseCharge.day >= month.first_day, ExpenseCharge.day <= month.last_day)
+        )
+    ).all()
+    grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for c in charges:
+        if c.source_id not in sources or c.currency != "USD":
+            continue
+        g = grouped.setdefault((c.source_id, c.employee, c.app_id), {"n": 0, "cost": 0.0, "provider": c.provider})
+        g["n"] += 1
+        g["cost"] += c.amount
+    for (sid, who, app_id), g in grouped.items():
+        src = sources[sid]
+        app = catalog.get(app_id)
+        vendor = app.name if app else app_id
+        charge(
+            {
+                "category": "expenses",
+                "service": src.name,
+                "source_id": sid,
+                "provider": _provider(g["provider"]) if g["provider"] else "",
+                "vendor": app.vendor if app else "",
+                "app": vendor,
+                "model": "",
+                "who": who,
+                "requests": 0,
+                "quantity": g["n"],
+                "unit": "charges",
+                "cost_usd": g["cost"],
+                "description": f"{vendor} paid on {src.name}: {g['n']} charge{'s' if g['n'] != 1 else ''}",
+            },
+            {"user": who, "outside_principal": who, "outside_source": (src.name, sid), "expense_vendor": vendor},
         )
 
     return _summarise(month, lines, centres, gpu, seats, await _reconcile(session, month, lines))
