@@ -82,7 +82,8 @@ class Agent(Base):
     owner: Mapped[str] = mapped_column(String(200))
     owner_sub: Mapped[str] = mapped_column(String(200), default="")
     workspace: Mapped[str] = mapped_column(String(200), default="default")
-    # published | retired
+    # published | retired, and with approvals on: pending (waiting for a
+    # reviewer) | approved (the owner can publish) | rejected
     status: Mapped[str] = mapped_column(String(20), default="published")
     key_alias: Mapped[str] = mapped_column(String(200), default="")
     # LiteLLM's hashed key id (what spend logs and /key/info use)
@@ -103,6 +104,13 @@ class Agent(Base):
     endpoint: Mapped[str] = mapped_column(String(500), default="")
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    # Review before the first publish: what the reviewer saw (description and
+    # components, captured when the owner asked) and their decision
+    review: Mapped[dict[str, Any] | None] = mapped_column(nullable=True, default=dict)
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class ProviderConfig(Base):

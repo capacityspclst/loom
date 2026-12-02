@@ -3,6 +3,11 @@
 Builders call these from Studio (same sign-in, through /loom-api on the Studio
 host). The Posterra Model component fetches the agent's key at run time through
 the internal endpoint, so the key never sits in the flow.
+
+With approvals on, a builder's first publish asks for a review instead: the
+agent waits as `pending` until a reviewer (or a platform admin) approves it,
+then the builder clicks Publish again to get the key. Platform admins publish
+without review, and nobody can review their own agent.
 """
 
 from __future__ import annotations
@@ -19,14 +24,46 @@ from .. import audit
 from ..adapters.kube import slug
 from ..adapters.langflow import BuilderError
 from ..adapters.litellm import GatewayError, tokens_to_budget
-from ..auth import Principal, current_principal, require_builder, require_internal
+from ..auth import Principal, current_principal, require_admin, require_builder, require_internal, require_reviewer
 from ..config import Settings, get_settings
 from ..crypto import decrypt, encrypt
-from ..db import Agent, Alias, get_session
+from ..db import Agent, Alias, Setting, get_session, now
 from ..deps import adapters
 
 router = APIRouter(tags=["agents"])
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{32,36}$")
+APPROVAL_KEY = "agents.approval"
+IN_REVIEW = ("pending", "approved", "rejected")
+
+
+async def approval_required(session: AsyncSession, settings: Settings) -> bool:
+    """On or off as an admin last set it on the Approvals page, else as installed."""
+    row = await session.get(Setting, APPROVAL_KEY)
+    return row.flag if row else settings.agent_approval_required
+
+
+def _flow_summary(flow: dict[str, Any]) -> dict[str, Any]:
+    """What a reviewer needs to see, captured when the review is asked for (a
+    reviewer may not be able to open the builder's Studio project)."""
+    nodes = (flow.get("data") or {}).get("nodes") or []
+    parts: list[str] = []
+    for n in nodes:
+        if not isinstance(n, dict) or n.get("type") == "noteNode":
+            continue
+        d = n.get("data") or {}
+        label = str((d.get("node") or {}).get("display_name") or d.get("type") or "").strip()
+        if label:
+            parts.append(label[:120])
+    return {
+        "description": str(flow.get("description") or "")[:2000],
+        "components": sorted(set(parts))[:80],
+        "component_count": len(parts),
+    }
+
+
+async def _default_models(session: AsyncSession, settings: Settings) -> list[str]:
+    aliases = {a.name for a in (await session.scalars(select(Alias))).all()}
+    return [m for m in settings.agent_default_models if m in aliases] or sorted(aliases)
 
 
 class PublishIn(BaseModel):
@@ -57,6 +94,10 @@ def _agent_out(a: Agent, settings: Settings, info: dict[str, Any] | None = None)
         "budget_duration": a.budget_duration,
         "spend_usd": round(float((info or {}).get("spend") or 0.0), 4),
         "published_at": a.published_at,
+        "requested_at": a.requested_at,
+        "reviewed_by": a.reviewed_by,
+        "reviewed_at": a.reviewed_at,
+        "review_note": a.review_note,
     }
 
 
@@ -90,14 +131,20 @@ async def publish(
     gw = adapters().gateway
     agent = await session.get(Agent, flow_id)
     first_time = agent is None or agent.status != "published" or not agent.key_token
+    if (
+        first_time
+        and not who.has(settings.admin_role)
+        and (agent is None or agent.status != "approved")
+        and await approval_required(session, settings)
+    ):
+        return await _request_review(session, settings, who, agent, flow, flow_id, name, workspace)
     if agent is None:
         agent = Agent(flow_id=flow_id, name=name, owner=who.username, owner_sub=who.sub)
         session.add(agent)
     agent.name, agent.workspace, agent.status = name, workspace, "published"
     agent.endpoint = f"{settings.studio_public_url}/api/v1/run/{flow_id}"
     if first_time:
-        aliases = {a.name for a in (await session.scalars(select(Alias))).all()}
-        models = [m for m in settings.agent_default_models if m in aliases] or sorted(aliases)
+        models = await _default_models(session, settings)
         agent.models = models
         agent.budget_usd = settings.agent_default_budget_usd or (
             tokens_to_budget(settings.agent_default_token_budget) or 0.0
@@ -169,6 +216,155 @@ async def publish(
     }
 
 
+async def _request_review(
+    session: AsyncSession,
+    settings: Settings,
+    who: Principal,
+    agent: Agent | None,
+    flow: dict[str, Any],
+    flow_id: str,
+    name: str,
+    workspace: str,
+) -> dict[str, Any]:
+    if agent is None:
+        agent = Agent(flow_id=flow_id, name=name, owner=who.username, owner_sub=who.sub)
+        session.add(agent)
+    again = agent.status == "pending"
+    # Whoever asks is accountable for it, and so can't approve it themselves
+    agent.owner, agent.owner_sub = who.username, who.sub
+    agent.name, agent.workspace, agent.status = name, workspace, "pending"
+    agent.review = _flow_summary(flow)
+    if not again:
+        agent.requested_at = now()
+    agent.reviewed_by, agent.reviewed_at, agent.review_note = "", None, ""
+    await session.commit()
+    if not again:
+        await audit.record(who.username, "agents.review_requested", name, {"flow_id": flow_id, "workspace": workspace})
+    return {
+        **_agent_out(agent, settings),
+        "message": (
+            f"{name} is still waiting for a reviewer. We've updated what they will see."
+            if again
+            else f"{name} has been sent for review. Once a reviewer approves it, "
+            "click Publish again to get its endpoint and key."
+        ),
+        "api_key": "",
+    }
+
+
+# ---------------------------------------------------------------- review
+class DecisionIn(BaseModel):
+    note: str = Field(default="", max_length=2000)
+
+
+class ApprovalSettingIn(BaseModel):
+    required: bool
+
+
+def _review_out(a: Agent, settings: Settings, models: list[str]) -> dict[str, Any]:
+    review = a.review or {}
+    return {
+        **_agent_out(a, settings),
+        "description": review.get("description", ""),
+        "components": review.get("components", []),
+        "component_count": review.get("component_count", 0),
+        # What publishing will give it: the default models, budget and limits
+        "would_get": {
+            "models": models,
+            "budget_usd": settings.agent_default_budget_usd
+            or (tokens_to_budget(settings.agent_default_token_budget) or 0.0),
+            "budget_duration": settings.agent_default_budget_duration,
+        },
+    }
+
+
+@router.get("/api/agents/reviews")
+async def reviews(
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: Principal = Depends(require_reviewer),
+) -> dict[str, Any]:
+    rows = (
+        await session.scalars(select(Agent).where(Agent.status.in_(IN_REVIEW)).order_by(Agent.requested_at.desc()))
+    ).all()
+    decided = (
+        await session.scalars(
+            select(Agent)
+            .where(Agent.reviewed_at.is_not(None), Agent.status.in_(("approved", "rejected", "published")))
+            .order_by(Agent.reviewed_at.desc())
+            .limit(25)
+        )
+    ).all()
+    models = await _default_models(session, settings)
+    return {
+        "required": await approval_required(session, settings),
+        "can_change": who.has(settings.admin_role),
+        "me": who.username,
+        "pending": [_review_out(a, settings, models) for a in rows if a.status == "pending"],
+        "decided": [_review_out(a, settings, models) for a in decided],
+    }
+
+
+async def _decide(
+    flow_id: str, approve: bool, note: str, session: AsyncSession, settings: Settings, who: Principal
+) -> dict[str, Any]:
+    agent = await session.get(Agent, flow_id)
+    if agent is None or agent.status != "pending":
+        raise HTTPException(404, "This agent isn't waiting for a review.")
+    if agent.owner_sub == who.sub:
+        raise HTTPException(403, "You can't review your own agent. Ask another reviewer.")
+    if not approve and not note.strip():
+        raise HTTPException(400, "Say why, so the builder knows what to change.")
+    agent.status = "approved" if approve else "rejected"
+    agent.reviewed_by, agent.reviewed_at, agent.review_note = who.username, now(), note.strip()
+    await session.commit()
+    await audit.record(
+        who.username,
+        "agents.approve" if approve else "agents.reject",
+        agent.name,
+        {"flow_id": flow_id, "owner": agent.owner, "note": agent.review_note},
+    )
+    return _review_out(agent, settings, await _default_models(session, settings))
+
+
+@router.post("/api/agents/{flow_id}/approve")
+async def approve(
+    flow_id: str,
+    body: DecisionIn | None = None,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: Principal = Depends(require_reviewer),
+) -> dict[str, Any]:
+    return await _decide(flow_id, True, (body or DecisionIn()).note, session, settings, who)
+
+
+@router.post("/api/agents/{flow_id}/reject")
+async def reject(
+    flow_id: str,
+    body: DecisionIn,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    who: Principal = Depends(require_reviewer),
+) -> dict[str, Any]:
+    return await _decide(flow_id, False, body.note, session, settings, who)
+
+
+@router.put("/api/agents/approval")
+async def set_approval(
+    body: ApprovalSettingIn,
+    session: AsyncSession = Depends(get_session),
+    who: Principal = Depends(require_admin),
+) -> dict[str, Any]:
+    row = await session.get(Setting, APPROVAL_KEY)
+    if row is None:
+        row = Setting(key=APPROVAL_KEY)
+        session.add(row)
+    row.flag = body.required
+    await session.commit()
+    await audit.record(who.username, "agents.approval_setting", "agents", {"required": body.required})
+    return {"required": body.required}
+
+
 @router.post("/api/agents/{flow_id}/retire")
 async def retire(
     flow_id: str,
@@ -177,10 +373,16 @@ async def retire(
     who: Principal = Depends(current_principal),
 ) -> dict[str, Any]:
     agent = await session.get(Agent, flow_id)
-    if agent is None or agent.status != "published":
+    if agent is None or agent.status not in ("published", *IN_REVIEW):
         raise HTTPException(404, "This agent is not published.")
     if agent.owner_sub != who.sub and not who.has(settings.admin_role):
         raise HTTPException(403, "Only the agent's owner or a platform admin can retire it.")
+    if agent.status in IN_REVIEW:
+        # Not live yet: withdraw the request
+        await session.delete(agent)
+        await session.commit()
+        await audit.record(who.username, "agents.review_withdrawn", agent.name, {"flow_id": flow_id})
+        return {"withdrawn": flow_id}
     try:
         if agent.key_token:
             await adapters().gateway.delete_keys([agent.key_token])

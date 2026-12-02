@@ -99,6 +99,8 @@ async def sync(session: AsyncSession) -> None:
     seen: dict[str, dict[str, Any]] = {}
 
     for a in (await session.scalars(select(Agent))).all():
+        if a.status not in ("published", "retired"):
+            continue  # waiting for review, or rejected: not live yet
         seen[f"studio:{a.flow_id}"] = {
             "kind": "studio",
             "name": a.name,

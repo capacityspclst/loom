@@ -205,24 +205,88 @@
     });
   }
 
-  function publish(button) {
-    var id = flowId();
-    if (!id) return;
-    dialog("Publish this agent?", function (body, foot) {
+  function showSentForReview(data) {
+    dialog("Sent for review", function (body, foot) {
+      body.appendChild(el("p", null, data.message));
       body.appendChild(
         el(
           "p",
-          null,
-          "Publishing gives the agent its own gateway key and an endpoint your team can call. " +
-            "Its model usage then counts against its own budget. Changes you make later go live when you save."
+          "loom-muted",
+          "A reviewer sees its description and components, and the models and budget it would get. " +
+            "You can keep testing it in the Playground meanwhile."
         )
       );
+      var done = el("button", "loom-btn loom-btn-primary", "Done");
+      done.type = "button";
+      done.onclick = closeDialog;
+      foot.appendChild(done);
+    });
+  }
+
+  // The Publish button's label for where the agent is in its review.
+  function markButton(btn, a) {
+    btn.dataset.state = a.status || "draft";
+    btn.dataset.note = a.review_note || "";
+    btn.dataset.reviewer = a.reviewed_by || "";
+    if (a.status === "published") {
+      btn.textContent = "Republish";
+      btn.title = "Published. Republish to show the endpoint and a new API key.";
+    } else if (a.status === "pending") {
+      btn.textContent = "Waiting for review";
+      btn.title = "A reviewer has to approve this agent before it is published.";
+    } else if (a.status === "approved") {
+      btn.textContent = "Publish";
+      btn.title = "Approved" + (a.reviewed_by ? " by " + a.reviewed_by : "") + ". Publish to get its endpoint and key.";
+    } else if (a.status === "rejected") {
+      btn.textContent = "Publish";
+      btn.title = "Not approved" + (a.review_note ? ": " + a.review_note : "") + ". Change it and send it again.";
+    } else {
+      btn.textContent = "Publish";
+      btn.title = "";
+    }
+  }
+
+  function publish(button) {
+    var id = flowId();
+    if (!id) return;
+    var state = button.dataset.state || "draft";
+    var title =
+      state === "pending" ? "Waiting for a reviewer" : state === "rejected" ? "Send it for review again?" : "Publish this agent?";
+    dialog(title, function (body, foot) {
+      if (state === "pending") {
+        body.appendChild(
+          el(
+            "p",
+            null,
+            "A reviewer has to approve this agent before it is published. " +
+              "If you've changed it since you asked, send it again so they see the latest version."
+          )
+        );
+      } else if (state === "rejected") {
+        body.appendChild(
+          el("p", null, (button.dataset.reviewer || "The reviewer") + " didn't approve it" + (button.dataset.note ? ":" : "."))
+        );
+        if (button.dataset.note) body.appendChild(el("blockquote", "loom-note", button.dataset.note));
+        body.appendChild(el("p", "loom-muted", "Make the changes, then send it again."));
+      } else {
+        body.appendChild(
+          el(
+            "p",
+            null,
+            "Publishing gives the agent its own gateway key and an endpoint your team can call. " +
+              "Its model usage then counts against its own budget. Changes you make later go live when you save."
+          )
+        );
+        if (state === "approved")
+          body.appendChild(el("p", "loom-muted", "Approved" + (button.dataset.reviewer ? " by " + button.dataset.reviewer : "") + "."));
+      }
       var error = el("p", "loom-error");
       body.appendChild(error);
       var cancel = el("button", "loom-btn loom-btn-ghost", "Cancel");
       cancel.type = "button";
       cancel.onclick = closeDialog;
-      var go = el("button", "loom-btn loom-btn-primary", "Publish");
+      var label = state === "pending" || state === "rejected" ? "Send again" : "Publish";
+      var go = el("button", "loom-btn loom-btn-primary", label);
       go.type = "button";
       go.onclick = function () {
         go.disabled = true;
@@ -230,12 +294,13 @@
         error.textContent = "";
         request("POST", "/agents/" + id + "/publish", { create_api_key: true })
           .then(function (data) {
-            button.dataset.state = "published";
-            showPublished(data);
+            markButton(button, data);
+            if (data.status === "pending") showSentForReview(data);
+            else showPublished(data);
           })
           .catch(function (e) {
             go.disabled = false;
-            go.textContent = "Publish";
+            go.textContent = label;
             error.textContent = e.message;
           });
       };
@@ -266,10 +331,7 @@
       statusFor = id;
       request("GET", "/agents/" + id)
         .then(function (a) {
-          if (a.status === "published") {
-            btn.textContent = "Republish";
-            btn.title = "Published. Republish to show the endpoint and a new API key.";
-          }
+          markButton(btn, a);
         })
         .catch(function () {
           /* Posterra platform not reachable: keep the plain button */

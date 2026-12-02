@@ -301,6 +301,10 @@ spec:
               value: {{ $p.agentDefaults.tpm | quote }}
             - name: LOOM_AGENT_DEFAULT_RPM
               value: {{ $p.agentDefaults.rpm | quote }}
+            - name: LOOM_AGENT_APPROVAL_REQUIRED
+              value: {{ $p.approvals.required | quote }}
+            - name: LOOM_REVIEWER_ROLE
+              value: {{ $p.approvals.role | quote }}
             {{- if include "loom.connectorsEnabled" . }}
             # Connection tests and "try it" run in the Connector Hub.
             - name: LOOM_CONNECTOR_HUB_URL

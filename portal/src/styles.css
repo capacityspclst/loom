@@ -2088,3 +2088,48 @@ main {
     font-size: 1.5rem;
   }
 }
+
+/* ---------- approvals */
+.section-title {
+  margin: 24px 0 10px;
+  font-size: 1rem;
+}
+.review h3 {
+  margin: 0 0 2px;
+}
+.review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.review-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  margin: 8px 0 14px;
+}
+.review-facts .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.review-decide {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.review-decide textarea {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .review-facts {
+    grid-template-columns: 1fr;
+  }
+  .review-decide {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

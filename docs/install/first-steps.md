@@ -54,6 +54,7 @@ Details for every provider: [Cloud providers and keys](../runbooks/cloud-provide
 2. Open the ready-made flow **Posterra starter agent** and click **Playground**. Ask "What is 17 × 23, and what day is it?". The agent uses its calculator and date tools.
 3. For something more useful, click **New agent** and pick **Ask your documents**. Upload a PDF or Word document in **Read File** and ask a question about it in the Playground.
 4. Click **Publish**, then **Publish** again. The dialog shows the agent's endpoint, its own API key (shown once), a curl example and embed code.
+   If approval before publishing is on (**Governance → Approvals**), the agent goes to a reviewer first and the button reads **Waiting for review**. Once a reviewer approves it in the console, click **Publish** again. See [Approvals](../approvals.md).
 5. Run the curl example. You get the same answer as in the Playground.
 
 Back in the console as `loom-admin`, the agent now appears in **Governance → Agents** with its owner and risk score, and its key appears in **Gateway → Keys and budgets**, where you can set a budget.
@@ -68,6 +69,7 @@ These pages fill up as people use Posterra. Set them up early so the records sta
 | **Governance → Compliance** | See which EU AI Act, ISO/IEC 42001 and NIST AI RMF controls are already met, and which gaps to close first. See [Compliance](../compliance.md) |
 | **Visibility → AI ledger** | Add cost centres, so spend is charged back from the start. See [AI ledger](../ai-ledger.md) |
 | **Visibility → AI estate** | Connect your identity provider or proxy logs to find AI apps people already use. See [AI estate](../ai-estate.md) |
+| **Governance → Approvals** | Turn on approval before publishing, so a reviewer checks each new agent before it goes live. See [Approvals](../approvals.md) |
 | **Overview → Executive report** | Each month, save it as a PDF for leadership: cost, risk, compliance and the decisions waiting, on one page |
 | **Operations → Observability** | Add a destination so alerts reach people: Microsoft Teams, PagerDuty, ServiceNow or a webhook, or your monitoring tool (Splunk, Datadog, Azure Monitor, Dynatrace, any OTLP backend). See [AIOps destinations](../observability/destinations.md) |
 

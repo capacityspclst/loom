@@ -61,6 +61,7 @@ export interface Me {
   roles: string[];
   is_admin: boolean;
   is_compliance: boolean;
+  is_reviewer?: boolean;
   studio_url: string;
   tools?: { id: string; name: string; description: string; url: string }[];
   gateway_url: string;
@@ -1026,4 +1027,29 @@ export interface MyAi {
   decisions: { at: string; policy: string; mode: string; action: "deny" | "redact"; reasons: string[]; model: string; target: string }[];
   apps: { name: string; status: string; label: string; last_seen: string | null; note: string }[];
   record: { enabled: boolean; retention_days: number };
+}
+
+// Approval before publishing
+export interface AgentReview {
+  flow_id: string;
+  name: string;
+  owner: string;
+  workspace: string;
+  status: "pending" | "approved" | "rejected" | "published" | "retired";
+  requested_at: string | null;
+  reviewed_by: string;
+  reviewed_at: string | null;
+  review_note: string;
+  description: string;
+  components: string[];
+  component_count: number;
+  would_get: { models: string[]; budget_usd: number; budget_duration: string };
+}
+
+export interface ReviewQueue {
+  required: boolean;
+  can_change: boolean;
+  me: string;
+  pending: AgentReview[];
+  decided: AgentReview[];
 }
