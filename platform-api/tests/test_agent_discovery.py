@@ -1,12 +1,16 @@
 """Agent discovery: reading agent definitions from Copilot Studio, Salesforce
-Agentforce, Databricks and ServiceNow into the agent inventory."""
+Agentforce, Databricks, ServiceNow, Bedrock, Vertex AI and Azure AI Foundry
+into the agent inventory."""
 
+import json
 import os
 from urllib.parse import unquote
 
 import httpx
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from loom_platform import config, db
 from loom_platform.inventory import discovery
@@ -17,6 +21,11 @@ ADMIN = {
 }
 ENV = "https://contoso.crm.dynamics.com"
 BOT = "11111111-2222-3333-4444-555555555555"
+GCP_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+GCP_PEM = GCP_KEY.private_bytes(
+    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+).decode()
+FOUNDRY = "https://contoso.services.ai.azure.com/api/projects/sales"
 
 
 class FakePlatforms:
@@ -28,6 +37,88 @@ class FakePlatforms:
         self.calls.append(req)
         host, p = req.url.host, req.url.path
         url = unquote(str(req.url))
+        if host == "login.microsoftonline.com" and b"ai.azure.com" in req.content:
+            assert p == "/tenant-2/oauth2/v2.0/token"
+            return httpx.Response(200, json={"access_token": "foundry-at"})
+        if host == "contoso.services.ai.azure.com":
+            assert req.headers["authorization"] == "Bearer foundry-at" and req.url.params["api-version"] == "v1"
+            assert p == "/api/projects/sales/agents"
+            if req.url.params.get("after") != "asst_1":
+                one = {
+                    "id": "asst_1",
+                    "name": "Quote helper",
+                    "model": "gpt-4.1",
+                    "tools": [{"type": "file_search"}, {"type": "openapi"}],
+                    "metadata": {"owner": "kim@contoso.com"},
+                    "created_at": 1764000000,
+                }
+                return httpx.Response(200, json={"data": [one], "has_more": True, "last_id": "asst_1"})
+            hosted = {
+                "id": "triage",
+                "name": "triage",
+                "versions": {"latest": {"status": "active", "definition": {"kind": "hosted"}}},
+            }
+            return httpx.Response(200, json={"data": [hosted], "has_more": False})
+        if host == "bedrock-agent.us-east-1.amazonaws.com":
+            auth = req.headers["authorization"]
+            assert (
+                auth.startswith("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/")
+                and "/us-east-1/bedrock/aws4_request" in auth
+            )
+            assert "x-amz-date" in req.headers
+            if p == "/agents/":
+                return httpx.Response(
+                    200,
+                    json={
+                        "agentSummaries": [
+                            {
+                                "agentId": "ABCDE12345",
+                                "agentName": "claims-bot",
+                                "agentStatus": "PREPARED",
+                                "updatedAt": "2026-11-28T10:00:00Z",
+                                "guardrailConfiguration": {"guardrailIdentifier": "g1"},
+                            }
+                        ]
+                    },
+                )
+            if p == "/agents/ABCDE12345/":
+                arn = "arn:aws:bedrock:us-east-1:123:agent/ABCDE12345"
+                model = "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4"
+                return httpx.Response(200, json={"agent": {"agentArn": arn, "foundationModel": model}})
+            if p == "/agents/ABCDE12345/agentversions/DRAFT/actiongroups/":
+                groups = [
+                    {"actionGroupName": "file-claim", "actionGroupState": "ENABLED"},
+                    {"actionGroupName": "old", "actionGroupState": "DISABLED"},
+                ]
+                return httpx.Response(200, json={"actionGroupSummaries": groups})
+            if p.startswith("/tags/"):
+                assert "arn%3Aaws%3Abedrock" in req.url.raw_path.decode()
+                return httpx.Response(200, json={"tags": {"owner": "pat@acme.com"}})
+        if host == "bedrock-agentcore-control.us-east-1.amazonaws.com":
+            assert "/us-east-1/bedrock-agentcore/aws4_request" in req.headers["authorization"]
+            rt = {"agentRuntimeId": "rt-1", "agentRuntimeName": "pricing_agent", "status": "READY"}
+            return httpx.Response(200, json={"agentRuntimes": [rt]})
+        if host == "oauth2.googleapis.com":
+            form = dict(x.split("=", 1) for x in req.content.decode().split("&"))
+            claims = jwt.decode(
+                form["assertion"],
+                GCP_KEY.public_key(),
+                algorithms=["RS256"],
+                audience="https://oauth2.googleapis.com/token",
+            )
+            assert claims["iss"] == "finder@acme-ai.iam.gserviceaccount.com"
+            return httpx.Response(200, json={"access_token": "g-at"})
+        if host == "us-central1-aiplatform.googleapis.com":
+            assert req.headers["authorization"] == "Bearer g-at"
+            assert p == "/v1/projects/acme-ai/locations/us-central1/reasoningEngines"
+            eng = {
+                "name": "projects/123/locations/us-central1/reasoningEngines/987",
+                "displayName": "Travel planner",
+                "labels": {"owner": "dee_at_acme_dot_com"},
+                "spec": {"agentFramework": "google-adk"},
+                "updateTime": "2026-11-30T00:00:00Z",
+            }
+            return httpx.Response(200, json={"reasoningEngines": [eng]})
         if host == "login.microsoftonline.com":
             assert (
                 p == "/tenant-1/oauth2/v2.0/token"
@@ -274,3 +365,99 @@ async def test_bad_input_and_refused_credentials(api):
     assert r.status_code == 502
     listed = (await api.get("/api/inventory/sources", headers=ADMIN)).json()
     assert listed["sources"][0]["last_outcome"] == "failed" and "databricks" in listed["platforms"]
+
+
+async def test_cloud_agent_platforms(api):
+    bed = await add(
+        api,
+        {
+            "platform": "bedrock",
+            "access_key_id": "AKIAEXAMPLE",
+            "secret_access_key": "wJalrXUtnFEMI/K7MDENG",
+            "regions": ["us-east-1"],
+        },
+    )
+    assert bed["agents"] == 2 and "wJalr" not in str(bed)
+    sa = {
+        "type": "service_account",
+        "project_id": "acme-ai",
+        "client_email": "finder@acme-ai.iam.gserviceaccount.com",
+        "private_key": GCP_PEM,
+        "private_key_id": "k1",
+    }
+    vx = await add(
+        api,
+        {
+            "platform": "vertex",
+            "project_id": "acme-ai",
+            "locations": ["us-central1"],
+            "service_account_json": json.dumps(sa),
+        },
+    )
+    assert vx["agents"] == 1 and vx["secret_hint"] == "key file"
+    fd = await add(
+        api,
+        {
+            "platform": "foundry",
+            "tenant_id": "tenant-2",
+            "client_id": "app-2",
+            "client_secret": "foundry-secret",
+            "projects": [FOUNDRY],
+        },
+    )
+    assert fd["agents"] == 2
+
+    data = (await api.get("/api/inventory", headers=ADMIN)).json()
+    claims = agents_of(data, "bedrock")["claims-bot"]
+    assert claims["owner"] == "pat@acme.com" and claims["imported"]["models"] == ["anthropic.claude-sonnet-4"]
+    assert claims["imported"]["actions"] == 1 and claims["telemetry"] == "config"
+    assert agents_of(data, "bedrock")["pricing_agent"]["imported"]["platform_type"] == "AgentCore runtime"
+    travel = agents_of(data, "vertex")["Travel planner"]
+    assert travel["owner"] == "dee@acme.com" and "google-adk" in travel["imported"]["platform_type"]
+    quote = agents_of(data, "foundry")["Quote helper"]
+    assert quote["owner"] == "kim@contoso.com" and quote["imported"]["actions"] == 1
+    assert agents_of(data, "foundry")["triage"]["imported"]["platform_type"] == "hosted"
+
+    # Oracle and Workday agents come in by import
+    r = await api.post(
+        "/api/inventory/import",
+        json={"platform": "oracle", "agents": [{"id": "o1", "name": "Invoice agent", "owner": "fin@acme.com"}]},
+        headers=ADMIN,
+    )
+    assert r.status_code == 200, r.text
+    r = await api.post(
+        "/api/inventory/import",
+        json={"platform": "workday", "agents": [{"id": "w1", "name": "Onboarding"}]},
+        headers=ADMIN,
+    )
+    assert r.status_code == 200, r.text
+
+
+async def test_cloud_platform_input_checks(api):
+    r = await api.post(
+        "/api/inventory/sources",
+        json={"platform": "bedrock", "access_key_id": "AKIA", "secret_access_key": "x", "regions": ["virginia"]},
+        headers=ADMIN,
+    )
+    assert r.status_code == 400 and "AWS region" in r.json()["detail"]
+    r = await api.post(
+        "/api/inventory/sources",
+        json={
+            "platform": "foundry",
+            "tenant_id": "t",
+            "client_id": "c",
+            "client_secret": "s",
+            "projects": ["http://x"],
+        },
+        headers=ADMIN,
+    )
+    assert r.status_code == 400 and "https" in r.json()["detail"]
+    s = (
+        await api.post(
+            "/api/inventory/sources",
+            json={"platform": "vertex", "project_id": "p", "service_account_json": "not json"},
+            headers=ADMIN,
+        )
+    ).json()
+    r = await api.post(f"/api/inventory/sources/{s['id']}/sync", headers=ADMIN)
+    assert r.status_code == 502 and "JSON key" in r.json()["detail"]
