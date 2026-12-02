@@ -15,7 +15,7 @@ This is for a shared install your organisation runs: on Azure Kubernetes Service
 | A base domain | `posterra.example.com` | Posterra uses `auth.`, `studio.`, `console.`, `gateway.`, `traces.`, `connectors.` and `grafana.` under it |
 | A wildcard DNS record | `*.posterra.example.com` → ingress IP | |
 | A wildcard TLS certificate | from cert-manager | Stored as a Secret named `loom-tls` in the `loom` namespace |
-| A container registry | `myorg.azurecr.io` | For the Posterra console image, which you build |
+| A container registry (optional) | `myorg.azurecr.io` | Only if the cluster can't pull from `ghcr.io` |
 | PostgreSQL 16+ (optional) | Azure Database for PostgreSQL Flexible Server | Or keep the in-cluster one |
 | Redis (optional) | Azure Cache for Redis | Or keep the in-cluster Valkey |
 | S3-compatible storage (optional) | any S3 API | For trace payloads. Or keep the in-cluster SeaweedFS |
@@ -24,19 +24,54 @@ This is for a shared install your organisation runs: on Azure Kubernetes Service
 
 Tools on your workstation: `kubectl`, `helm`, `docker` and `git`, signed in to the cluster (`kubectl get nodes` works) and the registry (`docker login`).
 
-## Step 2. Build and push the console image
+## Step 2. Get the chart and the image
 
-Posterra's own image is built from the repository. Use a release tag so the image matches the chart:
+From release 0.5.0, every release publishes two things to GitHub Container Registry. Both are signed with Sigstore, and the image comes with an SBOM:
+
+| What | Where |
+|---|---|
+| The Helm chart | `oci://ghcr.io/capacityspclst/posterra/charts/loom` |
+| The console and Platform API image, for amd64 and arm64 | `ghcr.io/capacityspclst/posterra/platform-api:<version>` |
+
+The chart already points at the published image, so there is nothing to build. Download the chart to get its values files:
+
+```bash
+VERSION=0.5.0
+helm pull oci://ghcr.io/capacityspclst/posterra/charts/loom --version $VERSION --untar
+ls loom/values-*.yaml     # values-enterprise.yaml is your starting point
+```
+
+**Check the signatures** (optional, recommended), with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
+
+```bash
+cosign verify ghcr.io/capacityspclst/posterra/platform-api:$VERSION \
+  --certificate-identity-regexp 'https://github.com/capacityspclst/posterra/.github/workflows/release.yml@refs/tags/v.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+**If the cluster can't reach ghcr.io**, copy the image into your own registry, and set `platform.image.repository` to it in step 5:
+
+```bash
+docker buildx imagetools create -t myorg.azurecr.io/posterra/platform-api:$VERSION \
+  ghcr.io/capacityspclst/posterra/platform-api:$VERSION
+```
+
+(If your registry is ACR and the cluster is attached to it, nothing else is needed. Otherwise add a pull secret under `global.imagePullSecrets`.)
+
+<details>
+<summary>Release 0.4.0 and earlier: build the image yourself</summary>
 
 ```bash
 git clone https://github.com/capacityspclst/posterra && cd posterra
 git checkout v0.4.0
 REG=myorg.azurecr.io
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -f platform-api/Dockerfile -t $REG/loom/platform-api:0.4.0 --push .
+  -f platform-api/Dockerfile -t $REG/posterra/platform-api:0.4.0 --push .
 ```
 
-(If your registry is ACR and the cluster is attached to it, nothing else is needed. Otherwise add a pull secret under `global.imagePullSecrets`.)
+Then use `deploy/helm/loom` from that checkout as the chart, and set `platform.image.repository: myorg.azurecr.io/posterra/platform-api` in step 5.
+
+</details>
 
 ## Step 3. Prepare the databases (only if you use managed PostgreSQL)
 
@@ -68,7 +103,7 @@ kubectl -n loom get secret loom-secrets   # must exist before step 6, unless Hel
 
 ## Step 5. Write your values file
 
-Start from [`values-enterprise.yaml`](../../deploy/helm/loom/values-enterprise.yaml) and override every `CHANGE ME` in your own file, for example `my-org.yaml`:
+Start from `loom/values-enterprise.yaml` from step 2 (also in the repository as [`values-enterprise.yaml`](../../deploy/helm/loom/values-enterprise.yaml)) and override every `CHANGE ME` in your own file, for example `my-org.yaml`:
 
 ```yaml
 global:
@@ -80,10 +115,10 @@ global:
 ingress:
   className: webapprouting.kubernetes.azure.com
 
-platform:
-  image:
-    repository: myorg.azurecr.io/loom/platform-api
-    tag: "0.4.0"
+# Only if you copied the image into your own registry (step 2):
+# platform:
+#   image:
+#     repository: myorg.azurecr.io/posterra/platform-api
 
 keycloak:
   entraId:
@@ -118,10 +153,12 @@ To keep a data service in the cluster instead, set its `enabled: true` (for exam
 ## Step 6. Install
 
 ```bash
-helm upgrade --install loom deploy/helm/loom -n loom \
-  -f deploy/helm/loom/values-enterprise.yaml -f my-org.yaml \
+helm upgrade --install loom oci://ghcr.io/capacityspclst/posterra/charts/loom --version $VERSION -n loom \
+  -f loom/values-enterprise.yaml -f my-org.yaml \
   --wait --timeout 30m
 ```
+
+(For 0.4.0, use `deploy/helm/loom` and `deploy/helm/loom/values-enterprise.yaml` from your checkout instead.)
 
 Then check:
 

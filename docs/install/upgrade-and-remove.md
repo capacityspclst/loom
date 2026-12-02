@@ -19,7 +19,7 @@ Posterra upgrades in place. Your data, passwords, users, agents and keys are kep
    |---|---|
    | Laptop | `make up` |
    | DGX Spark | the same `./deploy/local/bootstrap.sh` command, with the same `PROFILE` and `EXTRA_VALUES` |
-   | Kubernetes | build and push the new image (step 2 of the [Kubernetes guide](kubernetes.md#step-2-build-and-push-the-console-image)), then the same `helm upgrade --install` with the new `platform.image.tag` |
+   | Kubernetes | the same `helm upgrade --install` with the new `--version` (see [step 6 of the Kubernetes guide](kubernetes.md#step-6-install)). The chart brings the matching image. If you copy images into your own registry, copy the new one first |
 
    The script rebuilds the console image, and Helm restarts only the pods that changed. An upgrade usually takes 1 to 5 minutes.
 

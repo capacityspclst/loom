@@ -17,6 +17,7 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ### Added
 
+- **Published, signed releases.** Each release now publishes the Helm chart to `oci://ghcr.io/capacityspclst/posterra/charts/loom` and the Posterra image to `ghcr.io/capacityspclst/posterra/platform-api` for amd64 and arm64, with an SBOM and build provenance, both signed with Sigstore. An enterprise install is now `helm install` from the registry, with nothing to build. (#33)
 - **Demo mode.** **Show demo data** in the account menu, or on the setup checklist, fills every page with a sample organisation, Acme: 90 days of usage and spend, agents, policies and their decisions, savings tests, compliance coverage, AI apps, connections and alerts, dated relative to today. It runs in your browser only, so this install's data, the prompt record included, is never touched, and other admins keep seeing the real data. A banner stays on every page, changes and exports are turned off, and **Leave demo** returns to the real data. (#32)
 - **A setup checklist on Home.** A new install shows the seven steps that make Posterra ready for an organisation: connect a frontier model, Entra ID sign-in, add your team, turn on a policy, cost centres, publish a first agent, and alert destinations. Each step ticks itself off from live data and opens the right page. Steps that don't apply can be skipped, and the list can be hidden and brought back from the account menu. (#31)
 - **A step-by-step installation guide** in `docs/install/`: one page each for a laptop, a DGX Spark (free GPU, or sharing an existing vLLM server) and AKS or any cluster, then first steps from sign-in to a published agent, upgrades, backups, removal and troubleshooting. Linked from the README. (#29)
@@ -26,6 +27,10 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 ### Fixed
 
 - **Daily spend charts with little history.** Home and AI usage now show every day of the period, so a single day of spend draws as a peak instead of an empty chart, and the spend tile says it is too early to compare weeks instead of leaving the comparison blank. (#30)
+
+### Upgrade notes
+
+- The chart's default image is now `ghcr.io/capacityspclst/posterra/platform-api`. Laptop and Spark installs are unaffected, since `bootstrap.sh` still builds the image from your checkout. If you set `platform.image.repository` yourself, nothing changes.
 
 ## 0.4.0 - 2026-12-01 · Control plane for all AI use
 

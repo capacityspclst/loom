@@ -72,7 +72,7 @@ def test_versions_match_latest_release():
     latest = next(r.version for r in releases.parse((ROOT / "CHANGELOG.md").read_text()) if r.version != "Unreleased")
     chart = (ROOT / "deploy/helm/loom/Chart.yaml").read_text()
     values = (ROOT / "deploy/helm/loom/values.yaml").read_text()
-    platform_tag = re.search(r"repository: loom/platform-api\n\s+tag: \"([^\"]+)\"", values)
+    platform_tag = re.search(r"repository: \S*/platform-api\n\s+tag: \"([^\"]+)\"", values)
     found = {
         "loom_platform.__version__": __version__,
         "platform-api/pyproject.toml": tomllib.loads((ROOT / "platform-api/pyproject.toml").read_text())["project"][

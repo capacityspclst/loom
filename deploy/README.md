@@ -18,7 +18,7 @@ Profiles are values files, not forks:
 | Keycloak | `keycloak/keycloak` | Sign-in for everything. Local accounts now, Entra ID later | `http://auth.loom.localtest.me` |
 | oauth2-proxy (x3) | `oauth2-proxy/oauth2-proxy` | Puts Keycloak sign-in in front of Studio, the console and the gateway admin UI | |
 | Posterra Studio | `langflowai/langflow` (pinned, Posterra theme, components and templates added, ADR-0006) | Visual agent builder, single sign-in | `http://studio.loom.localtest.me` |
-| Platform API + Posterra Admin Console | `loom/platform-api` (built from this repo by `bootstrap.sh`) | Models, gateway, Studio catalog, users, health, audit log; agent publishing | `http://console.loom.localtest.me` |
+| Platform API + Posterra Admin Console | `ghcr.io/capacityspclst/posterra/platform-api` (published for each release; `bootstrap.sh` builds it from your checkout) | Models, gateway, Studio catalog, users, health, audit log; agent publishing | `http://console.loom.localtest.me` |
 | LiteLLM | `litellm/litellm` (pinned, OSS features only) | AI gateway: model aliases, fallbacks, keys, spend logs | `http://gateway.loom.localtest.me/ui` |
 | Langfuse | `langfuse/langfuse`, `langfuse-worker` | Traces for every model call | `http://traces.loom.localtest.me` |
 | PostgreSQL + pgvector | `pgvector/pgvector` | Databases for Keycloak, Langflow, LiteLLM, Langfuse | |
@@ -132,7 +132,7 @@ The chart only uses standard Kubernetes APIs. Without k3d:
 
 ## Enterprise (AKS or any cluster)
 
-`values-enterprise.yaml` is the Phase 3 starting point: TLS from cert-manager, credentials from External Secrets Operator, Entra ID in Keycloak (see [docs/runbooks/entra-id.md](../docs/runbooks/entra-id.md)), managed PostgreSQL and Redis, vLLM on a GPU node pool. Set every `CHANGE ME`. The Secret named in `secrets.existingSecret` must contain the same keys as `templates/secrets.yaml`.
+Each release publishes the chart to `oci://ghcr.io/capacityspclst/posterra/charts/loom` and the Posterra image to `ghcr.io/capacityspclst/posterra/platform-api`, both signed; see the [Kubernetes install guide](../docs/install/kubernetes.md). `values-enterprise.yaml` is the Phase 3 starting point: TLS from cert-manager, credentials from External Secrets Operator, Entra ID in Keycloak (see [docs/runbooks/entra-id.md](../docs/runbooks/entra-id.md)), managed PostgreSQL and Redis, vLLM on a GPU node pool. Set every `CHANGE ME`. The Secret named in `secrets.existingSecret` must contain the same keys as `templates/secrets.yaml`.
 
 Ingress: k3s ships Traefik; on AKS use the application routing add-on or any controller (ingress-nginx is retired upstream, so it is not the default).
 

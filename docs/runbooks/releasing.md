@@ -40,6 +40,17 @@ Write the line for an admin, not a developer: what they can now do, and where. E
 
    Then create a GitHub release from the tag and paste that version's section of the changelog as its notes.
 
+6. **Check the publish.** The tag starts the **release** workflow (`.github/workflows/release.yml`). It checks that the tag matches the chart version, then publishes:
+
+   - the image `ghcr.io/capacityspclst/posterra/platform-api:<version>` for amd64 and arm64, with an SBOM and build provenance, signed with Sigstore;
+   - the chart `oci://ghcr.io/capacityspclst/posterra/charts/loom`, also signed, and attached to the GitHub release.
+
+   If the GitHub release didn't exist yet when the workflow ran, attach `loom-<version>.tgz` from the run's summary by hand, or re-run the workflow.
+
+   The first time, open the two packages under the repository's **Packages** and check that their visibility is **Public**, so customers can pull them without signing in.
+
+   To check that everything builds without publishing, run the workflow by hand from any branch (**Actions → release → Run workflow**). Only a version tag pushes anything.
+
 ## Checking it
 
 `make up` builds the Platform API image with the new tag. In the console, the sidebar shows **Posterra 0.4.0**, and the Releases page marks 0.4.0 as **Running**.
