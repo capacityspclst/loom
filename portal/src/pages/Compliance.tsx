@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { api, type ComplianceControl, type ComplianceOverview, type ControlStatus, type CompliancePack, type PackCheck } from "../api";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, when } from "../ui";
+import { periodLabel, usePeriod } from "../period";
 import { Donut, Legend, STATUS as COLOR, inkOn } from "../charts";
 
 const STATUS: Record<ControlStatus, { tone: "ok" | "warn" | "bad" | "info" | "muted"; label: string }> = {
@@ -26,7 +27,7 @@ const EVIDENCE: Record<string, string> = {
   evaluation: "Evaluations",
   connectors: "Connections",
 };
-const PERIODS = [30, 90, 180, 365];
+const PERIODS = [7, 30, 90, 180, 365];
 
 // A label that fits a heatmap cell: "Article 12" -> "12", "GOVERN 1.1" -> "GV 1.1".
 function shortRef(ref: string): string {
@@ -50,7 +51,7 @@ function Summary({ summary }: { summary: Record<ControlStatus, number> }) {
 }
 
 export default function Compliance() {
-  const [days, setDays] = useState(90);
+  const [days, setDays] = usePeriod();
   const data = useLoad(() => api.get<ComplianceOverview>(`/api/compliance?days=${days}`), [days]);
   const [fwId, setFwId] = useState("eu-ai-act");
   const [making, setMaking] = useState(false);
@@ -70,7 +71,7 @@ export default function Compliance() {
             <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" style={{ width: "auto" }}>
               {PERIODS.map((n) => (
                 <option key={n} value={n}>
-                  Last {n} days
+                  {periodLabel(n)}
                 </option>
               ))}
             </select>

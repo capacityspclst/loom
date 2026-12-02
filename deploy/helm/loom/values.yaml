@@ -281,10 +281,11 @@ langflow:
 # ---------------------------------------------------------------------------
 platform:
   enabled: true
-  # Built from platform-api/ and portal/ (deploy/local/bootstrap.sh builds and
-  # imports it into k3d). Enterprise: push it to your registry.
+  # Published for every release (amd64 and arm64, signed) by
+  # .github/workflows/release.yml. deploy/local/bootstrap.sh builds it from
+  # the checkout instead and loads it into the cluster under the same name.
   image:
-    repository: loom/platform-api
+    repository: ghcr.io/capacityspclst/posterra/platform-api
     tag: "0.4.0"
     pullPolicy: IfNotPresent
     # Set by bootstrap.sh to the ID of the image it just built. A rebuild keeps

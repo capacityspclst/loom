@@ -1,0 +1,251 @@
+// Executive report: one printable page for leaders who never open the console.
+// What AI cost this month and where it went, how safe it is, and what needs a
+// decision. "Print or save as PDF" uses the browser's own print, with a print
+// stylesheet that leaves out the console around it.
+import { useMemo, useState } from "react";
+import {
+  api,
+  type ComplianceOverview,
+  type EstateOverview,
+  type InventoryOverview,
+  type Ledger,
+  type PoliciesOverview,
+  type SavingsOverview,
+  type UsageOverview,
+} from "../api";
+import type { PageId } from "../App";
+import { BarChart, BarList, Donut, SERIES, STATUS, OTHER, compact, money, pct } from "../charts";
+import { Button, Empty, useLoad } from "../ui";
+
+function monthsBack(n: number, from = new Date()): string[] {
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - i, 1));
+    return d.toISOString().slice(0, 7);
+  });
+}
+const monthName = (m: string, short = false) =>
+  new Date(`${m}-15T12:00:00Z`).toLocaleDateString(undefined, short ? { month: "short" } : { month: "long", year: "numeric" });
+
+export default function Report({ go }: { go: (id: PageId) => void }) {
+  const choices = monthsBack(12);
+  // The last full month by default: that is what a monthly report covers.
+  const [month, setMonth] = useState(choices[1]);
+  const trendMonths = useMemo(() => monthsBack(6, new Date(`${month}-15T12:00:00Z`)).reverse(), [month]);
+
+  const ledgers = useLoad(() => Promise.all(trendMonths.map((m) => api.get<Ledger>(`/api/ledger?month=${m}`))), [month]);
+  const usage = useLoad(() => api.get<UsageOverview>("/api/usage?days=30"));
+  const inv = useLoad(() => api.get<InventoryOverview>("/api/inventory"));
+  const pol = useLoad(() => api.get<PoliciesOverview>("/api/policies"));
+  const comp = useLoad(() => api.get<ComplianceOverview>("/api/compliance?days=90"));
+  const sav = useLoad(() => api.get<SavingsOverview>("/api/savings"));
+  const est = useLoad(() => api.get<EstateOverview>("/api/estate"));
+
+  const cur = ledgers.data?.[ledgers.data.length - 1];
+  const prev = ledgers.data?.[ledgers.data.length - 2];
+  const change = cur && prev && prev.totals.total_usd > 0 ? (cur.totals.total_usd - prev.totals.total_usd) / prev.totals.total_usd : null;
+  const share = usage.data?.totals.share_through_loom.by_cost ?? usage.data?.totals.share_through_loom.by_tokens ?? null;
+
+  const inMonth = (iso: string) => iso.slice(0, 7) === month;
+  const decisions = (pol.data?.decisions ?? []).filter((d) => inMonth(d.at));
+  const blocked = decisions.filter((d) => d.action === "deny").length;
+  const redacted = decisions.filter((d) => d.action === "redact").length;
+
+  const agents = (inv.data?.agents ?? []).filter((a) => a.state !== "retired");
+  const risk = { high: 0, medium: 0, low: 0 };
+  for (const a of agents) risk[a.risk_level] += 1;
+  const attention = agents.filter((a) => a.risk_level === "high" || a.owner_status === "left" || a.owner_status === "not_found" || a.attestation_overdue);
+
+  const fws = comp.data?.frameworks ?? [];
+  const coverage = (f: ComplianceOverview["frameworks"][number]) => {
+    const s = f.summary;
+    const all = (s.met ?? 0) + (s.attested ?? 0) + (s.partial ?? 0) + (s.gap ?? 0) + (s.manual ?? 0);
+    return all ? ((s.met ?? 0) + (s.attested ?? 0)) / all : 0;
+  };
+  const gaps = fws.reduce((a, f) => a + (f.summary.gap ?? 0), 0);
+
+  const switchable = (sav.data?.tests ?? []).filter((t) => t.results?.recommendation === "switch" && !t.applied_at);
+  const undecided = est.data?.summary.undecided_high_risk ?? 0;
+
+  const decide: { text: string; page: PageId }[] = [];
+  if (switchable.length)
+    decide.push({
+      text: `Switch ${switchable.length} workload${switchable.length === 1 ? "" : "s"} to a cheaper model that passed its quality test, saving about ${money(switchable.reduce((a, t) => a + (t.results?.projected_monthly_saving ?? 0), 0))} a month.`,
+      page: "savings",
+    });
+  if (undecided) decide.push({ text: `Decide on ${undecided} high-risk AI app${undecided === 1 ? "" : "s"} people use that nobody has approved or blocked.`, page: "estate" });
+  if (attention.length)
+    decide.push({ text: `${attention.length} agent${attention.length === 1 ? " needs" : "s need"} an owner, a review or a risk decision.`, page: "inventory" });
+  if (gaps) decide.push({ text: `Close ${gaps} compliance gap${gaps === 1 ? "" : "s"} across ${fws.length} frameworks.`, page: "compliance" });
+  if (cur && cur.totals.unallocated_usd > 0)
+    decide.push({ text: `${money(cur.totals.unallocated_usd)} of spend isn't charged to any cost centre yet.`, page: "ledger" });
+
+  const trend = (ledgers.data ?? []).map((l) => ({
+    month: l.month,
+    gateway: l.totals.gateway_usd,
+    gpu: l.totals.gpu_usd,
+    outside: l.totals.outside_usd,
+    seats: l.totals.seats_usd,
+  }));
+
+  return (
+    <div className="report stack" style={{ gap: 20 }}>
+      <header className="page-header report-head">
+        <div>
+          <div className="report-kicker">Executive report</div>
+          <h1>AI across the organisation · {monthName(month)}</h1>
+          <p className="lead">What AI cost and where it went, how safely it is used, and the decisions that are waiting.</p>
+        </div>
+        <div className="actions no-print">
+          <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" style={{ width: "auto" }}>
+            {choices.map((m) => (
+              <option key={m} value={m}>
+                {monthName(m)}
+              </option>
+            ))}
+          </select>
+          <Button variant="primary" onClick={() => window.print()}>
+            Print or save as PDF
+          </Button>
+        </div>
+      </header>
+
+      <section className="report-kpis">
+        <div className="report-kpi">
+          <div className="report-kpi-label">Total AI cost</div>
+          <div className="report-kpi-value">{cur ? money(cur.totals.total_usd) : "–"}</div>
+          <div className="muted small">
+            {change == null ? "First month on record" : `${change >= 0 ? "Up" : "Down"} ${pct(Math.abs(change))} on ${prev ? monthName(prev.month, true) : "last month"}`}
+          </div>
+        </div>
+        <div className="report-kpi">
+          <div className="report-kpi-label">Governed by Posterra</div>
+          <div className="report-kpi-value">{share == null ? "–" : pct(share)}</div>
+          <div className="muted small">of AI spend goes through Posterra's controls</div>
+        </div>
+        <div className="report-kpi">
+          <div className="report-kpi-label">Risky requests stopped</div>
+          <div className="report-kpi-value">{pol.data ? compact(blocked + redacted) : "–"}</div>
+          <div className="muted small">
+            {compact(blocked)} blocked, {compact(redacted)} cleaned of personal data
+          </div>
+        </div>
+        <div className="report-kpi">
+          <div className="report-kpi-label">Savings found</div>
+          <div className="report-kpi-value">{sav.data ? money(sav.data.totals.projected_monthly_saving) : "–"}</div>
+          <div className="muted small">a month, from cheaper models that pass quality tests</div>
+        </div>
+      </section>
+
+      <div className="report-grid">
+        <section className="card report-section">
+          <h2>Cost over six months</h2>
+          {trend.some((t) => t.gateway + t.gpu + t.outside + t.seats > 0) ? (
+            <BarChart
+              label="AI cost by month and category"
+              data={trend}
+              x="month"
+              xLabel={(m) => monthName(m, true)}
+              format={money}
+              height={220}
+              series={[
+                { key: "gateway", label: "Through Posterra" },
+                { key: "gpu", label: "Own GPUs" },
+                { key: "outside", label: "Outside Posterra" },
+                { key: "seats", label: "Seats and licences" },
+              ]}
+            />
+          ) : (
+            <Empty>{ledgers.loading ? "Loading…" : "No costs recorded yet."}</Empty>
+          )}
+        </section>
+        <section className="card report-section">
+          <h2>Where the money went</h2>
+          {cur && cur.by_cost_centre.length ? (
+            <BarList
+              label="Cost by cost centre"
+              format={money}
+              items={[...cur.by_cost_centre]
+                .sort((a, b) => b.total_usd - a.total_usd)
+                .slice(0, 6)
+                .map((c, i) => ({ label: c.name, value: c.total_usd, color: c.id === "" || /unallocated/i.test(c.name) ? OTHER : SERIES[i % SERIES.length] }))}
+            />
+          ) : (
+            <Empty>No cost centres yet.</Empty>
+          )}
+        </section>
+      </div>
+
+      <div className="report-grid">
+        <section className="card report-section">
+          <h2>Agents and their risk</h2>
+          {agents.length ? (
+            <div className="report-risk">
+              <Donut
+                label="Agents by risk"
+                size={130}
+                center={String(agents.length)}
+                centerLabel="agents"
+                items={[
+                  { label: "High risk", value: risk.high, color: STATUS.bad },
+                  { label: "Medium", value: risk.medium, color: STATUS.warn },
+                  { label: "Low", value: risk.low, color: STATUS.ok },
+                ]}
+              />
+              {attention.length > 0 && (
+                <div className="stack" style={{ gap: 6 }}>
+                  <div className="muted small">Needing attention</div>
+                  {attention.slice(0, 4).map((a) => (
+                    <div key={a.id} className="small">
+                      <strong>{a.name}</strong>{" "}
+                      <span className="muted">
+                        {a.owner_status === "left" ? "owner has left" : a.owner_status === "not_found" ? "no owner found" : a.attestation_overdue ? "review overdue" : "high risk"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <Empty>No agents yet.</Empty>
+          )}
+        </section>
+        <section className="card report-section">
+          <h2>Compliance coverage</h2>
+          {fws.length ? (
+            <BarList
+              label="Controls met per framework"
+              format={pct}
+              max={1}
+              items={fws.map((f) => ({ label: f.short || f.name, value: coverage(f), color: STATUS.ok }))}
+            />
+          ) : (
+            <Empty>No frameworks rated yet.</Empty>
+          )}
+        </section>
+      </div>
+
+      <section className="card report-section">
+        <h2>Decisions waiting</h2>
+        {decide.length ? (
+          <ol className="report-decisions">
+            {decide.map((d) => (
+              <li key={d.page}>
+                <span>{d.text}</span>
+                <button className="link-btn no-print" onClick={() => go(d.page)}>
+                  Open
+                </button>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="muted">Nothing is waiting for a decision this month.</p>
+        )}
+      </section>
+
+      <footer className="muted small report-foot">
+        Prepared by Posterra on {new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}. Costs come from the AI ledger for{" "}
+        {monthName(month)}; usage share, savings, agents and compliance are as of today.
+      </footer>
+    </div>
+  );
+}
