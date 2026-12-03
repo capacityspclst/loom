@@ -1,4 +1,5 @@
-"""FinOps: budgets, the month-end forecast and unusual spend (finops/compute.py).
+"""FinOps: budgets, the month-end forecast and unusual spend (finops/compute.py),
+and ways to save (finops/suggestions.py).
 
 Every hour Posterra checks each budget and the last day's spend. It sends an
 alert to the alert destinations on the Observability page (Teams, ServiceNow,
@@ -28,6 +29,7 @@ from ..auth import Principal, require_admin
 from ..config import Settings, get_settings
 from ..db import AlertEvent, Budget, Setting, get_session, sessions
 from ..finops import compute
+from ..finops import suggestions as ways
 from ..ledger import compute as ledger
 
 log = logging.getLogger("loom.finops")
@@ -151,6 +153,40 @@ async def update_settings(
     await session.commit()
     await audit.record(who.username, "finops.settings", "", body.model_dump())
     return body.model_dump()
+
+
+@router.get("/suggestions")
+async def suggestions(
+    include_dismissed: bool = False,
+    session: AsyncSession = Depends(get_session),
+    _: Principal = Depends(require_admin),
+) -> dict[str, Any]:
+    """Ways to save: what each would save a month and where to act on it."""
+    return await ways.suggest(session, include_dismissed=include_dismissed)
+
+
+class DismissIn(BaseModel):
+    dismissed: bool = True
+
+
+@router.post("/suggestions/{suggestion_id}/dismiss")
+async def dismiss_suggestion(
+    suggestion_id: str,
+    body: DismissIn | None = None,
+    session: AsyncSession = Depends(get_session),
+    who: Principal = Depends(require_admin),
+) -> dict[str, Any]:
+    """Hide a suggestion (or show it again with {"dismissed": false})."""
+    hide = body.dismissed if body else True
+    ids = set(await ways.dismissed(session))
+    if hide:
+        ids.add(suggestion_id[:100])
+    else:
+        ids.discard(suggestion_id)
+    await ways.set_dismissed(session, list(ids))
+    await session.commit()
+    await audit.record(who.username, "finops.suggestion." + ("dismiss" if hide else "restore"), suggestion_id, {})
+    return {"id": suggestion_id, "dismissed": hide}
 
 
 @router.post("/check")

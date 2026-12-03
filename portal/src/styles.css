@@ -2292,3 +2292,47 @@ main {
   margin-left: -1px;
   background: hsl(var(--foreground));
 }
+
+/* ---------- Savings: ways to save */
+.ways {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ways li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 250px;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 18px;
+  border-top: 1px solid hsl(var(--border));
+}
+.ways li:first-child {
+  border-top: 0;
+}
+.ways li.dismissed {
+  opacity: 0.55;
+}
+.ways-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ways-amount {
+  text-align: right;
+}
+.ways-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+@media (max-width: 760px) {
+  .ways li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ways-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

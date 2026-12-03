@@ -2,6 +2,25 @@
 
 The **Savings** page in the Posterra Admin Console shows what a cheaper or local model would save before you switch to it. A **shadow test** replays a sample of real calls on a candidate model in the background. A **judge** model compares each pair of answers. When the candidate holds up, you switch the alias to it in one click, and you can undo the switch. This is roadmap item 6 (release 0.5).
 
+## Ways to save
+
+The top of the Savings page lists **ways to save**: concrete changes that cut AI spend, each with what it would save a month and a button to act on it. Posterra looks at the last 30 days:
+
+| Suggestion | When it appears | Saving shown |
+| --- | --- | --- |
+| **Switch a model** | A shadow test passed its quality bar and the route hasn't been switched. | The test's projected monthly saving (measured). |
+| **Try a cheaper model** | A cloud chat alias cost at least $100 and has no shadow test. | Unknown until a test runs; the spend at stake is shown. The button opens a new shadow test on that alias. |
+| **Drop idle seats** | A seat plan on the AI ledger has fewer active people than seats. | Idle seats × price per seat (measured). |
+| **Stop paying twice** | People pay an AI app on cards or expenses while the company pays for seats on it (the seat plan's AI estate app). | What they paid (measured). |
+| **Buy a team plan** | Three or more people pay the same AI app on cards or expenses and there is no company plan. | Unknown; the spend at stake is shown. |
+| **Use or stop a GPU** | A model server has a monthly cost on the AI ledger and served no calls. | Its monthly cost (measured). |
+| **Cache repeated calls** | Calls to an alias sent exactly the same messages as an earlier call, costing at least $10. | The cost of the repeats (estimated: caching happens in the app or agent that sends them). |
+| **Fix failing calls** | Calls from a key failed but were still billed, at least $10. | Their cost (measured). |
+
+**Dismiss** hides a suggestion for everyone (**Show dismissed** brings it back). The executive report shows the total and lists the biggest ways to save, and **Ask Posterra** can answer "where can we save?" with the same list.
+
+API: `GET /api/finops/suggestions` (`?include_dismissed=true` to include hidden ones) and `POST /api/finops/suggestions/{id}/dismiss` with `{"dismissed": false}` to restore one. Repeated calls are found by comparing the messages of up to 50,000 recent billed calls whose content hasn't been purged.
+
 ## How a shadow test works
 
 1. You pick three aliases:

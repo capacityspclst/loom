@@ -12,6 +12,7 @@ import {
   type Ledger,
   type PoliciesOverview,
   type ReviewQueue,
+  type SavingSuggestions,
   type SavingsOverview,
   type UsageOverview,
   type ValueOverview,
@@ -42,6 +43,7 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
   const pol = useLoad(() => api.get<PoliciesOverview>("/api/policies"));
   const comp = useLoad(() => api.get<ComplianceOverview>("/api/compliance?days=90"));
   const sav = useLoad(() => api.get<SavingsOverview>("/api/savings"));
+  const ways = useLoad(() => api.get<SavingSuggestions>("/api/finops/suggestions"));
   const est = useLoad(() => api.get<EstateOverview>("/api/estate"));
   const fin = useLoad(() => api.get<FinOpsOverview>("/api/finops"));
   const val = useLoad(() => api.get<ValueOverview>(`/api/value?month=${month}`), [month]);
@@ -77,6 +79,15 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
   if (switchable.length)
     decide.push({
       text: `Switch ${switchable.length} workload${switchable.length === 1 ? "" : "s"} to a cheaper model that passed its quality test, saving about ${money(switchable.reduce((a, t) => a + (t.results?.projected_monthly_saving ?? 0), 0))} a month.`,
+      page: "savings",
+    });
+  const otherWays = (ways.data?.suggestions ?? []).filter((x) => x.kind !== "switch_model" && (x.monthly_saving_usd ?? 0) > 0);
+  if (otherWays.length)
+    decide.push({
+      text: `Save about ${money(otherWays.reduce((a, x) => a + (x.monthly_saving_usd ?? 0), 0))} a month in ${otherWays.length} more way${otherWays.length === 1 ? "" : "s"}: ${otherWays
+        .slice(0, 3)
+        .map((x) => `${x.title.charAt(0).toLowerCase()}${x.title.slice(1)} (${money(x.monthly_saving_usd ?? 0)})`)
+        .join(", ")}${otherWays.length > 3 ? ", and more" : ""}.`,
       page: "savings",
     });
   if (undecided) decide.push({ text: `Decide on ${undecided} high-risk AI app${undecided === 1 ? "" : "s"} people use that nobody has approved or blocked.`, page: "estate" });
@@ -164,8 +175,8 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
         </div>
         <div className="report-kpi">
           <div className="report-kpi-label">Savings found</div>
-          <div className="report-kpi-value">{sav.data ? money(sav.data.totals.projected_monthly_saving) : "–"}</div>
-          <div className="muted small">a month, from cheaper models that pass quality tests</div>
+          <div className="report-kpi-value">{ways.data ? money(ways.data.totals.monthly_saving_usd) : "–"}</div>
+          <div className="muted small">a month, from cheaper models, idle seats and GPUs, and spend paid twice</div>
         </div>
       </section>
 
