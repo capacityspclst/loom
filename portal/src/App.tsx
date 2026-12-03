@@ -14,6 +14,7 @@ import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
 import Value from "./pages/Value";
 import FinOps from "./pages/FinOps";
+import Operations from "./pages/Operations";
 import Policies from "./pages/Policies";
 import Inventory, { MyAgents } from "./pages/Inventory";
 import Savings from "./pages/Savings";
@@ -35,6 +36,7 @@ export type PageId =
   | "home"
   | "report"
   | "health"
+  | "aiops"
   | "estate"
   | "usage"
   | "ledger"
@@ -127,6 +129,12 @@ const P: Record<PageId, NavPage> = {
     keywords: "connectors mcp servicenow workday entra",
   },
   health: { id: "health", label: "Health", icon: ICONS.pulse, keywords: "services pods status restart" },
+  aiops: {
+    id: "aiops",
+    label: "AI operations",
+    icon: icon("M3 12h4l3-8 4 16 3-8h4"),
+    keywords: "aiops agent runs traces latency errors slo health targets fallback reliability",
+  },
   observability: { id: "observability", label: "Observability", icon: icon("M3 3v18h18M7 15l4-4 3 3 5-6"), keywords: "alerts traces datadog destinations" },
   activity: { id: "activity", label: "Activity", icon: icon("M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"), keywords: "audit log changes" },
   users: {
@@ -155,7 +163,7 @@ export const SECTIONS: { label: string; pages: PageId[] }[] = [
   { label: "Visibility", pages: ["estate", "usage", "ledger", "value", "finops", "savings"] },
   { label: "Governance", pages: ["policies", "inventory", "approvals", "compliance", "discovery"] },
   { label: "Build", pages: ["models", "gateway", "studio", "connections"] },
-  { label: "Operations", pages: ["health", "observability", "activity", "users", "releases"] },
+  { label: "Operations", pages: ["aiops", "health", "observability", "activity", "users", "releases"] },
 ];
 
 const sectionOf = (id: PageId) => SECTIONS.find((s) => s.pages.includes(id))?.label ?? "";
@@ -564,6 +572,7 @@ export default function App() {
               {page === "home" && <Home me={me} go={go} />}
               {page === "report" && <Report go={go} />}
               {page === "health" && <Health />}
+              {page === "aiops" && <Operations go={go} />}
               {page === "estate" && <Estate />}
               {page === "usage" && <Usage />}
               {page === "ledger" && <Ledger />}

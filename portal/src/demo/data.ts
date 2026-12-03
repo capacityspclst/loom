@@ -155,6 +155,79 @@ const savings = { tests: [{ id: 't1', name: 'Help desk on a local model', source
   { id: 't2', name: 'Sales drafts on Haiku', source_alias: 'sales-writer', candidate_alias: 'agent-fast', judge_alias: 'agent-reasoning', sample_rate: 0.1, max_samples: 300, workspaces: ['sales'], quality_bar: 0.9, status: 'running', message: '', last_run_at: iso(0.05), applied_at: null, applied_by: '', created_by: 'admin', created_at: iso(2), results: res({ samples: 90, scored: 88, quality: 0.88, recommendation: 'collecting', projected_monthly_saving: 540 }) }],
   aliases: [{ name: 'agent-default', location: 'cloud', providers: ['anthropic'], calls_30d: 120000, cost_30d: 1488 }, { name: 'agent-local', location: 'local', providers: [], calls_30d: 30000, cost_30d: 0 }, { name: 'agent-reasoning', location: 'cloud', providers: ['anthropic'], calls_30d: 9600, cost_30d: 2140 }], totals: { projected_monthly_saving: 1260, saved_since_applied: 2310, running: 1, applied: 2 } };
 
+// AI operations: agent runs from traces, gateway calls, health targets (aiops/reliability.py)
+const opsStats = (count, error_rate, p50_ms, p95_ms, cost_per_run_usd, extra = {}) => ({ count, errors: Math.round(count * error_rate), error_rate, p50_ms, p95_ms, cost_usd: +(count * cost_per_run_usd).toFixed(2), cost_per_run_usd, ...extra });
+const opsAgents = [
+  { agent: "IT helper", owner: "sam.rivera", traced: false, runs: null, base: [1900, 0.004, 1800, 5200, 0.012] },
+  { agent: "Claims assistant", owner: "", traced: true, base: [640, 0.031, 9400, 24800, 0.083], tools: 3.4 },
+  { agent: "HR policy bot", owner: "casey.okafor@acme.example", traced: true, base: [410, 0.007, 4100, 9800, 0.021], tools: 1.2 },
+  { agent: "Pipeline bot", owner: "drew.kim", traced: false, runs: null, base: [880, 0.011, 2600, 7400, 0.019] },
+  { agent: "Website chatbot", owner: "morgan.lee", traced: false, runs: null, base: [2400, 0.002, 1100, 3100, 0.004] },
+];
+function opsFor(hours) {
+  const f = hours / 24;
+  const agents = opsAgents.map((a) => {
+    const [n, er, p50, p95, c] = a.base;
+    const s = opsStats(Math.max(1, Math.round(n * f)), er, p50, p95, c, a.traced ? { model_calls: Math.round(n * f * 2.6), tool_calls: Math.round(n * f * a.tools), failed_calls: Math.round(n * f * 0.05) } : {});
+    return { agent: a.agent, owner: a.owner, traced: a.traced, runs: a.traced ? s : null, calls: a.traced ? null : s };
+  });
+  const runs = agents.filter((a) => a.runs).map((a) => a.runs);
+  const sum = (xs, k) => xs.reduce((t, x) => t + x[k], 0);
+  const runCount = sum(runs, "count");
+  const runErr = sum(runs, "errors");
+  const calls = opsStats(Math.round(18400 * f), 0.009, 1500, 6900, 0.011);
+  const byHour = Array.from({ length: hours }, (_, i) => {
+    const h = new Date(Math.floor(now / 36e5) * 36e5 - (hours - 1 - i) * 36e5).toISOString().slice(0, 13) + ":00";
+    const hr = new Date(h + ":00Z").getUTCHours();
+    const load = 0.35 + 0.65 * Math.max(0, Math.sin(((hr - 7) / 12) * Math.PI));
+    const c = Math.round((calls.count / hours) * load * 1.6);
+    const r = Math.round((runCount / hours) * load * 1.6);
+    const spike = i === hours - 5 ? 6 : 1;
+    return { hour: h, calls: c, failed: Math.round(c * 0.008 * spike), runs: r, failed_runs: Math.round(r * 0.02 * spike) };
+  });
+  const aliases = [
+    { alias: "agent-default", fallbacks: ["agent-local"], calls: opsStats(Math.round(11200 * f), 0.006, 1600, 6100, 0.012) },
+    { alias: "agent-local", fallbacks: [], calls: opsStats(Math.round(4100 * f), 0.004, 900, 2800, 0.0006) },
+    { alias: "agent-reasoning", fallbacks: [], calls: opsStats(Math.round(2300 * f), 0.028, 7800, 21400, 0.09) },
+    { alias: "sales-writer", fallbacks: ["agent-default"], calls: opsStats(Math.round(800 * f), 0.003, 2100, 5400, 0.006) },
+  ];
+  const errs = ["Tool lookup_policy timed out after 30 s", "Model returned an empty answer after 3 retries", "Claims system returned 503", "Tool update_claim was refused: write access not granted"];
+  const failed_runs = Array.from({ length: 6 }, (_, i) => ({
+    trace_id: ["4bf92f3577b34da6a3ce929d0e0e4736", "0af7651916cd43dd8448eb211c80319c", "5b8efff798038103d269b633813fc60c", "d4cda95b652f4a1592b449d5929fda1b", "80f198ee56343ba864fe8b2a57d3eff7", "c1a2e37f9b5d4e60a8f3b7d2e91c0f45"][i],
+    agent: i % 3 === 2 ? "HR policy bot" : "Claims assistant",
+    at: new Date(now - (i * 2.3 + 0.4) * 36e5).toISOString(),
+    duration_ms: [30420, 12800, 4100, 31050, 9800, 18200][i],
+    error: errs[i % errs.length],
+    model_calls: [3, 5, 2, 4, 2, 3][i],
+    tool_calls: [2, 1, 1, 3, 0, 2][i],
+    failed_calls: [1, 2, 1, 1, 1, 1][i],
+  }));
+  const targets = [
+    { id: "claims-assistant-error-rate", name: "Claims assistant: error rate", scope: "agent", target: "Claims assistant", metric: "error_rate", threshold: 0.02, window_minutes: 60, min_volume: 20, enabled: true, owner: "claims-ops", state: "breached", state_since: new Date(now - 4.2 * 36e5).toISOString(), last_value: 0.031, checked_at: new Date(now - 2 * 6e4).toISOString() },
+    { id: "agent-default-p95", name: "agent-default answers fast", scope: "alias", target: "agent-default", metric: "p95_ms", threshold: 8000, window_minutes: 60, min_volume: 20, enabled: true, owner: "platform", state: "ok", state_since: new Date(now - 3 * 864e5).toISOString(), last_value: 6100, checked_at: new Date(now - 2 * 6e4).toISOString() },
+    { id: "hr-policy-bot-cost", name: "HR policy bot cost per run", scope: "agent", target: "HR policy bot", metric: "cost_per_run_usd", threshold: 0.05, window_minutes: 1440, min_volume: 20, enabled: true, owner: "casey.okafor@acme.example", state: "ok", state_since: new Date(now - 6 * 864e5).toISOString(), last_value: 0.021, checked_at: new Date(now - 2 * 6e4).toISOString() },
+    { id: "everything-error-rate", name: "Everything: error rate", scope: "all", target: "", metric: "error_rate", threshold: 0.03, window_minutes: 15, min_volume: 50, enabled: true, owner: "platform", state: "ok", state_since: new Date(now - 2 * 864e5).toISOString(), last_value: 0.009, checked_at: new Date(now - 2 * 6e4).toISOString() },
+  ];
+  return {
+    hours,
+    totals: {
+      runs: runCount ? { count: runCount, errors: runErr, error_rate: +(runErr / runCount).toFixed(4), p50_ms: null, p95_ms: 24800, cost_usd: sum(runs, "cost_usd"), cost_per_run_usd: +(sum(runs, "cost_usd") / runCount).toFixed(4) } : null,
+      calls,
+      agents: agents.length,
+      traced_agents: runs.length,
+      targets_breached: targets.filter((t) => t.state === "breached").length,
+      aliases_without_fallback: aliases.filter((a) => !a.fallbacks.length).length,
+    },
+    by_hour: byHour,
+    agents: agents.sort((a, b) => (b.runs || b.calls).count - (a.runs || a.calls).count),
+    aliases,
+    failed_runs: failed_runs.filter((r) => new Date(r.at).getTime() > now - hours * 36e5),
+    targets,
+    scopes: { all: "Everything", agent: "Agent", alias: "Model alias", key: "Gateway key", workspace: "Workspace" },
+    metrics: { error_rate: "Error rate", p95_ms: "p95 latency", cost_per_run_usd: "Cost per run" },
+  };
+}
+
 // Ways to save (finops/suggestions.py): consistent with the ledger, savings and expenses above
 const way = (id, kind, title, detail, monthly_saving_usd, spend_usd, confidence, page, action) => ({ id, kind, title, detail, monthly_saving_usd, spend_usd, confidence, page, action, dismissed: false });
 const waysAll = [
@@ -435,6 +508,8 @@ export function demoGet(url: string) {
       return finopsFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
     case "/api/value":
       return valueFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
+    case "/api/aiops":
+      return opsFor(Math.min(168, Math.max(1, Number(u.searchParams.get("hours")) || 24)));
     case "/api/finops/suggestions":
       return waysFor(u.searchParams.get("include_dismissed") === "true");
     case "/api/value/outcomes":

@@ -275,7 +275,7 @@ export default function Usage() {
                         <strong>{s.name}</strong> {!s.enabled && <Badge>off</Badge>}
                         <div className="muted small">
                           {s.kind_name}
-                          {s.includes_loom && " · holds Posterra's key"}
+                          {s.includes_loom && (s.kind === "otlp" ? " · runs only" : " · holds Posterra's key")}
                         </div>
                       </td>
                       {s.category === "expenses" ? (
@@ -589,7 +589,7 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
         name: name || kinds[kind],
         admin_key: pulls ? key : (creds.admin_key ?? ""),
         provider: pulls || expense ? "" : provider,
-        includes_loom: pulls && includesLoom,
+        includes_loom: (pulls || kind === "otlp") && includesLoom,
         client_id: creds.client_id ?? "",
         client_secret: creds.client_secret ?? "",
         refresh_token: creds.refresh_token ?? "",
@@ -662,6 +662,12 @@ function AddSource({ kinds, onClose, onDone }: { kinds: Record<UsageKind, string
         <Field label="Provider, when the data doesn't say" hint="For example azure, openai, aws.bedrock. Leave empty if each span or row names it.">
           <input value={provider} onChange={(e) => setProvider(e.target.value)} />
         </Field>
+      )}
+      {kind === "otlp" && (
+        <label className="checks small" style={{ flexWrap: "nowrap", alignItems: "center" }}>
+          <input type="checkbox" checked={includesLoom} onChange={(e) => setIncludesLoom(e.target.checked)} />
+          These agents call models through Posterra (keep only their runs for AI operations, so their spend isn&apos;t counted twice)
+        </label>
       )}
     </Modal>
   );
@@ -787,6 +793,10 @@ function EditSource({
       )}
       {source.kind === "otlp" && (
         <>
+          <label className="checks small" style={{ flexWrap: "nowrap", alignItems: "center" }}>
+            <input type="checkbox" checked={includesLoom} onChange={(e) => setIncludesLoom(e.target.checked)} />
+            These agents call models through Posterra (keep only their runs)
+          </label>
           <Setup source={source} />
           <Button
             disabled={busy}
