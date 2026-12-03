@@ -228,6 +228,38 @@ function opsFor(hours) {
   };
 }
 
+// Key governance (governance/keys.py)
+const kf = (code, label, severity, detail) => ({ code, label, severity, detail });
+const kg = (id, kind, name, owner, o = {}) => ({ id, record_id: id, kind, name, owner, workspace: o.workspace || "it", key_hint: kind === "agent" ? "" : `sk-…${id.slice(-3)}`, blocked: false, created_at: iso(o.age ?? 40), rotated_at: null, expires_at: o.expires == null ? null : iso(-o.expires), age_days: o.age ?? 40, last_used: o.last == null ? null : iso(o.last), calls_30d: o.calls ?? 0, agents_30d: o.agents ?? [], findings: o.findings ?? [] });
+const keyGovernance = (() => {
+  const keys = [
+    kg("k-ci-runner", "service", "ci-runner", "platform-eng", { age: 61, last: 0.2, calls: 3120, expires: 120, blocked: true, findings: [kf("leaked", "Leaked", "critical", `Found in github.com/acme/payments-api .github/workflows/eval.yml on ${iso(1).slice(0, 10)}. Blocked. Rotate it to give the owner a new key.`)] }),
+    kg("k-batch", "service", "batch-summariser", "data-eng", { age: 210, last: 0.1, calls: 18400, expires: 155, agents: ["Pipeline bot", "Invoice matcher", "Weekly digest"], findings: [kf("shared_by_agents", "Shared by agents", "high", "Used by 3 agents in 30 days (Pipeline bot, Invoice matcher, Weekly digest). Give each agent its own key, so each can be traced, limited and stopped on its own."), kf("rotation_due", "Rotation overdue", "medium", "Issued 210 days ago; the policy is every 90 days.")] }),
+    kg("k-alex", "user", "alex-laptop", "alex.wong", { age: 35, last: 0.3, calls: 2210, expires: 55, agents: ["Meeting notes helper"], findings: [kf("person_key_in_agent", "A person's key in an agent", "high", "alex.wong's personal key is used by the agent Meeting notes helper. The agent acts as that person, and stops when they leave. Publish it with its own key.")] }),
+    kg("k-marketing", "workspace", "marketing", "marketing", { workspace: "marketing", age: 120, last: 1, calls: 940, expires: 9, findings: [kf("expiring", "Expires soon", "medium", `Expires in 9 days, on ${iso(-9).slice(0, 10)}.`), kf("rotation_due", "Rotation overdue", "medium", "Issued 120 days ago; the policy is every 90 days.")] }),
+    kg("k-website", "service", "website-chatbot", "morgan.lee", { age: 70, last: 0.05, calls: 24800, findings: [kf("no_expiry", "No expiry date", "low", "Never expires. Set an expiry date, or rotate it on a schedule.")] }),
+    kg("k-poc", "user", "rag-poc", "jordan.kim", { age: 140, last: 92, calls: 0, expires: 225, findings: [kf("unused", "Unused", "low", "Last used 92 days ago. Revoke it if nobody needs it."), kf("rotation_due", "Rotation overdue", "medium", "Issued 140 days ago; the policy is every 90 days.")] }),
+    kg("agent:it-helper", "agent", "IT helper", "sam.rivera", { age: 21, last: 0.02, calls: 1900 }),
+    kg("agent:hr-policy", "agent", "HR policy bot", "casey.okafor", { age: 12, last: 0.1, calls: 410 }),
+    kg("agent:pipeline", "agent", "Pipeline bot", "drew.kim", { age: 33, last: 0.04, calls: 880 }),
+    kg("k-dana", "user", "default", "dana.lee", { age: 18, last: 0.4, calls: 640, expires: 72 }),
+    kg("k-finance", "workspace", "finance", "finance", { workspace: "finance", age: 44, last: 0.2, calls: 3100, expires: 46 }),
+  ];
+  keys[0].blocked = true;
+  const codes = ["leaked", "expired", "expiring", "rotation_due", "no_expiry", "shared_by_agents", "person_key_in_agent", "shared_by_people", "unused"];
+  const labels = { leaked: "Leaked", expired: "Expired, not revoked", expiring: "Expires soon", rotation_due: "Rotation overdue", no_expiry: "No expiry date", shared_by_agents: "Shared by agents", person_key_in_agent: "A person's key in an agent", shared_by_people: "Shared by people", unused: "Unused" };
+  return {
+    policy: { max_age_days: 90, warn_days: 14, idle_days: 60, require_expiry: true, max_expiry_days: 365, auto_block_leaked: true, scan_prompts: true },
+    keys,
+    leaks: [
+      { id: 3, key_id: "k-ci-runner", key_name: "ci-runner (service: platform-eng)", found_in: "report", where: "github.com/acme/payments-api .github/workflows/eval.yml", reported_by: "GitHub secret scanning", action: "blocked", found_at: iso(1), resolved_at: null, resolved_by: "" },
+      { id: 2, key_id: "k-sam", key_name: "default (user: sam.rivera)", found_in: "prompt", where: "r_8f2c41d09a", reported_by: "prompt scan", action: "blocked", found_at: iso(19), resolved_at: iso(18.9), resolved_by: "rotated or revoked" },
+    ],
+    totals: { keys: keys.length, clean: keys.filter((k) => !k.findings.length).length, needs_attention: keys.filter((k) => k.findings.length).length, by_finding: Object.fromEntries(codes.map((c) => [c, keys.filter((k) => k.findings.some((f) => f.code === c)).length])), agents_with_own_key: keys.filter((k) => k.kind === "agent").length, open_leaks: 1 },
+    findings: labels,
+  };
+})();
+
 // Ways to save (finops/suggestions.py): consistent with the ledger, savings and expenses above
 const way = (id, kind, title, detail, monthly_saving_usd, spend_usd, confidence, page, action) => ({ id, kind, title, detail, monthly_saving_usd, spend_usd, confidence, page, action, dismissed: false });
 const waysAll = [
@@ -508,6 +540,8 @@ export function demoGet(url: string) {
       return finopsFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
     case "/api/value":
       return valueFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
+    case "/api/key-governance":
+      return keyGovernance;
     case "/api/aiops":
       return opsFor(Math.min(168, Math.max(1, Number(u.searchParams.get("hours")) || 24)));
     case "/api/finops/suggestions":

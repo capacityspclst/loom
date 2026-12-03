@@ -116,7 +116,10 @@ async def test_controls_rated_from_runtime_evidence(api):
     assert control(body, "nist-ai-rmf", "measure-2")["status"] == "gap"  # no shadow tests
     incidents = control(body, "nist-ai-rmf", "manage-4")
     assert incidents["status"] == "partial" and "1 alert fired" in incidents["findings"][0]
-    assert sum(body["frameworks"][0]["summary"].values()) == 9
+    assert sum(body["frameworks"][0]["summary"].values()) == 10
+    # Two Studio agents, each with its own key, and nothing wrong with either
+    access = control(body, "eu-ai-act", "art-15-access")
+    assert access["status"] == "met" and "2 Studio agents with their own key" in access["findings"][0]
 
     assert (await api.get("/api/compliance?days=0", headers=ADMIN)).status_code == 400
 
@@ -153,7 +156,7 @@ async def test_signed_pack_download_and_verify(api):
     pack = r.json()
     assert len(pack["sha256"]) == 64 and len(pack["signature"]) == 64
     content = pack["content"]
-    assert content["framework"]["id"] == "iso-42001" and len(content["controls"]) == 9
+    assert content["framework"]["id"] == "iso-42001" and len(content["controls"]) == 10
     assert content["evidence"]["record"]["chain"]["ok"] and content["evidence"]["record"]["chain"]["checked"] == 5
 
     r = await api.get(f"/api/compliance/packs/{pack['id']}/download?format=html", headers=ADMIN)

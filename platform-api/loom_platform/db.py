@@ -177,6 +177,30 @@ class ApiKey(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class KeyLeak(Base):
+    """A gateway key found where it shouldn't be: pasted into a prompt or a
+    model's answer, or reported by a secret scanner (GitHub, Gitleaks,
+    TruffleHog). Matched by hash: Posterra never stores the key itself."""
+
+    __tablename__ = "key_leaks"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # The key record: an ApiKey lineage id, or agent:<flow id>
+    key_id: Mapped[str] = mapped_column(String(100), index=True)
+    key_token: Mapped[str] = mapped_column(String(200), default="")
+    key_name: Mapped[str] = mapped_column(String(300), default="")
+    # prompt | report
+    found_in: Mapped[str] = mapped_column(String(20))
+    # The prompt record id, or what the reporter said (a repository and file, a ticket)
+    where: Mapped[str] = mapped_column(String(500), default="")
+    reported_by: Mapped[str] = mapped_column(String(200), default="")
+    # blocked | alerted (blocking was off or failed)
+    action: Mapped[str] = mapped_column(String(20), default="alerted")
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    # Set when the key is rotated or revoked, or someone marks it handled
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by: Mapped[str] = mapped_column(String(200), default="")
+
+
 class KeyRequest(Base):
     """A developer's request for a coding-tools key (My AI). A platform admin
     approves or rejects it; when an ITSM connection is set, the request is also

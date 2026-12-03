@@ -38,6 +38,7 @@ Notes are kept per control, go into every pack, and are audited (`compliance.not
 | Article 13, transparency to deployers | Needs a note. |
 | Article 14, human oversight | The kill switch, owners, quarterly re-attestation and leaver checks. |
 | Article 15, accuracy and robustness | Failure rate, answers judged in shadow tests, enforced policies. |
+| Article 15(5), cybersecurity: access | Gateway keys against the key policy: no leaked or expired keys, each agent with its own key, rotation, expiry, prompt scanning. See [key governance](key-governance.md). |
 | Article 26, deployer obligations | Logs kept at least six months (`discovery.retentionDays` of 183 or more, or 0 for forever), legal holds. |
 | Article 50, transparency to people | Needs a note. |
 | Article 73, serious incidents | Alerts fired, agents switched off or frozen, calls blocked, an alert destination set. Needs a note for the reporting procedure. |
@@ -49,6 +50,7 @@ Notes are kept per control, go into every pack, and are audited (`compliance.not
 | A.4 Resources for AI systems | The agent inventory and the AI estate. |
 | A.5 Impact assessment | Risk scores and owners. Needs a note for the assessments. |
 | A.6 AI system life cycle | Publish, retire, policy and route changes in the audit log; replay before publish. |
+| A.6.2.6 AI system operation: access and credentials | Gateway keys against the key policy: no leaked or expired keys, each agent with its own key, rotation, expiry, prompt scanning. See [key governance](key-governance.md). |
 | A.7 Data for AI systems | Connections: writes, workspace limits, rate limits, what draft agents may do. |
 | A.8 Information for interested parties | Needs a note. |
 | A.9 Use of AI systems | Spending limits on keys; AI apps found by discovery and decided. |
@@ -61,6 +63,7 @@ Notes are kept per control, go into every pack, and are audited (`compliance.not
 | GOVERN 6, third parties | As ISO A.10. |
 | MAP 4, risks mapped for all components | As ISO A.4. |
 | MEASURE 2, evaluated | Shadow tests with judged answers in the period. |
+| MEASURE 2.7, security and resilience | Gateway keys against the key policy: no leaked or expired keys, each agent with its own key, rotation, expiry, prompt scanning. See [key governance](key-governance.md). |
 | MEASURE 3, risks tracked over time | Audit events, recorded calls and actions, telemetry and alert destinations. |
 | MANAGE 2, deactivate | The kill switch, leaver freezes and undoable route changes. |
 | MANAGE 4, post-deployment monitoring and incidents | As EU AI Act Article 73. |
