@@ -73,6 +73,7 @@ export function statusTone(status: string): Tone {
   if (["pulling", "deploying", "requested", "starting", "Pending"].includes(status)) return "info";
   if (["stopped", "retired", "draft", "revoked", "retiring"].includes(status)) return "muted";
   if (["failed", "down", "missing", "blocked", "expired"].includes(status)) return "bad";
+  if (status === "frozen") return "info";
   return "warn";
 }
 

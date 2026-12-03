@@ -37,6 +37,7 @@ from ..crypto import encrypt
 from ..db import Agent, Alias, ApiKey, AuditEvent, Setting, TeamPolicy, get_session, new_id, now, sessions
 from ..deps import adapters
 from ..gateway import DEFAULT_LOCAL_PRICE_PER_MTOK, LOCAL_PRICE, local_price, reconcile
+from ..governance.keys import policy as key_policy
 
 log = logging.getLogger("loom.keys")
 router = APIRouter(prefix="/api/keys", tags=["keys"])
@@ -115,8 +116,10 @@ def _status(k: ApiKey, info: dict[str, Any]) -> str:
     if k.status in {"revoked", "retiring"}:
         return k.status
     exp = _aware(k.expires_at)
+    # Past its expiry: the gateway refuses it, but it stays on record, frozen,
+    # until an admin extends it (the same key works again) or revokes it.
     if exp and exp < now():
-        return "expired"
+        return "frozen"
     if k.status == "blocked" or info.get("blocked"):
         return "blocked"
     return "active"
@@ -277,6 +280,12 @@ async def issue_key(
     who: Principal = Depends(require_admin),
 ) -> dict[str, Any]:
     models = await _check_models(session, body.models)
+    rules = await key_policy(session)
+    if rules["require_expiry"]:
+        if not body.expires_in_days:
+            raise HTTPException(400, "The key policy needs every key to expire. Set an expiry.")
+        if body.expires_in_days > rules["max_expiry_days"]:
+            raise HTTPException(400, f"The key policy allows keys of at most {rules['max_expiry_days']} days.")
     owner = body.owner.strip().lower() if body.owner_type == "user" else body.owner.strip()
     if body.owner_type == "user":
         try:
@@ -381,6 +390,9 @@ async def update_key(
         if body.description is not None:
             target.description = body.description
         if body.expires_in_days is not None:
+            rules = await key_policy(session)
+            if rules["require_expiry"] and body.expires_in_days > rules["max_expiry_days"]:
+                raise HTTPException(400, f"The key policy allows keys of at most {rules['max_expiry_days']} days.")
             target.expires_at = now() + timedelta(days=body.expires_in_days)
             update["duration"] = f"{body.expires_in_days}d"
     try:

@@ -396,7 +396,7 @@ export interface KeyEntry {
   tpm_limit: number;
   rpm_limit: number;
   expires_at: string | null;
-  status: "active" | "blocked" | "expired" | "retiring" | "revoked";
+  status: "active" | "blocked" | "frozen" | "retiring" | "revoked";
   revoke_at: string | null;
   replaced_by: string;
   rotated_from: string;
@@ -1368,4 +1368,68 @@ export interface OpsOverview {
   targets: HealthTargetRow[];
   scopes: Record<HealthScope, string>;
   metrics: Record<HealthMetric, string>;
+}
+
+// ---------------------------------------------------------------- Key governance
+export type KeyFindingCode =
+  | "leaked"
+  | "frozen"
+  | "expiring"
+  | "rotation_due"
+  | "no_expiry"
+  | "shared_by_agents"
+  | "person_key_in_agent"
+  | "shared_by_people"
+  | "unused";
+export interface KeyFinding {
+  code: KeyFindingCode;
+  label: string;
+  severity: "critical" | "high" | "medium" | "low";
+  detail: string;
+}
+export interface KeyHygieneRow {
+  id: string;
+  record_id: string;
+  kind: KeyKind;
+  name: string;
+  owner: string;
+  workspace: string;
+  key_hint: string;
+  blocked: boolean;
+  created_at: string | null;
+  rotated_at: string | null;
+  expires_at: string | null;
+  age_days: number;
+  last_used: string | null;
+  calls_30d: number;
+  agents_30d: string[];
+  findings: KeyFinding[];
+}
+export interface KeyPolicy {
+  max_age_days: number;
+  warn_days: number;
+  idle_days: number;
+  require_expiry: boolean;
+  max_expiry_days: number;
+  auto_block_leaked: boolean;
+  scan_prompts: boolean;
+}
+export interface KeyLeakRow {
+  id: number;
+  key_id: string;
+  key_name: string;
+  found_in: "prompt" | "report";
+  where: string;
+  reported_by: string;
+  action: "blocked" | "alerted";
+  found_at: string;
+  resolved_at: string | null;
+  resolved_by: string;
+}
+export interface KeyGovernance {
+  policy: KeyPolicy;
+  keys: KeyHygieneRow[];
+  leaks: KeyLeakRow[];
+  totals: { keys: number; clean: number; needs_attention: number; by_finding: Record<KeyFindingCode, number>; agents_with_own_key: number; open_leaks: number };
+  findings: Record<KeyFindingCode, string>;
 }

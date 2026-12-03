@@ -146,11 +146,17 @@ export default function Keys({ onRequestsChange }: { onRequestsChange?: () => vo
                       <Badge tone={statusTone(k.status)}>{k.status}</Badge>
                       <div className="muted small">
                         {k.status === "retiring" && k.revoke_at && `stops ${when(k.revoke_at)}`}
-                        {k.status !== "retiring" && k.expires_at && `expires ${new Date(k.expires_at).toLocaleDateString()}`}
+                        {k.status === "frozen" && k.expires_at && `expired ${new Date(k.expires_at).toLocaleDateString()}, calls refused`}
+                        {k.status !== "retiring" && k.status !== "frozen" && k.expires_at && `expires ${new Date(k.expires_at).toLocaleDateString()}`}
                       </div>
                     </td>
                     <td className="actions-cell">
-                      {(k.status === "active" || k.status === "blocked") && (
+                      {k.status === "frozen" && (
+                        <Button variant="primary" onClick={() => setEditing(k)} title="Extend its expiry. The owner keeps the same key and it works again.">
+                          Restart
+                        </Button>
+                      )}
+                      {(k.status === "active" || k.status === "blocked" || k.status === "frozen") && (
                         <>
                           <Button variant="ghost" onClick={() => setEditing(k)} title="Change models, budget and limits. The owner keeps the same key.">
                             Edit
@@ -158,12 +164,14 @@ export default function Keys({ onRequestsChange }: { onRequestsChange?: () => vo
                           <Button variant="ghost" onClick={() => setRotating(k)}>
                             Rotate
                           </Button>
-                          <Button
-                            variant="ghost"
-                            onClick={() => act(() => api.patch(`/api/keys/${k.id}`, { blocked: k.status !== "blocked" }), k.status === "blocked" ? "Key unblocked." : "Key blocked. Its calls are refused until you unblock it.")}
-                          >
-                            {k.status === "blocked" ? "Unblock" : "Block"}
-                          </Button>
+                          {k.status !== "frozen" && (
+                            <Button
+                              variant="ghost"
+                              onClick={() => act(() => api.patch(`/api/keys/${k.id}`, { blocked: k.status !== "blocked" }), k.status === "blocked" ? "Key unblocked." : "Key blocked. Its calls are refused until you unblock it.")}
+                            >
+                              {k.status === "blocked" ? "Unblock" : "Block"}
+                            </Button>
+                          )}
                         </>
                       )}
                       <Button variant="ghost" onClick={() => setActivity(k)}>
@@ -425,7 +433,8 @@ function EditKey({ k, aliasNames, onClose, onDone }: { k: KeyEntry; aliasNames: 
   const [duration, setDuration] = useState(k.budget_duration || "30d");
   const [rpm, setRpm] = useState(k.rpm_limit ? String(k.rpm_limit) : "");
   const [tpm, setTpm] = useState(k.tpm_limit ? String(k.tpm_limit) : "");
-  const [extend, setExtend] = useState("");
+  const frozen = k.status === "frozen";
+  const [extend, setExtend] = useState(frozen ? "90" : "");
   const [error, setError] = useState("");
   const save = async () => {
     try {
@@ -437,7 +446,8 @@ function EditKey({ k, aliasNames, onClose, onDone }: { k: KeyEntry; aliasNames: 
         tpm_limit: Number(tpm || 0),
         ...(extend ? { expires_in_days: Number(extend) } : {}),
       });
-      onDone(`Key for ${k.kind === "agent" ? k.name : k.owner} updated.`);
+      const who = k.kind === "agent" ? k.name : k.owner;
+      onDone(frozen && extend ? `Key for ${who} restarted. It works again, with the same secret.` : `Key for ${who} updated.`);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -445,20 +455,22 @@ function EditKey({ k, aliasNames, onClose, onDone }: { k: KeyEntry; aliasNames: 
   const all = Array.from(new Set([...aliasNames, ...k.models]));
   return (
     <Modal
-      title={`Key for ${k.kind === "agent" ? k.name : k.owner}`}
+      title={`${frozen ? "Restart key" : "Key"} for ${k.kind === "agent" ? k.name : k.owner}`}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={!models.length}>
-            Save
+          <Button variant="primary" onClick={save} disabled={!models.length || (frozen && !extend)}>
+            {frozen ? "Restart" : "Save"}
           </Button>
         </>
       }
     >
       <Alert>{error}</Alert>
       <p className="small muted" style={{ marginTop: 0 }}>
-        Changes apply to this key straight away. Its owner keeps using the same key: nothing to hand out again.
+        {frozen
+          ? "This key expired and is frozen: the gateway refuses its calls. Give it a new expiry to restart it. Its owner keeps using the same key."
+          : "Changes apply to this key straight away. Its owner keeps using the same key: nothing to hand out again."}
       </p>
       <div className="form-grid">
         <div className="full">
@@ -470,7 +482,7 @@ function EditKey({ k, aliasNames, onClose, onDone }: { k: KeyEntry; aliasNames: 
         {k.kind !== "agent" && (
           <Field label="Expiry" hint={k.expires_at ? `Now ${new Date(k.expires_at).toLocaleDateString()}` : "Never expires now"}>
             <select value={extend} onChange={(e) => setExtend(e.target.value)}>
-              <option value="">Keep</option>
+              {!frozen && <option value="">Keep</option>}
               <option value="30">30 days from today</option>
               <option value="90">90 days from today</option>
               <option value="365">A year from today</option>

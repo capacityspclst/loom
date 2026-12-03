@@ -280,6 +280,49 @@ def deactivate(ev: dict[str, Any]) -> tuple[str, list[str]]:
     ]
 
 
+def credentials(ev: dict[str, Any]) -> tuple[str, list[str]]:
+    k = ev["keys"]
+    h, p = k["hygiene"], k["policy"]
+    by = h["by_finding"]
+    f = [
+        f"{_n(h['keys'], 'live gateway key')}: {h['clean']} with no findings, {h['agents_with_own_key']} "
+        "Studio agents with their own key."
+    ]
+    f.append(
+        f"Policy: keys replaced every {p['max_age_days']} days"
+        if p["max_age_days"]
+        else "Policy: keys are kept and extended in place, and replaced only when one leaks"
+    )
+    f[-1] += f"; expired keys are frozen until an admin extends them; expiry warnings {p['warn_days']} days ahead" + (
+        ", expiry required on new keys." if p["require_expiry"] else "."
+    )
+    f.append(
+        "Prompts are scanned for leaked keys"
+        + (" and leaked keys are blocked at once." if p["auto_block_leaked"] else ".")
+        if p["scan_prompts"]
+        else "Prompts are not scanned for leaked keys."
+    )
+    problems = []
+    if k["open_leaks"]:
+        problems.append(f"{_n(k['open_leaks'], 'leaked key')} not yet rotated.")
+    if by.get("shared_by_agents") or by.get("person_key_in_agent"):
+        n = by.get("shared_by_agents", 0) + by.get("person_key_in_agent", 0)
+        problems.append(f"{_n(n, 'key')} shared between agents or lent to an agent by a person.")
+    if by.get("rotation_due"):
+        problems.append(f"{_n(by['rotation_due'], 'key')} overdue for rotation.")
+    if by.get("no_expiry"):
+        problems.append(f"{_n(by['no_expiry'], 'key')} with no expiry date.")
+    if not h["keys"]:
+        return "gap", ["No gateway keys yet."]
+    if by.get("frozen"):
+        f.append(f"{_n(by['frozen'], 'key')} frozen after expiring: refused until an admin extends or revokes it.")
+    if k["open_leaks"]:
+        return "gap", f + problems
+    if problems or not p["scan_prompts"]:
+        return "partial", f + problems
+    return "met", f
+
+
 def _action_counts(rows: list[dict[str, Any]]) -> list[tuple[str, int]]:
     out: dict[str, int] = {}
     for r in rows:
@@ -344,6 +387,15 @@ EU = Framework(
             "Systems perform consistently, are measured, and resist misuse.",
             ("usage", "evaluation", "policies"),
             robustness,
+        ),
+        Control(
+            "art-15-access",
+            "Article 15(5)",
+            "Cybersecurity: access to AI systems",
+            "Access to AI systems is protected against misuse: credentials expire and rotate, leaked ones are stopped, "
+            "and each agent acts under its own identity.",
+            ("keys", "audit"),
+            credentials,
         ),
         Control(
             "art-26",
@@ -421,6 +473,15 @@ ISO = Framework(
             "Systems are verified before release, changes are controlled, and operation is monitored.",
             ("audit", "policies", "evaluation"),
             lifecycle,
+        ),
+        Control(
+            "a6-access",
+            "A.6.2.6",
+            "AI system operation: access and credentials",
+            "Operating AI systems includes controlling who and what can use them, with credentials that are managed "
+            "through their life.",
+            ("keys", "audit"),
+            credentials,
         ),
         Control(
             "a7",
@@ -501,6 +562,14 @@ NIST = Framework(
             "Systems are tested and evaluated, including on real use.",
             ("evaluation", "usage"),
             measurement,
+        ),
+        Control(
+            "measure-2-7",
+            "MEASURE 2.7",
+            "Security and resilience evaluated",
+            "AI system security is evaluated and documented, including how access credentials are protected.",
+            ("keys", "audit"),
+            credentials,
         ),
         Control(
             "measure-3",

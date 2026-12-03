@@ -318,6 +318,22 @@ async def _keys(session: AsyncSession) -> dict[str, Any]:
         "agent_keys": len(agents),
         "agent_keys_with_budget": sum(a.budget_usd > 0 for a in agents),
         "blocked": await _count(session, select(func.count()).select_from(ApiKey).where(ApiKey.status == "blocked")),
+        **await _key_hygiene(session),
+    }
+
+
+async def _key_hygiene(session: AsyncSession) -> dict[str, Any]:
+    from ..db import KeyLeak
+    from ..governance import keys as governance
+
+    h = await governance.hygiene(session)
+    return {
+        "policy": h["policy"],
+        "hygiene": h["totals"],
+        "open_leaks": await _count(
+            session, select(func.count()).select_from(KeyLeak).where(KeyLeak.resolved_at.is_(None))
+        ),
+        "leaks_found": await _count(session, select(func.count()).select_from(KeyLeak)),
     }
 
 

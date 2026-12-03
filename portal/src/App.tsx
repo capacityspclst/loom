@@ -14,6 +14,7 @@ import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
 import Value from "./pages/Value";
 import FinOps from "./pages/FinOps";
+import KeyGovernance from "./pages/KeyGovernance";
 import Operations from "./pages/Operations";
 import Policies from "./pages/Policies";
 import Inventory, { MyAgents } from "./pages/Inventory";
@@ -47,6 +48,7 @@ export type PageId =
   | "approvals"
   | "savings"
   | "compliance"
+  | "key-governance"
   | "copilot"
   | "my-ai"
   | "models"
@@ -113,6 +115,12 @@ const P: Record<PageId, NavPage> = {
     keywords: "review approve publish agents reviewer",
   },
   compliance: { id: "compliance", label: "Compliance", icon: ICONS.check, keywords: "eu ai act iso 42001 nist evidence" },
+  "key-governance": {
+    id: "key-governance",
+    label: "Key governance",
+    icon: icon("M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.1-1.1A4 4 0 0 1 15 7zM16 9h.01"),
+    keywords: "keys rotation expiry leaked secret scanning identity agents credentials",
+  },
   discovery: {
     id: "discovery",
     label: "Legal discovery",
@@ -161,7 +169,7 @@ const P: Record<PageId, NavPage> = {
 export const SECTIONS: { label: string; pages: PageId[] }[] = [
   { label: "Overview", pages: ["home", "report", "copilot", "my-ai"] },
   { label: "Visibility", pages: ["estate", "usage", "ledger", "value", "finops", "savings"] },
-  { label: "Governance", pages: ["policies", "inventory", "approvals", "compliance", "discovery"] },
+  { label: "Governance", pages: ["policies", "inventory", "approvals", "key-governance", "compliance", "discovery"] },
   { label: "Build", pages: ["models", "gateway", "studio", "connections"] },
   { label: "Operations", pages: ["aiops", "health", "observability", "activity", "users", "releases"] },
 ];
@@ -583,6 +591,7 @@ export default function App() {
               {page === "approvals" && <Approvals onChange={loadApprovals} />}
               {page === "savings" && <Savings go={go} />}
               {page === "compliance" && <Compliance />}
+              {page === "key-governance" && <KeyGovernance go={go} />}
               {page === "copilot" && <Copilot />}
               {page === "my-ai" && <MyAi />}
               {page === "models" && <Models />}
