@@ -653,6 +653,30 @@ class LedgerInvoice(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class Budget(Base):
+    """A monthly AI budget for a cost centre, use case or anything ledger rules
+    match (workspace, person, key, agent, card vendor...). Posterra forecasts
+    the month and alerts at each threshold once a month."""
+
+    __tablename__ = "budgets"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    # cost_centre | use_case | total | any ledger match (workspace, user, key, ...)
+    scope: Mapped[str] = mapped_column(String(30))
+    # The cost centre or use case id, or a pattern for a ledger match (sales-*)
+    target: Mapped[str] = mapped_column(String(300), default="")
+    monthly_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    # Alert when spent (or forecast to spend) reaches these shares of the budget
+    thresholds: Mapped[list] = mapped_column(JSON, default=lambda: [0.8, 1.0])
+    # Also alert when the month-end forecast goes over the budget
+    alert_on_forecast: Mapped[bool] = mapped_column(Boolean, default=True)
+    owner: Mapped[str] = mapped_column(String(200), default="")
+    # {"YYYY-MM": ["0.8", "1.0", "forecast"]}: alerts already sent
+    alerted: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class UseCase(Base):
     """A business purpose AI is spent on, such as "Customer support deflection".
     Its cost is the ledger lines its rules match; its value is the outcomes it

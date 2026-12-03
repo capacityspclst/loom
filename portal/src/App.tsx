@@ -13,6 +13,7 @@ import Estate from "./pages/Estate";
 import Usage from "./pages/Usage";
 import Ledger from "./pages/Ledger";
 import Value from "./pages/Value";
+import FinOps from "./pages/FinOps";
 import Policies from "./pages/Policies";
 import Inventory, { MyAgents } from "./pages/Inventory";
 import Savings from "./pages/Savings";
@@ -38,6 +39,7 @@ export type PageId =
   | "usage"
   | "ledger"
   | "value"
+  | "finops"
   | "policies"
   | "inventory"
   | "approvals"
@@ -98,6 +100,7 @@ const P: Record<PageId, NavPage> = {
   usage: { id: "usage", label: "AI usage", icon: icon("M4 20V10M10 20V4M16 20v-7M22 20H2"), keywords: "tokens spend providers openai anthropic" },
   ledger: { id: "ledger", label: "AI ledger", icon: icon("M4 4h16v16H4zM4 9h16M9 9v11"), keywords: "cost chargeback finops focus invoices seats" },
   value: { id: "value", label: "Value", icon: icon("M3 17l6-6 4 4 8-8M15 7h6v6"), keywords: "roi return outcomes use cases hours saved investment" },
+  finops: { id: "finops", label: "Budgets", icon: icon("M4 18a8 8 0 1 1 16 0M12 18l4-6M4 18h16"), keywords: "finops budget forecast anomaly alert overspend" },
   savings: { id: "savings", label: "Savings", icon: ICONS.spend, keywords: "shadow tests cheaper model" },
   policies: { id: "policies", label: "Policies", icon: ICONS.shield, keywords: "rego opa guardrails block redact" },
   inventory: { id: "inventory", label: "Agents", icon: ICONS.agent, keywords: "inventory risk owners kill switch attestation" },
@@ -149,7 +152,7 @@ const P: Record<PageId, NavPage> = {
 
 export const SECTIONS: { label: string; pages: PageId[] }[] = [
   { label: "Overview", pages: ["home", "report", "copilot", "my-ai"] },
-  { label: "Visibility", pages: ["estate", "usage", "ledger", "value", "savings"] },
+  { label: "Visibility", pages: ["estate", "usage", "ledger", "value", "finops", "savings"] },
   { label: "Governance", pages: ["policies", "inventory", "approvals", "compliance", "discovery"] },
   { label: "Build", pages: ["models", "gateway", "studio", "connections"] },
   { label: "Operations", pages: ["health", "observability", "activity", "users", "releases"] },
@@ -565,6 +568,7 @@ export default function App() {
               {page === "usage" && <Usage />}
               {page === "ledger" && <Ledger />}
               {page === "value" && <Value />}
+              {page === "finops" && <FinOps go={go} />}
               {page === "policies" && <Policies />}
               {page === "inventory" && <Inventory />}
               {page === "approvals" && <Approvals onChange={loadApprovals} />}
