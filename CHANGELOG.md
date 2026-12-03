@@ -8,6 +8,10 @@ The Posterra Admin Console shows this history on its **Releases** page, and the 
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-03 · Posterra: what AI costs, what it buys, and how it runs
+
+Posterra now covers the whole cost and value of AI: budgets with month-end forecasts and spend alerts, concrete ways to save, AI paid on corporate cards and expenses, and a Value page that shows what each use case bought. Agents built in Copilot Studio, Agentforce, Bedrock, Vertex AI, Foundry and other platforms join the inventory, a new AI operations page shows how agents and models are running, and Key governance keeps gateway keys healthy, freezing expired keys until an admin restarts them. There is also a public, read-only demo with a guided tour. **Note:** the chargeback CSV has a new `cards_and_expenses_usd` column.
+
 ### Added
 
 - **A public demo.** `npm run build:demo` in `portal/` builds a static copy of the console that anyone can click around: always in demo mode with the sample organisation, signed in as a sample admin, nothing can be changed, no server or sign-in behind it. Steps to host it on Cloudflare Pages are in [docs/public-demo.md](docs/public-demo.md).
