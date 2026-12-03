@@ -1292,3 +1292,19 @@ export interface FinOpsOverview {
   scopes: Record<BudgetScope, string>;
   min_anomaly_usd: number;
 }
+export interface SavingSuggestion {
+  id: string;
+  kind: "switch_model" | "test_model" | "idle_seats" | "paid_twice" | "team_plan" | "idle_gpu" | "repeated_calls" | "failed_calls";
+  title: string;
+  detail: string;
+  monthly_saving_usd: number | null;
+  spend_usd: number | null;
+  confidence: "measured" | "estimated";
+  page: string;
+  action: string;
+  dismissed: boolean;
+}
+export interface SavingSuggestions {
+  suggestions: SavingSuggestion[];
+  totals: { monthly_saving_usd: number; measured_usd: number; count: number; dismissed: number };
+}

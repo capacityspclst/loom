@@ -356,6 +356,14 @@ async def budgets(session: AsyncSession, a: dict[str, Any]) -> dict[str, Any]:
     return {"keys": rows[:15]}
 
 
+async def ways_to_save(session: AsyncSession, a: dict[str, Any]) -> dict[str, Any]:
+    from ..finops import suggestions
+
+    d = await suggestions.suggest(session)
+    keep = ("title", "detail", "monthly_saving_usd", "spend_usd", "confidence")
+    return {"totals": d["totals"], "suggestions": [{k: x[k] for k in keep} for x in d["suggestions"][:10]]}
+
+
 Tool = Callable[[AsyncSession, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 DAYS = {"type": "integer", "description": "How many days back to look (1 to 90)."}
@@ -409,6 +417,12 @@ TOOLS: dict[str, tuple[Tool, str, dict[str, Any]]] = {
     ),
     "agent_risks": (agent_risks, "The riskiest agents in the inventory, with owner and state.", {}),
     "budgets": (budgets, "Keys with a spending limit and how much of it they used in the last 30 days.", {}),
+    "ways_to_save": (
+        ways_to_save,
+        "Ways to cut AI spend found in the last 30 days (cheaper models, idle seats and GPUs, people paying twice "
+        "on cards, repeated and failed calls), each with what it would save a month.",
+        {},
+    ),
 }
 
 INCIDENT_TOOL = {

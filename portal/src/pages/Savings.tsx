@@ -2,7 +2,8 @@
 // model, a judge model compares the answers, and when quality holds the route
 // switches in one click (with the old models kept as a fallback, and undo).
 import { Fragment, useState } from "react";
-import { api, type SavingsOverview, type ShadowResults, type ShadowSampleRow, type ShadowTest } from "../api";
+import { api, type SavingSuggestion, type SavingSuggestions, type SavingsOverview, type ShadowResults, type ShadowSampleRow, type ShadowTest } from "../api";
+import type { PageId } from "../App";
 import { Alert, Badge, Button, Card, Empty, Field, Modal, PageHeader, useLoad, usd, when } from "../ui";
 import { BarList, SegmentBar, SERIES, STATUS, money } from "../charts";
 
@@ -28,9 +29,11 @@ function cost(n: number) {
   return n >= 0.01 ? usd(n) : `$${n.toFixed(5)}`;
 }
 
-export default function Savings() {
+export default function Savings({ go }: { go: (id: PageId) => void }) {
   const data = useLoad(() => api.get<SavingsOverview>("/api/savings"), [], 30000);
-  const [creating, setCreating] = useState(false);
+  const [showDismissed, setShowDismissed] = useState(false);
+  const ways = useLoad(() => api.get<SavingSuggestions>(`/api/finops/suggestions${showDismissed ? "?include_dismissed=true" : ""}`), [showDismissed]);
+  const [creating, setCreating] = useState<false | string>(false);
   const [open, setOpen] = useState<string | null>(null);
   const d = data.data;
 
@@ -42,7 +45,7 @@ export default function Savings() {
         title="Savings"
         lead="Try a cheaper or local model on a sample of real calls before switching. Posterra replays each sampled call in the background, a judge model compares the two answers, and when quality holds you switch the route in one click."
         actions={
-          <Button variant="primary" onClick={() => setCreating(true)} disabled={!d}>
+          <Button variant="primary" onClick={() => setCreating("")} disabled={!d}>
             New shadow test
           </Button>
         }
@@ -51,9 +54,13 @@ export default function Savings() {
       {d && (
         <div className="grid grid-4">
           <Card className="kpi">
-            <div className="kpi-label">Ready to save per month</div>
-            <div className="kpi-value num">{usd(d.totals.projected_monthly_saving)}</div>
-            <div className="muted small">From tests that passed their quality bar</div>
+            <div className="kpi-label">Ways to save per month</div>
+            <div className="kpi-value num">{ways.data ? usd(ways.data.totals.monthly_saving_usd) : "–"}</div>
+            <div className="muted small">
+              {ways.data
+                ? `${ways.data.totals.count} suggestion${ways.data.totals.count === 1 ? "" : "s"}, ${usd(ways.data.totals.measured_usd)} of it measured`
+                : "Looking at the last 30 days"}
+            </div>
           </Card>
           <Card className="kpi">
             <div className="kpi-label">Saved since switching</div>
@@ -63,14 +70,31 @@ export default function Savings() {
             </div>
           </Card>
           <Card className="kpi">
-            <div className="kpi-label">Tests running</div>
-            <div className="kpi-value num">{d.totals.running}</div>
+            <div className="kpi-label">Shadow tests ready to switch</div>
+            <div className="kpi-value num">{usd(d.totals.projected_monthly_saving)}</div>
+            <div className="muted small">
+              a month, {d.totals.running} test{d.totals.running === 1 ? "" : "s"} running
+            </div>
           </Card>
           <Card className="kpi">
             <div className="kpi-label">Model spend, last 30 days</div>
             <div className="kpi-value num">{usd(d.aliases.reduce((a, x) => a + x.cost_30d, 0))}</div>
           </Card>
         </div>
+      )}
+      <Alert>{ways.error}</Alert>
+      {ways.data && (
+        <WaysToSave
+          data={ways.data}
+          showDismissed={showDismissed}
+          setShowDismissed={setShowDismissed}
+          reload={ways.reload}
+          act={(x) => {
+            if (x.kind === "switch_model") setOpen(x.id.slice("switch:".length));
+            else if (x.kind === "test_model") setCreating(x.id.slice("test:".length));
+            else go(x.page as PageId);
+          }}
+        />
       )}
       {d && d.tests.length > 0 && (
         <div className="dash dash-1-1">
@@ -184,9 +208,10 @@ export default function Savings() {
           )}
         </Card>
       )}
-      {creating && d && (
+      {creating !== false && d && (
         <NewTest
           aliases={d.aliases}
+          source={creating}
           onClose={() => setCreating(false)}
           onDone={(id) => {
             setCreating(false);
@@ -198,8 +223,114 @@ export default function Savings() {
   );
 }
 
-function NewTest({ aliases, onClose, onDone }: { aliases: SavingsOverview["aliases"]; onClose: () => void; onDone: (id: string) => void }) {
-  const busiest = [...aliases].sort((a, b) => b.cost_30d - a.cost_30d)[0]?.name ?? "";
+const WAY_LABEL: Record<SavingSuggestion["kind"], string> = {
+  switch_model: "Cheaper model",
+  test_model: "Cheaper model",
+  idle_seats: "Seats",
+  paid_twice: "Cards and expenses",
+  team_plan: "Cards and expenses",
+  idle_gpu: "GPU",
+  repeated_calls: "Calls",
+  failed_calls: "Calls",
+};
+
+function WaysToSave({
+  data,
+  showDismissed,
+  setShowDismissed,
+  reload,
+  act,
+}: {
+  data: SavingSuggestions;
+  showDismissed: boolean;
+  setShowDismissed: (v: boolean) => void;
+  reload: () => void;
+  act: (x: SavingSuggestion) => void;
+}) {
+  const [error, setError] = useState("");
+  const dismiss = async (x: SavingSuggestion) => {
+    setError("");
+    try {
+      await api.post(`/api/finops/suggestions/${encodeURIComponent(x.id)}/dismiss`, { dismissed: !x.dismissed });
+      reload();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return (
+    <Card
+      className="flush"
+      title="Ways to save"
+      actions={
+        data.totals.dismissed > 0 || showDismissed ? (
+          <Button variant="ghost" onClick={() => setShowDismissed(!showDismissed)}>
+            {showDismissed ? "Hide dismissed" : `Show ${data.totals.dismissed} dismissed`}
+          </Button>
+        ) : undefined
+      }
+    >
+      <Alert>{error}</Alert>
+      {data.suggestions.length === 0 ? (
+        <Empty>
+          Nothing to suggest right now. Posterra looks for idle seats and GPUs, people paying twice, cheaper models, and repeated or failed calls over the last
+          30 days.
+        </Empty>
+      ) : (
+        <ul className="ways">
+          {data.suggestions.map((x) => (
+            <li key={x.id} className={x.dismissed ? "dismissed" : ""}>
+              <div className="ways-text">
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <strong>{x.title}</strong>
+                  <Badge tone="muted">{WAY_LABEL[x.kind]}</Badge>
+                </div>
+                <div className="muted small">{x.detail}</div>
+              </div>
+              <div className="ways-amount">
+                {x.monthly_saving_usd != null ? (
+                  <>
+                    <div className="num" style={{ fontWeight: 600 }}>
+                      {usd(x.monthly_saving_usd)}
+                    </div>
+                    <div className="muted small">a month{x.confidence === "estimated" ? ", estimated" : ""}</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="num">{usd(x.spend_usd)}</div>
+                    <div className="muted small">spend at stake</div>
+                  </>
+                )}
+              </div>
+              <div className="ways-actions">
+                {x.page && (
+                  <Button onClick={() => act(x)} disabled={x.dismissed}>
+                    {x.action}
+                  </Button>
+                )}
+                <Button variant="ghost" onClick={() => dismiss(x)}>
+                  {x.dismissed ? "Restore" : "Dismiss"}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function NewTest({
+  aliases,
+  source: preset,
+  onClose,
+  onDone,
+}: {
+  aliases: SavingsOverview["aliases"];
+  source?: string;
+  onClose: () => void;
+  onDone: (id: string) => void;
+}) {
+  const busiest = preset || ([...aliases].sort((a, b) => b.cost_30d - a.cost_30d)[0]?.name ?? "");
   const [source, setSource] = useState(busiest);
   const [candidate, setCandidate] = useState(aliases.find((a) => a.location === "local" && a.name !== busiest)?.name ?? "");
   const [judge, setJudge] = useState(busiest);

@@ -572,7 +572,7 @@ export default function App() {
               {page === "policies" && <Policies />}
               {page === "inventory" && <Inventory />}
               {page === "approvals" && <Approvals onChange={loadApprovals} />}
-              {page === "savings" && <Savings />}
+              {page === "savings" && <Savings go={go} />}
               {page === "compliance" && <Compliance />}
               {page === "copilot" && <Copilot />}
               {page === "my-ai" && <MyAi />}

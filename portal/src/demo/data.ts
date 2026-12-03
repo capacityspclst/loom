@@ -153,7 +153,28 @@ const compliance = shift(complianceJson);
 const res = (o) => ({ samples: 200, scored: 196, errors: 4, quality: 0.93, verdicts: { better_or_same: 150, acceptable: 32, worse: 14 }, avg_cost_current: 0.0124, avg_cost_candidate: 0.0019, cost_change: -0.85, p50_ms_current: 1800, p50_ms_candidate: 950, monthly_calls: 120000, projected_monthly_saving: 1260, recommendation: 'switch', calls_since_applied: 0, estimated_saved_since_applied: 0, ...o });
 const savings = { tests: [{ id: 't1', name: 'Help desk on a local model', source_alias: 'agent-default', candidate_alias: 'agent-local', judge_alias: 'agent-reasoning', sample_rate: 0.05, max_samples: 200, workspaces: [], quality_bar: 0.85, status: 'done', message: '', last_run_at: iso(0.1), applied_at: null, applied_by: '', created_by: 'admin', created_at: iso(6), results: res() },
   { id: 't2', name: 'Sales drafts on Haiku', source_alias: 'sales-writer', candidate_alias: 'agent-fast', judge_alias: 'agent-reasoning', sample_rate: 0.1, max_samples: 300, workspaces: ['sales'], quality_bar: 0.9, status: 'running', message: '', last_run_at: iso(0.05), applied_at: null, applied_by: '', created_by: 'admin', created_at: iso(2), results: res({ samples: 90, scored: 88, quality: 0.88, recommendation: 'collecting', projected_monthly_saving: 540 }) }],
-  aliases: [{ name: 'agent-default', location: 'cloud', providers: ['anthropic'], calls_30d: 120000, cost_30d: 1488 }, { name: 'agent-local', location: 'local', providers: [], calls_30d: 30000, cost_30d: 0 }], totals: { projected_monthly_saving: 1800, saved_since_applied: 2310, running: 1, applied: 2 } };
+  aliases: [{ name: 'agent-default', location: 'cloud', providers: ['anthropic'], calls_30d: 120000, cost_30d: 1488 }, { name: 'agent-local', location: 'local', providers: [], calls_30d: 30000, cost_30d: 0 }, { name: 'agent-reasoning', location: 'cloud', providers: ['anthropic'], calls_30d: 9600, cost_30d: 2140 }], totals: { projected_monthly_saving: 1260, saved_since_applied: 2310, running: 1, applied: 2 } };
+
+// Ways to save (finops/suggestions.py): consistent with the ledger, savings and expenses above
+const way = (id, kind, title, detail, monthly_saving_usd, spend_usd, confidence, page, action) => ({ id, kind, title, detail, monthly_saving_usd, spend_usd, confidence, page, action, dismissed: false });
+const waysAll = [
+  way("seats:cgpt:80:59", "idle_seats", "Drop 21 idle seats on ChatGPT Enterprise", "59 of 80 seats were used in the last 30 days. At $60.00 a seat, the unused ones cost $1,260 a month. Reassign them or reduce the plan at renewal.", 1260, null, "measured", "ledger", "Open the seat plan"),
+  way("switch:t1", "switch_model", "Switch agent-default to agent-local", "The shadow test scored 93% quality against a bar of 85%, at $1.90 per thousand calls instead of $12.40. Switching keeps the old models as a fallback and can be undone.", 1260, null, "measured", "savings", "Review the test"),
+  way("twice:chatgpt", "paid_twice", "Stop paying twice for ChatGPT", "3 people paid $240 for ChatGPT on cards or expenses in the last 30 days, while the company already pays for ChatGPT Enterprise. Give them a seat (there are 21 idle) and stop the claims.", 240, null, "measured", "usage", "See who pays"),
+  way("repeat:agent-default", "repeated_calls", "Cache repeated calls to agent-default", "3,840 calls to agent-default in the last 30 days sent exactly the same messages as an earlier call, costing $47.62. Caching the answer in the app or agent that sends them saves the repeats. Search the prompt record in Legal discovery to see which apps send them.", 47.62, null, "estimated", "discovery", "Find the calls"),
+  way("failed:batch-summariser", "failed_calls", "Fix failing calls from batch-summariser", "212 calls from batch-summariser failed in the last 30 days but were still billed, costing $31.80. Timeouts and retries that resend long prompts are the usual cause.", 31.8, null, "measured", "gateway", "Open the key"),
+  way("test:agent-reasoning", "test_model", "Try a cheaper model for agent-reasoning", "agent-reasoning cost $2,140 over 9,600 calls in the last 30 days and no cheaper model has been tried on it. A shadow test replays a sample of its real calls on a cheaper or local model and shows the saving and the quality before anything changes.", null, 2140, "estimated", "savings", "Start a shadow test"),
+];
+const waysHidden = new Set();
+function waysFor(all) {
+  const items = waysAll.map((x) => ({ ...x, dismissed: waysHidden.has(x.id) }));
+  const live = items.filter((x) => !x.dismissed);
+  const sum = (xs) => +xs.reduce((a, x) => a + (x.monthly_saving_usd || 0), 0).toFixed(2);
+  return {
+    suggestions: (all ? items : live).sort((a, b) => a.dismissed - b.dismissed),
+    totals: { monthly_saving_usd: sum(live), measured_usd: sum(live.filter((x) => x.confidence === "measured")), count: live.length, dismissed: items.length - live.length },
+  };
+}
 
 const copilot = { settings: { alias: 'agent-local', connection_id: '' }, aliases: ['agent-default', 'agent-local'], servicenow: [{ id: 'servicenow', name: 'ServiceNow', ready: true }], suggestions: ['Why did spend change yesterday?', 'Which workspaces spent the most this month?', 'Are any models or connectors failing right now?', 'What did policies block this week?', 'Which agents are the riskiest, and who owns them?', 'Which keys are close to their budget?'], traces_url: '' };
 
@@ -414,6 +435,8 @@ export function demoGet(url: string) {
       return finopsFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
     case "/api/value":
       return valueFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
+    case "/api/finops/suggestions":
+      return waysFor(u.searchParams.get("include_dismissed") === "true");
     case "/api/value/outcomes":
       return { outcomes: valueOutcomes.outcomes.filter((o) => !u.searchParams.get("use_case_id") || o.use_case_id === u.searchParams.get("use_case_id")) };
     case "/api/policies":
@@ -469,5 +492,13 @@ const keyRequestsDemo = {
 export function demoPost(url: string, body: unknown) {
   const p = new URL(url, "http://demo").pathname;
   if (p === "/api/copilot/ask") return copilotAnswer((body as { question?: string })?.question ?? "");
+  const dismiss = p.match(/^\/api\/finops\/suggestions\/(.+)\/dismiss$/);
+  if (dismiss) {
+    const id = decodeURIComponent(dismiss[1]);
+    const hide = (body as { dismissed?: boolean })?.dismissed !== false;
+    if (hide) waysHidden.add(id);
+    else waysHidden.delete(id);
+    return { id, dismissed: hide };
+  }
   return undefined;
 }
