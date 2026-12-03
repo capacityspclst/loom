@@ -35,6 +35,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import audit
+from ..aiops import reliability
 from ..auth import Principal, require_admin
 from ..config import Settings, get_settings
 from ..crypto import decrypt, encrypt
@@ -425,7 +426,8 @@ async def import_rows(
 @router.post("/ingest/usage/{source_id}/v1/traces", include_in_schema=False)
 async def ingest(source_id: str, request: Request, session: AsyncSession = Depends(get_session)) -> JSONResponse:
     """OTLP/HTTP trace export (protobuf or JSON, optionally gzipped). Only the
-    GenAI usage attributes are read; span content is never stored."""
+    GenAI usage attributes and the run's timings and errors are read (each
+    trace is an agent run, aiops/reliability.py); span content is never stored."""
     s = await session.get(UsageSource, source_id)
     auth = request.headers.get("authorization", "")
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else request.headers.get("x-loom-ingest-token", "")
@@ -450,8 +452,12 @@ async def ingest(source_id: str, request: Request, session: AsyncSession = Depen
     except otlp.OtlpError as exc:
         return JSONResponse({"detail": str(exc)}, status_code=400)
     rows, spans = otlp.rows(data, (s.config or {}).get("provider", ""))
-    await store.add(session, s.id, rows)
-    s.last_sync_at, s.last_outcome, s.last_message = now(), "ok", f"Last batch: {spans} GenAI spans."
+    # Calls that went through Posterra's gateway are already on its record: keep only the runs.
+    if not (s.config or {}).get("includes_loom"):
+        await store.add(session, s.id, rows)
+    n_runs = await reliability.store_runs(session, s.id, otlp.runs(data))
+    s.last_sync_at, s.last_outcome = now(), "ok"
+    s.last_message = f"Last batch: {spans} GenAI spans, {n_runs} agent run{'' if n_runs == 1 else 's'}."
     await session.commit()
     # OTLP/HTTP success: an empty ExportTraceServiceResponse
     return JSONResponse({}, status_code=200)

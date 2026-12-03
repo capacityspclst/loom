@@ -717,6 +717,65 @@ class UseCaseOutcome(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class AgentRun(Base):
+    """One run of an agent, from the OpenTelemetry trace it sent (one trace is
+    one run). Spans of a trace can arrive in several batches, so a run is
+    updated as they come. Only timings, counts, models and errors are kept,
+    never prompt or response content."""
+
+    __tablename__ = "agent_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(String(60), index=True)
+    trace_id: Mapped[str] = mapped_column(String(64), index=True)
+    # gen_ai.agent.name, else the resource's service.name
+    agent: Mapped[str] = mapped_column(String(300), default="", index=True)
+    agent_id: Mapped[str] = mapped_column(String(300), default="")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    # ok | error
+    status: Mapped[str] = mapped_column(String(10), default="ok")
+    error: Mapped[str] = mapped_column(Text, default="")
+    spans: Mapped[int] = mapped_column(Integer, default=0)
+    model_calls: Mapped[int] = mapped_column(Integer, default=0)
+    tool_calls: Mapped[int] = mapped_column(Integer, default=0)
+    failed_calls: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    models: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class HealthTarget(Base):
+    """A health target (service level objective) for an agent, alias, key or
+    workspace: an error rate, p95 latency or cost per run to stay within over a
+    rolling window. Posterra checks every 5 minutes and alerts when it is
+    breached and again when it recovers."""
+
+    __tablename__ = "health_targets"
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    # all | agent | alias | key | workspace
+    scope: Mapped[str] = mapped_column(String(20), default="all")
+    # Exact value or a wildcard pattern, case-insensitive
+    target: Mapped[str] = mapped_column(String(300), default="")
+    # error_rate (share 0-1) | p95_ms | cost_per_run_usd
+    metric: Mapped[str] = mapped_column(String(30))
+    threshold: Mapped[float] = mapped_column(Float, default=0.0)
+    window_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    # Fewer calls or runs than this in the window: no verdict
+    min_volume: Mapped[int] = mapped_column(Integer, default=20)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    owner: Mapped[str] = mapped_column(String(200), default="")
+    # ok | breached | no_data
+    state: Mapped[str] = mapped_column(String(20), default="no_data")
+    state_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class GpuCost(Base):
     """What a model server costs per month: amortised hardware, power and hosting."""
 

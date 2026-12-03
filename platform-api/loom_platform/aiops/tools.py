@@ -356,6 +356,22 @@ async def budgets(session: AsyncSession, a: dict[str, Any]) -> dict[str, Any]:
     return {"keys": rows[:15]}
 
 
+async def agent_health(session: AsyncSession, a: dict[str, Any]) -> dict[str, Any]:
+    from . import reliability
+
+    d = await reliability.overview(session, max(1, min(168, int(a.get("hours") or 24))))
+    return {
+        "totals": d["totals"],
+        "agents": d["agents"][:15],
+        "aliases_without_fallback": [x["alias"] for x in d["aliases"] if not x["fallbacks"] and x["calls"]],
+        "failed_runs": d["failed_runs"][:10],
+        "targets": [
+            {k: t[k] for k in ("name", "metric", "threshold", "state", "last_value", "window_minutes")}
+            for t in d["targets"]
+        ],
+    }
+
+
 async def ways_to_save(session: AsyncSession, a: dict[str, Any]) -> dict[str, Any]:
     from ..finops import suggestions
 
@@ -417,6 +433,12 @@ TOOLS: dict[str, tuple[Tool, str, dict[str, Any]]] = {
     ),
     "agent_risks": (agent_risks, "The riskiest agents in the inventory, with owner and state.", {}),
     "budgets": (budgets, "Keys with a spending limit and how much of it they used in the last 30 days.", {}),
+    "agent_health": (
+        agent_health,
+        "How agents and model aliases are running: runs from agent traces, error rates, p50 and p95 latency, cost "
+        "per run, recent failed runs, aliases with no fallback, and health targets that are breached.",
+        {"hours": {"type": "integer", "description": "How many hours back to look (1 to 168)."}},
+    ),
     "ways_to_save": (
         ways_to_save,
         "Ways to cut AI spend found in the last 30 days (cheaper models, idle seats and GPUs, people paying twice "

@@ -36,6 +36,8 @@ Posterra reads these span attributes and drops everything else, including prompt
 
 Spans without a model or token count (health checks, HTTP spans) are ignored. The ingest endpoint is the only Posterra URL that doesn't sign in through Keycloak: the per-source token, stored as a hash, is checked on every request. **New ingest token** on the source replaces it at once.
 
+Each trace with a GenAI span is also an **agent run** on the AI operations page: how long it took, whether it failed, and its model and tool calls. See [docs/ai-operations.md](ai-operations.md). If the agents call their models through Posterra's gateway, tick **These agents call models through Posterra** on the source: Posterra then keeps only the runs, because the gateway already counted the calls.
+
 ### CSV exports
 
 Columns are matched by name, case-insensitively; comma, semicolon and tab separators all work, up to 20 MB:

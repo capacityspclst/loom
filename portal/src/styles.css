@@ -2336,3 +2336,13 @@ main {
     justify-content: flex-start;
   }
 }
+
+/* ---------- AI operations */
+.text-bad {
+  color: hsl(var(--destructive));
+  font-weight: 600;
+}
+.text-warn {
+  color: hsl(var(--loom-warning));
+  font-weight: 600;
+}

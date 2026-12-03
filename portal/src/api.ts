@@ -1308,3 +1308,64 @@ export interface SavingSuggestions {
   suggestions: SavingSuggestion[];
   totals: { monthly_saving_usd: number; measured_usd: number; count: number; dismissed: number };
 }
+
+// ---------------------------------------------------------------- AI operations
+export interface OpsStats {
+  count: number;
+  errors: number;
+  error_rate: number | null;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  cost_usd: number;
+  cost_per_run_usd: number | null;
+  model_calls?: number;
+  tool_calls?: number;
+  failed_calls?: number;
+  last_run?: string;
+}
+export type HealthMetric = "error_rate" | "p95_ms" | "cost_per_run_usd";
+export type HealthScope = "all" | "agent" | "alias" | "key" | "workspace";
+export interface HealthTargetRow {
+  id: string;
+  name: string;
+  scope: HealthScope;
+  target: string;
+  metric: HealthMetric;
+  threshold: number;
+  window_minutes: number;
+  min_volume: number;
+  enabled: boolean;
+  owner: string;
+  state: "ok" | "breached" | "no_data";
+  state_since: string | null;
+  last_value: number | null;
+  checked_at: string | null;
+}
+export interface FailedRun {
+  trace_id: string;
+  agent: string;
+  at: string;
+  duration_ms: number;
+  error: string;
+  model_calls: number;
+  tool_calls: number;
+  failed_calls: number;
+}
+export interface OpsOverview {
+  hours: number;
+  totals: {
+    runs: OpsStats | null;
+    calls: OpsStats | null;
+    agents: number;
+    traced_agents: number;
+    targets_breached: number;
+    aliases_without_fallback: number;
+  };
+  by_hour: { hour: string; calls: number; failed: number; runs: number; failed_runs: number }[];
+  agents: { agent: string; owner: string; traced: boolean; runs: OpsStats | null; calls: OpsStats | null }[];
+  aliases: { alias: string; fallbacks: string[]; calls: OpsStats | null }[];
+  failed_runs: FailedRun[];
+  targets: HealthTargetRow[];
+  scopes: Record<HealthScope, string>;
+  metrics: Record<HealthMetric, string>;
+}
