@@ -50,7 +50,7 @@ async def test_cross_site_reads_still_work(client):
 
 
 async def test_symmetric_tokens_are_refused(monkeypatch):
-    settings = Settings(oidc_issuer="https://auth", oidc_jwks_url="https://auth/certs")
+    settings = Settings(oidc_issuer="https://auth", oidc_jwks_url="https://auth/certs", auth_insecure_dev=False)
 
     async def jwks(_settings, force=False):
         return [{"kty": "oct", "kid": "k", "k": "c2VjcmV0", "alg": "HS256"}]
