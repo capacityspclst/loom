@@ -28,6 +28,7 @@ from .routers import (
     dev_tools,
     discovery,
     estate,
+    finops,
     gateway,
     health,
     hub,
@@ -97,6 +98,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(usage.sync_loop()),
         asyncio.create_task(leaver_loop()),
         asyncio.create_task(agent_sources.discovery_loop()),
+        asyncio.create_task(finops.check_loop()),
         asyncio.create_task(shadow.loop()),
     ]
     if settings.discovery_enabled:
@@ -135,6 +137,7 @@ def create_app() -> FastAPI:
         usage.router,
         ledger.router,
         value.router,
+        finops.router,
         observability.router,
         policies.router,
         agent_sources.router,  # before inventory: /api/inventory/sources isn't an agent id

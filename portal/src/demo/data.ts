@@ -361,6 +361,46 @@ const valueOutcomes = { outcomes: [
   { id: 1, use_case_id: "sales-proposals", day: iso(3).slice(0, 10), count: 18, note: "From the CRM weekly report", created_by: "alex.morgan" },
 ] };
 
+// Budgets: forecasts from the demo ledger, as if part of the month has passed
+function finopsFor(month) {
+  const l = ledgerFor(month);
+  const d = new Date(now);
+  const cur = d.toISOString().slice(0, 7) === month;
+  const days = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  const elapsed = cur ? Math.max(0.1, (d.getUTCDate() - 0.5) / days) : 1;
+  const so = (full, fixed = 0) => +(fixed + (full - fixed) * elapsed).toFixed(2);
+  const cc = (id) => l.by_cost_centre.find((c) => c.id === id) || { total_usd: 0, seats: 0 };
+  const budget = (id, name, scope, target, target_name, monthly, full, fixed = 0, owner = "") => {
+    const spent = so(full, fixed);
+    const fc = +full.toFixed(2);
+    const used = spent / monthly;
+    const status = used >= 1 ? "over" : fc > monthly ? "will_exceed" : used >= 0.8 ? "near" : "ok";
+    return { id, name, scope, target, target_name, monthly_usd: monthly, thresholds: [0.8, 1], alert_on_forecast: true, owner, spent_usd: spent, forecast_usd: fc,
+      used: +used.toFixed(4), forecast_share: +(fc / monthly).toFixed(4), status, alerted: status === "will_exceed" ? ["forecast"] : [] };
+  };
+  const budgets = [
+    budget("all-ai-spend", "All AI spend", "total", "", "All AI spend", 24000, l.totals.total_usd, l.totals.seats_usd, "cfo"),
+    budget("coding-assistants", "Coding assistants", "use_case", "coding-assistants", "Coding assistants", 6500, 6900 * (l.totals.total_usd / ledger.totals.total_usd), 0, "eng-director"),
+    budget("cursor", "Cursor on cards", "expense_vendor", "Cursor", "AI vendor on cards and expenses: Cursor", 1500, 1240 * (l.totals.total_usd / ledger.totals.total_usd), 0, "eng-director"),
+    budget("engineering", "Engineering", "cost_centre", "cc-200", "Engineering", 11500, cc("cc-200").total_usd, cc("cc-200").seats, "eng-director"),
+    budget("sales", "Sales", "cost_centre", "cc-100", "Sales", 9000, cc("cc-100").total_usd, cc("cc-100").seats, "vp-sales"),
+  ];
+  const day = (n) => new Date(now - n * 864e5).toISOString().slice(0, 10);
+  return {
+    month,
+    forecast: { month_to_date_usd: so(l.totals.total_usd, l.totals.seats_usd), forecast_usd: l.totals.total_usd, elapsed: +elapsed.toFixed(4), days_left: cur ? days - d.getUTCDate() : 0 },
+    by_category: Object.fromEntries(["gateway", "gpu", "outside", "seats", "expenses"].map((k) => [k, so(l.totals[`${k}_usd`] || 0, k === "seats" ? l.totals.seats_usd : 0)])),
+    budgets,
+    totals: { budgeted_usd: budgets.filter((b) => b.scope !== "total").reduce((a, b) => a + b.monthly_usd, 0), at_risk: budgets.filter((b) => b.status === "over" || b.status === "will_exceed").length },
+    anomalies: cur ? [
+      { day: day(1), match: "key", match_name: "Gateway key", value: "key_marketing_ops", spent_usd: 412.5, usual_usd: 61.2, times: 6.7 },
+      { day: day(3), match: "expense_vendor", match_name: "AI vendor on cards and expenses", value: "Midjourney", spent_usd: 240, usual_usd: 8, times: 30 },
+    ] : [],
+    scopes: { total: "All AI spend", cost_centre: "Cost centre", use_case: "Use case", ...ledger.matches },
+    min_anomaly_usd: 25,
+  };
+}
+
 export function demoGet(url: string) {
   const u = new URL(url, "http://demo");
   const p = u.pathname;
@@ -370,6 +410,8 @@ export function demoGet(url: string) {
       return usageFor(Math.min(365, Math.max(1, days)));
     case "/api/ledger":
       return ledgerFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
+    case "/api/finops":
+      return finopsFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
     case "/api/value":
       return valueFor(u.searchParams.get("month") || new Date(now).toISOString().slice(0, 7));
     case "/api/value/outcomes":

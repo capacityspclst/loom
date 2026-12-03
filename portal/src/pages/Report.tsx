@@ -7,6 +7,7 @@ import {
   api,
   type ComplianceOverview,
   type EstateOverview,
+  type FinOpsOverview,
   type InventoryOverview,
   type Ledger,
   type PoliciesOverview,
@@ -42,6 +43,7 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
   const comp = useLoad(() => api.get<ComplianceOverview>("/api/compliance?days=90"));
   const sav = useLoad(() => api.get<SavingsOverview>("/api/savings"));
   const est = useLoad(() => api.get<EstateOverview>("/api/estate"));
+  const fin = useLoad(() => api.get<FinOpsOverview>("/api/finops"));
   const val = useLoad(() => api.get<ValueOverview>(`/api/value?month=${month}`), [month]);
   const reviews = useLoad(() => api.get<ReviewQueue>("/api/agents/reviews"));
 
@@ -88,6 +90,14 @@ export default function Report({ go }: { go: (id: PageId) => void }) {
     decide.push({
       text: `Move ${selfPaid.length} ${selfPaid.length === 1 ? "person who pays" : "people who pay"} for AI on cards or expenses (${money(selfPaid.reduce((a, p) => a + p.cost_usd, 0))} in 30 days) onto Posterra.`,
       page: "usage",
+    });
+  const atRisk = (fin.data?.budgets ?? []).filter((b) => b.status === "over" || b.status === "will_exceed");
+  if (atRisk.length)
+    decide.push({
+      text: `${atRisk.length} AI budget${atRisk.length === 1 ? " is" : "s are"} over or on course to run over this month: ${atRisk
+        .map((b) => `${b.name} (${money(b.forecast_usd)} forecast against ${money(b.monthly_usd)})`)
+        .join(", ")}.`,
+      page: "finops",
     });
   const losing = (val.data?.use_cases ?? []).filter((c) => c.roi != null && c.roi < 0);
   if (losing.length)

@@ -1253,3 +1253,42 @@ export interface UseCaseOutcomeRow {
   note: string;
   created_by: string;
 }
+
+// ---------------------------------------------------------------- FinOps
+export type BudgetScope = "total" | "cost_centre" | "use_case" | LedgerMatch;
+export interface BudgetRow {
+  id: string;
+  name: string;
+  scope: BudgetScope;
+  target: string;
+  target_name: string;
+  monthly_usd: number;
+  thresholds: number[];
+  alert_on_forecast: boolean;
+  owner: string;
+  spent_usd: number;
+  forecast_usd: number;
+  used: number | null;
+  forecast_share: number | null;
+  status: "ok" | "near" | "will_exceed" | "over";
+  alerted: string[];
+}
+export interface SpendAnomaly {
+  day: string;
+  match: LedgerMatch;
+  match_name: string;
+  value: string;
+  spent_usd: number;
+  usual_usd: number;
+  times: number | null;
+}
+export interface FinOpsOverview {
+  month: string;
+  forecast: { month_to_date_usd: number; forecast_usd: number; elapsed: number; days_left: number };
+  by_category: Record<LedgerCategory, number>;
+  budgets: BudgetRow[];
+  totals: { budgeted_usd: number; at_risk: number };
+  anomalies: SpendAnomaly[];
+  scopes: Record<BudgetScope, string>;
+  min_anomaly_usd: number;
+}
