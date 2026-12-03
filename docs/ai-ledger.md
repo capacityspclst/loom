@@ -56,10 +56,11 @@ Add what each vendor billed for the month. Posterra compares it with what it mea
 
 Both are for one month, need a platform admin, and are recorded in the audit log (`ledger.export`). Changes to cost centres, rules, seat plans, GPU costs and invoices are audited as `ledger.*`.
 
+Cost per business outcome, value and return on investment are on the [Value](value.md) page.
+
 ## Not yet
 
 - Cost centres from Workday or the ERP; for now they're entered by hand.
 - Seat counts read from vendors' admin APIs (Microsoft 365 Copilot, ChatGPT Enterprise).
 - Budgets and alerts per cost centre.
-- Unit costs per business outcome, such as cost per resolved ServiceNow ticket.
 - Currencies other than USD.

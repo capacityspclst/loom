@@ -1200,3 +1200,56 @@ export interface KeyRequestQueue {
   offered_models: string[];
   defaults: { budget_usd: number; budget_duration: string; days: number; collect_days: number };
 }
+
+// ---------------------------------------------------------------- Value
+export type UseCaseMeasure = "manual" | "requests";
+export interface UseCaseRule {
+  match: LedgerMatch;
+  pattern: string;
+}
+export interface UseCase {
+  id: string;
+  name: string;
+  description: string;
+  owner: string;
+  outcome_name: string;
+  measure: UseCaseMeasure;
+  value_per_outcome_usd: number;
+  minutes_saved_per_outcome: number;
+  hourly_cost_usd: number;
+  rules: UseCaseRule[];
+  cost_usd: number;
+  cost_by_category: Partial<Record<LedgerCategory, number>>;
+  outcomes: number;
+  cost_per_outcome_usd: number | null;
+  value_usd: number;
+  hours_saved: number;
+  roi: number | null;
+  has_value: boolean;
+}
+export interface ValueOverview {
+  month: string;
+  period: { from: string; to: string };
+  use_cases: UseCase[];
+  totals: {
+    ai_cost_usd: number;
+    assigned_usd: number;
+    unassigned_usd: number;
+    assigned_share: number | null;
+    value_usd: number;
+    hours_saved: number;
+    roi: number | null;
+    measured_cost_usd: number;
+  };
+  unassigned_top: { match: LedgerMatch; value: string; cost_usd: number }[];
+  matches: Record<LedgerMatch, string>;
+  measures: Record<UseCaseMeasure, string>;
+}
+export interface UseCaseOutcomeRow {
+  id: number;
+  use_case_id: string;
+  day: string;
+  count: number;
+  note: string;
+  created_by: string;
+}

@@ -95,7 +95,7 @@ async def ledger(
             select(EstateApp).where(EstateApp.status.in_(("sanctioned", "onboarded"))).order_by(EstateApp.name)
         )
     ).all()
-    lines = data.pop("lines")
+    lines = [{k: v for k, v in x.items() if k != "_match"} for x in data.pop("lines")]
     return {
         **data,
         "lines": lines[:MAX_LINES],

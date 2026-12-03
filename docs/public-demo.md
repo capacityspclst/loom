@@ -22,7 +22,7 @@ CI builds it on every pull request, so it can't silently break.
 
 ## The guided tour
 
-The demo opens with a short tour the first time someone visits. It has eight steps, from AI estate to the executive report, and each one opens a page and says what to look at. To send someone straight into the tour, use a link ending in `?tour`, for example `https://demo.thebayesgroup.com/?tour`. The **Take the tour** button in the demo banner starts it again. The steps and their wording are in `portal/src/demo/Tour.tsx`.
+The demo opens with a short tour the first time someone visits. It has nine steps, from AI estate to the executive report, and each one opens a page and says what to look at. To send someone straight into the tour, use a link ending in `?tour`, for example `https://demo.thebayesgroup.com/?tour`. The **Take the tour** button in the demo banner starts it again. The steps and their wording are in `portal/src/demo/Tour.tsx`.
 
 ## Host it on Cloudflare Workers
 

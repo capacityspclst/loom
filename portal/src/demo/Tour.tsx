@@ -56,6 +56,12 @@ export const TOUR: Step[] = [
     body: "The ledger allocates model calls, seats and GPU time to cost centres and reconciles them with the vendor bills, so finance can charge AI back like any other cost.",
   },
   {
+    page: "value",
+    stage: "4 · Prove it",
+    title: "Value: what the spend bought",
+    body: "Each use case gathers the AI cost behind one business purpose, like IT support deflection or sales proposals, and counts its outcomes: tickets resolved, proposals drafted, pull requests merged. Posterra shows the cost of each outcome, the hours saved and the return on the spend. ServiceNow posts the support numbers here every day.",
+  },
+  {
     page: "report",
     stage: "4 · Prove it",
     title: "Executive report: the one page for leadership",

@@ -46,6 +46,7 @@ from .routers import (
     tool_sign_in,
     usage,
     users,
+    value,
 )
 from .routing import shadow
 
@@ -133,6 +134,7 @@ def create_app() -> FastAPI:
         estate.router,
         usage.router,
         ledger.router,
+        value.router,
         observability.router,
         policies.router,
         agent_sources.router,  # before inventory: /api/inventory/sources isn't an agent id
