@@ -396,7 +396,7 @@ export interface KeyEntry {
   tpm_limit: number;
   rpm_limit: number;
   expires_at: string | null;
-  status: "active" | "blocked" | "expired" | "retiring" | "revoked";
+  status: "active" | "blocked" | "frozen" | "retiring" | "revoked";
   revoke_at: string | null;
   replaced_by: string;
   rotated_from: string;
@@ -1373,7 +1373,7 @@ export interface OpsOverview {
 // ---------------------------------------------------------------- Key governance
 export type KeyFindingCode =
   | "leaked"
-  | "expired"
+  | "frozen"
   | "expiring"
   | "rotation_due"
   | "no_expiry"

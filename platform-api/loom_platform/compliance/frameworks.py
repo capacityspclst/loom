@@ -288,8 +288,14 @@ def credentials(ev: dict[str, Any]) -> tuple[str, list[str]]:
         f"{_n(h['keys'], 'live gateway key')}: {h['clean']} with no findings, {h['agents_with_own_key']} "
         "Studio agents with their own key."
     ]
-    f.append(f"Policy: rotate every {p['max_age_days']} days" if p["max_age_days"] else "Policy: no maximum key age")
-    f[-1] += ", expiry required on new keys." if p["require_expiry"] else ", expiry optional on new keys."
+    f.append(
+        f"Policy: keys replaced every {p['max_age_days']} days"
+        if p["max_age_days"]
+        else "Policy: keys are kept and extended in place, and replaced only when one leaks"
+    )
+    f[-1] += f"; expired keys are frozen until an admin extends them; expiry warnings {p['warn_days']} days ahead" + (
+        ", expiry required on new keys." if p["require_expiry"] else "."
+    )
     f.append(
         "Prompts are scanned for leaked keys"
         + (" and leaked keys are blocked at once." if p["auto_block_leaked"] else ".")
@@ -299,8 +305,6 @@ def credentials(ev: dict[str, Any]) -> tuple[str, list[str]]:
     problems = []
     if k["open_leaks"]:
         problems.append(f"{_n(k['open_leaks'], 'leaked key')} not yet rotated.")
-    if by.get("expired"):
-        problems.append(f"{_n(by['expired'], 'expired key')} not revoked.")
     if by.get("shared_by_agents") or by.get("person_key_in_agent"):
         n = by.get("shared_by_agents", 0) + by.get("person_key_in_agent", 0)
         problems.append(f"{_n(n, 'key')} shared between agents or lent to an agent by a person.")
@@ -310,9 +314,11 @@ def credentials(ev: dict[str, Any]) -> tuple[str, list[str]]:
         problems.append(f"{_n(by['no_expiry'], 'key')} with no expiry date.")
     if not h["keys"]:
         return "gap", ["No gateway keys yet."]
-    if k["open_leaks"] or by.get("expired"):
+    if by.get("frozen"):
+        f.append(f"{_n(by['frozen'], 'key')} frozen after expiring: refused until an admin extends or revokes it.")
+    if k["open_leaks"]:
         return "gap", f + problems
-    if problems or not p["scan_prompts"] or not p["max_age_days"]:
+    if problems or not p["scan_prompts"]:
         return "partial", f + problems
     return "met", f
 

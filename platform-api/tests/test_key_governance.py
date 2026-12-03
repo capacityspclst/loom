@@ -109,6 +109,13 @@ async def test_hygiene_findings(env):
         await s.commit()
     await calls(tokens[3], days_ago=70)
 
+    # By default keys are long-lived: no expiry needed, never due for rotation
+    d = (await client.get("/api/key-governance")).json()
+    assert d["policy"]["max_age_days"] == 0 and d["policy"]["require_expiry"] is False
+    assert findings(d, svc["id"]) == set() and findings(d, old["id"]) == {"unused"}
+
+    # A stricter policy flags them
+    await client.put("/api/key-governance/policy", json={**d["policy"], "max_age_days": 90, "require_expiry": True})
     d = (await client.get("/api/key-governance")).json()
     assert findings(d, dana["id"]) == {"expiring", "person_key_in_agent", "shared_by_people"}
     assert findings(d, svc["id"]) == {"no_expiry"}
@@ -201,4 +208,27 @@ async def test_expiry_alerts_once(env):
     # Once it has expired, one more
     async with db.sessions()() as s:
         sent = await key_governance.check(s, get_settings(), now=datetime.now(UTC) + timedelta(days=6))
-    assert len(sent) == 1 and "never revoked" in sent[0]["summary"]
+    assert len(sent) == 1 and "Frozen since it expired" in sent[0]["summary"]
+
+
+async def test_expired_key_is_frozen_and_restarted_in_place(env):
+    client, fake = env
+    k = await issue(client, "workspace", "legal", days=30)
+    token = next(iter(fake.keys))
+    async with db.sessions()() as s:
+        row = await s.get(db.ApiKey, k["id"])
+        row.expires_at = datetime.now(UTC) - timedelta(days=2)
+        await s.commit()
+    keys = (await client.get("/api/keys")).json()["keys"]
+    assert next(x for x in keys if x["id"] == k["id"])["status"] == "frozen"
+    d = (await client.get("/api/key-governance")).json()
+    assert findings(d, k["id"]) == {"frozen"} and d["totals"]["by_finding"]["frozen"] == 1
+
+    # An admin restarts it: same key, same token, a new expiry
+    r = await client.patch(f"/api/keys/{k['id']}", json={"expires_in_days": 90})
+    assert r.status_code == 200, r.text
+    assert fake.keys[token]["duration"] == "90d" and list(fake.keys) == [token]
+    keys = (await client.get("/api/keys")).json()["keys"]
+    assert next(x for x in keys if x["id"] == k["id"])["status"] == "active"
+    d = (await client.get("/api/key-governance")).json()
+    assert findings(d, k["id"]) == set()

@@ -4,7 +4,7 @@ keys (governance/keys.py).
 Every hour Posterra closes leaks of keys that were rotated or revoked since,
 scans new prompt records for keys, and alerts the Observability destinations:
 AIKeyLeaked (critical) for each leaked key, and AIKeyExpiring when a key
-enters its warning period or expires without being revoked.
+enters its warning period and again when it expires and is frozen.
 """
 
 from __future__ import annotations
@@ -139,7 +139,9 @@ async def _leak_alert(session: AsyncSession, settings: Settings, leak: KeyLeak) 
         else (f"by {leak.reported_by}: {leak.where}")
     )
     summary = f"Gateway key {leak.key_name} was found {where}. " + (
-        "Posterra blocked it. Rotate it to give the owner a new key." if leak.action == "blocked" else "Rotate it now."
+        "Posterra blocked it. Rotate it: the owner gets a new secret, with the same name, models, budget and limits."
+        if leak.action == "blocked"
+        else "Rotate it now: the owner gets a new secret with the same settings."
     )
     a = O.Alert(
         name="AIKeyLeaked",
@@ -177,16 +179,12 @@ async def check(session: AsyncSession, settings: Settings, now: datetime | None 
     )
     for k in (await G.hygiene(session, now))["keys"]:
         for f in k["findings"]:
-            if f["code"] not in ("expiring", "expired"):
+            if f["code"] not in ("expiring", "frozen"):
                 continue
             fp = f"key-expiry:{k['id']}:{(k['expires_at'] or '')[:10]}:{f['code']}"[:100]
             if fp in known:
                 continue
-            summary = (
-                f"Gateway key {k['name']} ({k['kind']}: {k['owner']}): {f['detail']} Rotate it before it stops working."
-            )
-            if f["code"] == "expired":
-                summary = f"Gateway key {k['name']} ({k['kind']}: {k['owner']}): {f['detail']} Revoke or rotate it."
+            summary = f"Gateway key {k['name']} ({k['kind']}: {k['owner']}): {f['detail']}"
             a = O.Alert(
                 name="AIKeyExpiring",
                 status="firing",

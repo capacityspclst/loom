@@ -116,8 +116,10 @@ def _status(k: ApiKey, info: dict[str, Any]) -> str:
     if k.status in {"revoked", "retiring"}:
         return k.status
     exp = _aware(k.expires_at)
+    # Past its expiry: the gateway refuses it, but it stays on record, frozen,
+    # until an admin extends it (the same key works again) or revokes it.
     if exp and exp < now():
-        return "expired"
+        return "frozen"
     if k.status == "blocked" or info.get("blocked"):
         return "blocked"
     return "active"
@@ -388,6 +390,9 @@ async def update_key(
         if body.description is not None:
             target.description = body.description
         if body.expires_in_days is not None:
+            rules = await key_policy(session)
+            if rules["require_expiry"] and body.expires_in_days > rules["max_expiry_days"]:
+                raise HTTPException(400, f"The key policy allows keys of at most {rules['max_expiry_days']} days.")
             target.expires_at = now() + timedelta(days=body.expires_in_days)
             update["duration"] = f"{body.expires_in_days}d"
     try:

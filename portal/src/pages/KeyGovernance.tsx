@@ -14,7 +14,7 @@ function day(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "–";
 }
 
-export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
+export default function KeyGovernance({ go }: { go: (id: PageId, hash?: string) => void }) {
   const data = useLoad(() => api.get<Data>("/api/key-governance"), [], 60000);
   const [filter, setFilter] = useState<(typeof FILTERS)[number] | KeyFindingCode>("attention");
   const [open, setOpen] = useState<string | null>(null);
@@ -44,6 +44,19 @@ export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
     }
     setBusy(false);
   };
+  const extend = async (k: KeyHygieneRow, days: number) => {
+    const frozen = k.findings.some((f) => f.code === "frozen");
+    try {
+      await api.patch(`/api/keys/${k.record_id}`, { expires_in_days: days });
+      setNote({
+        tone: "ok",
+        text: `${k.name} ${frozen ? "restarted" : "extended"}: it now expires on ${day(new Date(Date.now() + days * 86400000).toISOString())}. Its owner keeps using the same key.`,
+      });
+      data.reload();
+    } catch (e) {
+      setNote({ tone: "bad", text: (e as Error).message });
+    }
+  };
   const resolve = async (id: number) => {
     try {
       await api.post(`/api/key-governance/leaks/${id}/resolve`);
@@ -57,7 +70,7 @@ export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
     <div className="stack">
       <PageHeader
         title="Key governance"
-        lead="Every gateway key checked against your key policy: keys that expire soon or never, are overdue for rotation, sit unused, or are shared between agents or borrowed from a person. Posterra also looks for keys pasted into prompts and answers, takes reports from secret scanners, and blocks a leaked key at once."
+        lead="Every gateway key checked against your key policy: keys that expire soon or have expired and are frozen until you restart them, keys that sit unused, or are shared between agents or borrowed from a person. Posterra also looks for keys pasted into prompts and answers, takes reports from secret scanners, and blocks a leaked key at once."
         actions={
           <>
             <Button onClick={checkNow} disabled={busy || !d}>
@@ -86,7 +99,7 @@ export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
             <div className="kpi-label">Need attention</div>
             <div className="kpi-value num">{d.totals.needs_attention}</div>
             <div className="muted small">
-              {d.totals.by_finding.rotation_due} overdue for rotation, {d.totals.by_finding.no_expiry} never expire
+              {d.totals.by_finding.frozen} frozen, {d.totals.by_finding.expiring} expiring soon
             </div>
           </Card>
           <Card className="kpi">
@@ -122,7 +135,7 @@ export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
                   <div className="muted small">Rotate the key on the Gateway page to give its owner a new one. That closes this leak.</div>
                 </div>
                 <div className="ways-actions">
-                  <Button onClick={() => go("gateway")}>Rotate</Button>
+                  <Button onClick={() => go("gateway", "#keys")}>Rotate</Button>
                   <Button variant="ghost" onClick={() => resolve(l.id)}>
                     Mark handled
                   </Button>
@@ -162,6 +175,7 @@ export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
                     <th>Findings</th>
                     <th>Last used</th>
                     <th>Expires</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -206,6 +220,26 @@ export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
                       <td className="small" style={{ whiteSpace: "nowrap" }}>
                         <span style={{ whiteSpace: "nowrap" }}>{k.kind === "agent" ? <span className="muted">With the agent</span> : day(k.expires_at)}</span>
                       </td>
+                      <td className="actions-cell" onClick={(e) => e.stopPropagation()}>
+                        {k.kind !== "agent" && k.findings.some((f) => f.code === "frozen" || f.code === "expiring") && (
+                          <Button
+                            variant={k.findings.some((f) => f.code === "frozen") ? "primary" : "ghost"}
+                            onClick={() => extend(k, Math.min(90, d.policy.require_expiry ? d.policy.max_expiry_days : 90))}
+                            title="Give it a new expiry, 90 days from today. The owner keeps the same key."
+                          >
+                            {k.findings.some((f) => f.code === "frozen") ? "Restart" : "Extend"}
+                          </Button>
+                        )}
+                        {k.findings.length > 0 && (
+                          <Button
+                            variant="ghost"
+                            onClick={() => go("gateway", "#keys")}
+                            title="Change its models, budget, limits or expiry, rotate it, or revoke it."
+                          >
+                            Change
+                          </Button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -218,13 +252,20 @@ export default function KeyGovernance({ go }: { go: (id: PageId) => void }) {
       {d && (
         <Card title="Key policy">
           <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
-            <li>{d.policy.max_age_days ? `Rotate every key at least every ${d.policy.max_age_days} days.` : "No maximum key age."}</li>
+            <li>
+              {d.policy.max_age_days
+                ? `Replace every key with a new secret at least every ${d.policy.max_age_days} days.`
+                : "Keys are kept and changed in place: owners keep the same key. Only a leaked key gets a new secret."}
+            </li>
             <li>
               {d.policy.require_expiry
                 ? `New person, workspace and service keys must expire within ${d.policy.max_expiry_days} days.`
                 : "New keys may be issued without an expiry date."}
             </li>
-            <li>Warn {d.policy.warn_days} days before a key expires, and again if it expires without being revoked.</li>
+            <li>
+              Warn {d.policy.warn_days} days before a key expires. An expired key is frozen, not deleted: calls are refused until an admin restarts it with a
+              new expiry, changes it, or revokes it.
+            </li>
             <li>{d.policy.idle_days ? `Flag keys with no calls for ${d.policy.idle_days} days.` : "Unused keys aren't flagged."}</li>
             <li>
               {d.policy.scan_prompts ? "Look for keys pasted into prompts and answers" : "Prompts aren't scanned for keys"}
@@ -290,7 +331,7 @@ function PolicyDialog({ policy, onClose, onDone }: { policy: KeyPolicy; onClose:
     >
       <Alert>{error}</Alert>
       <div className="form-grid">
-        <Field label="Rotate keys at least every (days)" hint="0 for no limit">
+        <Field label="Replace keys with a new secret every (days)" hint="0 = never: keys are kept and changed in place">
           <input type="number" min={0} value={p.max_age_days} onChange={num("max_age_days")} />
         </Field>
         <Field label="Warn before expiry (days)">

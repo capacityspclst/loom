@@ -1,13 +1,20 @@
 """Key governance: the hygiene of every gateway key, leaked keys, and one
 identity per agent.
 
+Keys are long-lived and changed in place: an admin extends a key's expiry,
+or changes its models, budget and limits, on the same key, so people rarely
+need a new one. Only a leaked key has to be replaced (rotation keeps its name,
+models, budget and limits; only the secret changes).
+
 **Hygiene.** Each active key (people, workspaces, services and Studio agents)
 is checked against the key policy (settings key governance.keys):
 
-- expired: past its expiry date but not revoked;
+- frozen: past its expiry date. The gateway refuses it, but nothing is
+  deleted: an admin extends it (the same key works again), changes it, or
+  revokes it;
 - expiring: expires within the warning period;
-- no_expiry: a person, workspace or service key with no expiry date;
-- rotation_due: not rotated for longer than the maximum key age;
+- no_expiry: no expiry date, when the policy requires one;
+- rotation_due: older than the maximum key age, when the policy sets one (off by default);
 - unused: no calls for the idle period (a key nobody uses is only a risk);
 - shared_by_agents: used by more than one agent (each agent should have its own);
 - person_key_in_agent: a person's key used by an agent (the agent acts as that person);
@@ -38,8 +45,8 @@ from ..db import Agent, ApiKey, KeyLeak, PromptRecord, Setting
 POLICY_KEY = "governance.keys"
 CURSOR_KEY = "governance.leak_scan_cursor"
 DEFAULTS: dict[str, Any] = {
-    # Rotate keys at least this often (days); 0 = no limit
-    "max_age_days": 90,
+    # Replace keys at least this often (days); 0 = never (the default: keys are kept and extended)
+    "max_age_days": 0,
     # Warn this many days before a key expires
     "warn_days": 14,
     # A key with no calls for this many days is unused; 0 = don't flag
@@ -56,7 +63,7 @@ KEY_PATTERN = re.compile(r"\bsk-[A-Za-z0-9_\-]{16,128}\b")
 SCAN_BATCH = 5000
 FINDINGS = {
     "leaked": "Leaked",
-    "expired": "Expired, not revoked",
+    "frozen": "Frozen: expired",
     "expiring": "Expires soon",
     "rotation_due": "Rotation overdue",
     "no_expiry": "No expiry date",
@@ -67,7 +74,7 @@ FINDINGS = {
 }
 SEVERITY = {
     "leaked": "critical",
-    "expired": "high",
+    "frozen": "high",
     "shared_by_agents": "high",
     "person_key_in_agent": "high",
     "rotation_due": "medium",
@@ -212,21 +219,34 @@ async def hygiene(session: AsyncSession, now: datetime | None = None) -> dict[st
             add(
                 "leaked",
                 f"Found in {where} on {_aware(leak.found_at).date().isoformat()}. "  # type: ignore[union-attr]
-                + ("Blocked. Rotate it to give the owner a new key." if leak.action == "blocked" else "Rotate it now."),
+                + (
+                    "Blocked. A leaked key can't be made safe again: rotate it. The owner gets a new secret; "
+                    "the key's name, models, budget and limits stay the same."
+                    if leak.action == "blocked"
+                    else "Rotate it now: the owner gets a new secret with the same settings."
+                ),
             )
         exp = k["expires_at"]
         if exp and exp < now:
-            add("expired", f"Expired {_days(now - exp)} days ago but was never revoked.")
+            add(
+                "frozen",
+                f"Frozen since it expired {_days(now - exp)} days ago: calls are refused. Restart it by extending "
+                "the expiry (the owner keeps the same key), change it, or revoke it.",
+            )
         elif exp and exp - now <= timedelta(days=p["warn_days"]):
-            add("expiring", f"Expires in {_days(exp - now)} days, on {exp.date().isoformat()}.")
-        if k["kind"] != "agent" and not exp:
-            add("no_expiry", "Never expires. Set an expiry date, or rotate it on a schedule.")
+            add(
+                "expiring",
+                f"Expires in {_days(exp - now)} days, on {exp.date().isoformat()}. Extend it: the owner keeps "
+                "using the same key.",
+            )
+        if k["kind"] != "agent" and not exp and p["require_expiry"]:
+            add("no_expiry", "Never expires, but the policy requires an expiry date. Set one on the same key.")
         since = k["rotated_at"] or k["created_at"]
         age = _days(now - since) if since else 0
         if p["max_age_days"] and since and age > p["max_age_days"]:
             add(
                 "rotation_due",
-                f"{'Last rotated' if k['rotated_at'] else 'Issued'} {age} days ago; the policy is every "
+                f"{'Last rotated' if k['rotated_at'] else 'Issued'} {age} days ago; the policy replaces keys every "
                 f"{p['max_age_days']} days.",
             )
         if len(u["agents"]) > 1:
